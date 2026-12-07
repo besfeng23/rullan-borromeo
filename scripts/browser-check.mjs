@@ -18,7 +18,7 @@ try{
  assert.equal(await page.locator(".access-site").count(),0,"No marketing-first landing page");
  assert.doesNotMatch(await page.locator("body").innerText(),/\b(?:demo|demonstration|concept|prototype)\b/i);
  await shot("01-workspace-desktop");
- await page.getByRole("button",{name:/^Intake \d+$/}).click();
+ await page.locator(".desk-tabs").getByRole("button",{name:/^Intake \d+$/}).click();
  assert.ok(await page.locator(".desk-rows .desk-row").count()>=1);
  const firstInquiry=page.locator(".desk-rows .desk-row").first();
  await firstInquiry.click();await page.locator("#desk-inspector .inspector-detail").getByRole("button",{name:"Review inquiry"}).waitFor();
