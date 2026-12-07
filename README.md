@@ -44,3 +44,7 @@ Dark olive navigation, cream background, serif greeting, heritage illustration e
 ## Reference-led usability refinement
 
 Improves readability, displays the complete existing heritage illustration without a cover crop, moves search clear of the artwork, groups the decision panel and Assistant entry, and adds record-derived upcoming work and direct intake/scan actions. Matter overview actions are now above the details, with compact summary/activity/checklist layouts. Responsive ordering preserves attention before future work. The existing illustration remains illustrative. No auth, AI, Google Workspace, billing or confidential storage has been enabled. The Assistant entry identifies the actual connection state.
+
+## Composed heritage workspace
+
+Preserves the exact olive and ivory direction while restoring the bundled Instrument Sans/Serif type, blending the existing illustrative heritage artwork on both axes, moving upcoming work into a full-width row, placing the pending review count beside its heading, and keeping a direct New item control on the desktop home. Mobile density and typography are calibrated independently. Existing workflows, records, access limitations and disabled AI status remain unchanged. No production data or integrations have been activated.

@@ -14,6 +14,8 @@ const greeting=/Good (morning|afternoon|evening), Counsel\./;
 try{
  await page.goto("http://127.0.0.1:4173/");await heading(greeting);
  assert.equal(await page.locator(".h-stat").count(),4);assert.equal(await page.locator(".h-main-column .h-schedule-panel").count(),1);assert.equal(await page.locator(".h-review-column .h-attention-panel").count(),1);assert.equal(await page.locator(".h-review-column .h-assistant").count(),1);assert.ok(await page.locator(".h-upcoming-row").count()>=1);assert.equal(await page.locator(".h-quick-actions button").count(),2);
+ assert.equal(await page.locator(".h-dashboard-grid > .h-upcoming-panel").count(),1);assert.ok(await page.locator(".h-review-summary").isVisible());assert.ok(await page.locator(".h-toolbar").getByRole("button",{name:"New item",exact:true}).isVisible());
+ await page.evaluate(()=>document.fonts.ready);
  assert.equal(await page.locator(".h-schedule-row").count(),4);assert.match(await page.locator(".h-schedule-row").first().innerText(),/9:00 AM/);
  const img=await page.request.get("http://127.0.0.1:4173/heritage.webp");assert.equal(img.status(),200);assert.ok((await img.body()).length>3000);
  assert.doesNotMatch(await page.locator("body").innerText(),/\b(?:demo|demonstration|concept|prototype)\b/i);
