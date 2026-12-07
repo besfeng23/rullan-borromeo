@@ -1,7 +1,7 @@
 let worker,
   queue = new Map(),
   counter = 0;
-const sessionName = "lp-demo-browser-v1";
+const sessionName = new URLSearchParams(location.search).get("workspace")==="reference" ? "lp-calibugan-reference-v1" : "lp-demo-browser-v1";
 function removeDatabase(key) {
   if (key) indexedDB.deleteDatabase("/pglite/lp-demo-" + key);
 }

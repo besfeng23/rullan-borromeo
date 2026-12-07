@@ -56,3 +56,81 @@ dialog{border-color:#cfdacf;border-radius:12px}dialog::backdrop{background:#2638
 @media(max-width:380px){.apple-day{padding-inline:16px}.datebar .week-day{min-width:24px}.agenda-line{grid-template-columns:48px 11px minmax(0,1fr) 12px;gap:7px}.agenda-line:before{left:60px}.agenda-line.active:after{left:64px}.apple-office .mobile-nav button{min-width:46px;padding-inline:5px}.decision-text strong{font-size:11.5px}}
 
 .apple-office .pinned-item{min-width:0;max-width:100%;overflow:hidden}.apple-office .pinned-item>span{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mobile-file-picker{display:none}@media(max-width:1020px){.mobile-file-picker{display:flex;align-items:center;gap:8px;padding:10px 17px;border-bottom:1px solid var(--line);background:#f9faf7;flex:none}.mobile-file-picker>label{display:flex;align-items:center;gap:8px;min-width:0;flex:1;font-size:11px;color:var(--muted)}.mobile-file-picker select{min-width:0;width:100%;max-width:100%;height:36px;border:1px solid #d3dfd0;border-radius:6px;background:#fff;color:var(--ink);padding:5px 7px;font-size:12px}.mobile-file-picker .btn{min-height:36px;font-size:10px;flex:none}}
+
+/* Visual parity with the original reviewed screen, using the same geometry and
+   system-font stack. Time, checklist and document content are stored records. */
+:root{--bg:#fafaf8;--surface:#fff;--ink:#252a28;--secondary:#626863;--muted:#737e73;--line:#e4e5e0;--nav:#efefeb;--accent:#365a4c;--accent-hover:#294b3e;--active:#e5ece6;--sans:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;--serif:Georgia,"Times New Roman",serif}
+.apple-office .rail{padding:21px 13px 15px;gap:25px;border-color:#dadcd7;background:var(--nav)}
+.apple-office .rail-brand{padding:4px 9px 0;min-height:48px;display:flex;align-items:center}
+.apple-office .navitem{min-height:38px;padding:9px 10px;font-size:13.5px;gap:11px}
+.apple-office .space-label{font-size:10.5px;letter-spacing:.04em;margin:0 1px 7px;color:#7c867d}
+.apple-office .pinned-item{font-size:12px;min-height:35px;gap:8px}
+.apple-office .office-header{background:#fdfdfa;padding-inline:29px}
+.apple-day{padding:30px 35px 24px}
+.day-heading h1{letter-spacing:-.045em;margin:7px 0 8px}
+.day-heading p:last-child{color:#717b72;font-size:13px}
+.datebar{margin:26px 0 23px;padding:0 0 15px;gap:12px}
+.datebar .week-strip{max-width:430px}.datebar .week-day{height:61px;font-size:10px;gap:4px}
+.datebar .week-day.chosen{background:#e5ece6}
+.agenda-line{grid-template-columns:67px 16px minmax(0,1fr) 20px;gap:12px;padding:13px 9px 13px 0;min-height:70px;border-color:#ebede7}
+.agenda-line:last-child{border-bottom:0}
+.agenda-line:before{left:86px;background:#dfe5da}
+.agenda-line.active:after{left:96px;top:6px;bottom:6px;background:#edf2ea}
+.agenda-event{padding:0 4px}
+.agenda-event strong{font-size:14px;letter-spacing:-.01em}
+.agenda-event small{font-size:11.5px;color:#737f73;margin-top:4px;white-space:nowrap}
+.agenda-time{font-variant-numeric:tabular-nums;color:#737e73;font-weight:550}
+.decision-section{margin-top:29px}
+.decision-line{padding:13px 0;min-height:66px}
+.decision-text small{font-size:11.5px;color:#797f76}
+.decision-icon{background:#f5f0e5;color:#9e8356}
+.apple-inspector{background:#f9faf7;padding:27px 24px 19px}
+.apple-inspector .inspector-top{padding:0;margin:0 0 25px;min-height:28px}
+.apple-inspector .inspector-top>span{font-size:11.5px;color:#737f73}
+.apple-inspector .item-options{display:grid;width:28px;height:28px}
+.apple-inspector .inspector-detail{padding:0}
+.reference-inspector .eyebrow{font-size:10px;color:#758373;letter-spacing:.05em}
+.reference-inspector h2{margin:8px 0 10px}
+.reference-inspector>.status{display:flex;width:100%;font-size:10px}
+.reference-meta{display:flex;align-items:flex-start;gap:12px;margin-top:17px}
+.reference-meta>.icon{width:15px;height:15px;color:#839781;margin-top:2px}
+.reference-meta strong,.reference-meta small{display:block}
+.reference-meta strong{font-size:12px;font-weight:600;color:#435a46}
+.reference-meta small{font-size:11px;color:#748270;margin-top:4px}
+.reference-sep{border-top:1px solid #e1e5de;margin:24px 0 22px}
+.reference-inspector h3{font-size:12px;font-weight:650;margin:0 0 12px}
+.checklist-item{border:0;background:none;display:flex;align-items:center;gap:10px;width:100%;padding:7px 0;min-height:35px;text-align:left;font-size:12px;color:#49594a}
+.check-circle{width:16px;height:16px;border:1px solid #b6c8b3;border-radius:50%;display:grid;place-items:center;flex:none}
+.check-circle .icon{width:11px;height:11px;color:white;stroke-width:2.5}
+.checklist-item.checked .check-circle{background:#53765a;border-color:#53765a}
+.checklist-item.checked>span:last-child{text-decoration:line-through;color:#788879}
+.reference-note{font-size:12px;line-height:1.7;color:#707e6d}
+.reference-inspector .inspector-actions{margin-top:20px}
+.reference-inspector .inspector-actions .btn{height:39px;min-height:39px}
+.reference-inspector .inspector-actions .btn.primary{flex-direction:row}
+.file-header{padding:23px 25px 17px}.file-header h1{font-size:26px;letter-spacing:-.045em}
+.file-heading-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.file-heading-top .matter-options{width:26px;height:26px;margin-top:-4px;margin-bottom:-4px}
+.file-inspector-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.file-inspector-title h2{margin:0;font-size:16px}.file-inspector-title .icon-button{width:28px;height:28px}
+.document-type.text-document{color:#587b9a}
+.document-list-row.active{background:#e5ece3}
+.file-inspector{background:#fafbf8}
+.file-inspector .inspector-separator{margin:17px 0}
+.file-inspector .inspector-muted{color:#707e6d}
+.reference-canvas{background:#e9ede6;padding:25px 30px 35px}
+.stored-paper{max-width:560px;width:100%;min-height:650px;border:1px solid #dee3dc;box-shadow:0 2px 12px #253b2a19;padding:38px 36px 42px;color:#333c34;font-family:var(--serif);line-height:1.9}
+.stored-paper .paper-mark{font:600 10px var(--sans);letter-spacing:.15em;color:#909b8d;margin:0 0 28px}
+.stored-paper h2{font:400 23px/1.3 var(--serif);margin:0 0 17px}
+.stored-paper .paper-reference{font:10px/1.6 var(--sans);color:#758473;margin:0 0 28px}
+.stored-paper p{font-size:13px;line-height:1.9;margin:15px 0}
+.stored-paper h3{font:600 13px/1.6 var(--serif);margin:22px 0 0}
+.stored-paper mark{background:#edf0db;padding:0 2px;border-bottom:1px solid #bbc48f;color:inherit}
+.stored-paper footer{border-top:1px solid #d9e0d5;margin:28px 0 0;padding-top:14px;font:10.5px/1.7 var(--sans);color:#748170}
+.document-bottom{display:flex;justify-content:space-between;align-items:center;flex:none;background:#fdfefa;border-top:1px solid var(--line);padding:8px 16px;color:#758473;font-size:10.5px}
+.time-field-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:1220px){.apple-day{padding:26px 25px 24px}.apple-inspector{padding:23px 19px 18px}.reference-canvas{padding:20px 17px}.stored-paper{padding:29px 24px}}
+@media(max-width:1020px){.apple-office .rail{padding-inline:10px}.apple-day{padding-inline:20px}.apple-inspector{padding-inline:15px}.file-header{padding-inline:20px}}
+@media(min-width:761px) and (max-width:900px){.apple-office .rail{padding-inline:8px}.agenda-line{grid-template-columns:54px 12px minmax(0,1fr) 17px;gap:8px}.agenda-line:before{left:67.5px}.agenda-line.active:after{left:74px}.agenda-event strong{font-size:13px}.agenda-time{font-size:11px}}
+@media(max-width:760px){.apple-office .office-header{height:59px;min-height:59px;padding-inline:19px;background:#f9faf7}.apple-day{padding:23px 21px 18px}.day-heading h1{font-size:30px;margin:6px 0}.day-heading p:last-child{font-size:12px}.datebar{margin:19px 0 20px;padding-bottom:12px;gap:9px}.datebar .week-day{height:58px;min-height:58px;gap:3px;font-size:9.5px}.datebar .week-day strong{font-size:15px}.agenda-line{min-height:62px;grid-template-columns:53px 12px minmax(0,1fr) 16px;gap:8px;padding:11px 4px 11px 0}.agenda-line:before{left:66.5px}.agenda-line.active:after{left:73px}.agenda-event{padding:0 4px}.agenda-event strong{font-size:13px}.agenda-event small{font-size:10.5px;line-height:1.4;white-space:nowrap}.agenda-time{font-size:11px}.decision-line{min-height:59px;padding:11px 0;gap:10px}.decision-text small{font-size:10px}.decision-section{margin-top:25px}.reference-inspector .inspector-actions .btn{min-height:44px}.apple-desk.detail-open .apple-inspector{background:white;padding:22px}.apple-inspector .inspector-top{margin-bottom:17px}.apple-inspector .detail-close{order:-1;display:grid;margin-right:auto}.apple-inspector .inspector-top>span{margin-right:auto}.apple-inspector .item-options{margin-left:auto}.checklist-item{min-height:40px;font-size:13px}.reference-canvas{padding:15px 12px 20px}.stored-paper{padding:23px 18px;min-height:600px}.stored-paper h2{font-size:20px}.stored-paper p{font-size:12.5px}.stored-paper .paper-mark{font-size:8px}.file-mobile-tools{display:none}.matter-file .matter-tabs{gap:17px}.file-header{padding:17px 20px 14px}.file-heading-top .matter-options{width:35px;height:35px}.document-bottom{font-size:10px}.mobile-file-picker{padding:8px 12px}.mobile-file-picker select{font-size:12px}}
+@media(max-width:380px){.apple-day{padding-inline:16px}.agenda-line{grid-template-columns:48px 11px minmax(0,1fr) 15px;gap:7px}.agenda-line:before{left:60px}.agenda-line.active:after{left:65px}}
