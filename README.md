@@ -25,3 +25,7 @@ Owner rejected the initial interface. Rebuilt the public identity around the att
 ## Edition 03 — office-first redesign
 
 The owner rejected repeated development terminology and the brochure-like appearance. Replaced the home structure with a functional consultation information path, original abstract document illustration, a concise attorney identity, and a simple availability disclosure. Reworked the office into a light navigation rail, compact masthead, prioritized task strip and interactive day filters; revised records, client updates, and settings language. Visible screens avoid internal product-development terms while preserving explicit local sample-record and unavailable-authentication boundaries. Public online appointments remain disabled; the local records must not be treated as real legal records. The engine, production authorization and external integration status are unchanged.
+
+## Office-first revision
+
+The owner rejected marketing/brochure design. Root now opens the working queue rather than a landing page. A separate attorney access page lives at #site. The work queue uses live local model rows, filters, a selected-record inspector, calendar selection, a tabular intake and matter register, and a matter file with functional sections. Replaced accumulated CSS with one coherent product stylesheet; removed oversized marketing typography and hero artwork. Retained the local sample-record disclosure, shared engine, legal approval gates and client-only projection. No production account or real client-data claims.
