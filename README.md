@@ -1,1 +1,19 @@
-# Calibugan
+# Calibugan — private chambers concept
+
+Private, unpublished design implementation for review. It is **not** a live law firm website, a real attorney account, a production tenant, or a production security certification. No real client data, secrets, Google connections or AI requests belong here. The working professional identity and all public copy require the attorney's approval.
+
+## Run locally
+
+Node 24. `npm ci`, `npm test`, `npm run check`, `npm run dev`. Open the local URL printed by the server. `npm run build` creates the static `dist` preview. The initial workspace uses the reviewed source core's fictional first tenant, visually presented as a Calibugan concept. All data is synthetic and session-local in PGlite/IndexedDB, with the core's 30-minute expiry. A client switch is a demo role switch, not production authentication.
+
+## Implemented interaction path
+
+Website concept → sample consultation → attorney conflict search and recorded decision → engagement decision → matter conversion → work items and source-confirmed deadline → deliberate client release → separate client projection → revoke or export. All workflow operations use the existing core's browser database worker; Google and production AI are intentionally not connected. Mobile and desktop layouts are distinct from the shared core's example UI. The design uses a proposed typographic monogram instead of invented photographs or practice details.
+
+## Shared core provenance
+
+Pinned source: `https://github.com/besfeng23/legal-platform/tree/2cd26d88f20887c89767752bcbc1a2ca4a334480`. Vendored text files retain the shared core's SQL migrations, role isolation, inquiry/matter actions, document/release authorization, browser worker, seed fixtures, transport and build script. The root package scripts and client-facing view/build entry are specific to Calibugan. No upstream repo or firm database was changed. Review future updates against this exact pin before replacing vendored files.
+
+## Release gates
+
+Verify npm test, build, and browser acceptance; require protected preview before external hosting. Confirm actual brand, lawyer/team identity, permissions, practice areas, contacts, provider attribution and legal disclosures. Production uses separate verified identities, tenant/record permissions, consented Google integration, secure infrastructure, backup/restore tests, and legal/privacy acceptance. `noindex` is not access control. Never use this browser demo for real legal records.
