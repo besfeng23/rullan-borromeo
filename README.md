@@ -40,3 +40,7 @@ The reference agenda, document workspace, and mobile layout are backed by migrat
 
 ## User-specified visual reference (901.png / 902.png)
 Dark olive navigation, cream background, serif greeting, heritage illustration extracted from supplied mockup, live record-derived overview counts, side-by-side schedule and attention panels, matter overview, document library, calendar, and phone navigation. The artwork is illustrative; no claim it is a verified photograph. Browser records are local and must not include real client information. No Apple OS chrome or device frames are simulated. Billing and AI availability are explicitly represented; no live integrations are claimed.
+
+## Reference-led usability refinement
+
+Improves readability, displays the complete existing heritage illustration without a cover crop, moves search clear of the artwork, groups the decision panel and Assistant entry, and adds record-derived upcoming work and direct intake/scan actions. Matter overview actions are now above the details, with compact summary/activity/checklist layouts. Responsive ordering preserves attention before future work. The existing illustration remains illustrative. No auth, AI, Google Workspace, billing or confidential storage has been enabled. The Assistant entry identifies the actual connection state.
