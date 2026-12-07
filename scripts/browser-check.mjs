@@ -15,7 +15,7 @@ try{
  await page.goto("http://127.0.0.1:4173/");
  await waitHeading("Rudeza Sheena Calibugan.");await shot("01-website-desktop");
  await click("Explore private office");
- await waitHeading("Your office, today.");await shot("02-office-desktop");
+ await waitHeading("Your office, today.");await page.getByText("1 due today",{exact:true}).waitFor();assert.ok((await page.locator(".daybook-items .listrow").first().innerText()).includes("Call the family representative"));await shot("02-office-desktop");
  await page.keyboard.press("Control+k");await dialog().getByRole("heading",{name:"Find work"}).waitFor();await page.keyboard.press("Escape");
  await click("Matters");await waitHeading("Your matters.");await page.locator("#matter-filter").fill("not-a-matching-matter");await page.getByText("No matters match your search.",{exact:true}).waitFor();await page.locator("#matter-filter").fill("");await click("Today");await waitHeading("Your office, today.");
  await click("New inquiry");await dialog().locator('[name="name"]').fill("Fictional Browser Check");await dialog().locator('[name="email"]').fill("browser@example.test");await dialog().locator('[name="consent"]').check();
