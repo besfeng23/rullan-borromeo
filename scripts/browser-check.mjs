@@ -19,8 +19,8 @@ try{
  assert.match(await page.locator(".agenda-line").first().innerText(),/9:00 AM/);
  assert.equal(await page.locator(".reference-inspector .checklist-item").count(),3);
  assert.equal(await page.locator(".agenda-line.active .agenda-event strong").innerText(),"Review revised agreement");
- await page.locator(".checklist-item").first().click();assert.equal(await page.locator(".checklist-item").first().getAttribute("aria-pressed"),"true");
- await page.locator(".checklist-item").first().click();assert.equal(await page.locator(".checklist-item").first().getAttribute("aria-pressed"),"false");
+ await page.locator(".checklist-item").first().click();await page.waitForFunction(()=>document.querySelector(".checklist-item")?.getAttribute("aria-pressed")==="true");
+ await page.locator(".checklist-item").first().click();await page.waitForFunction(()=>document.querySelector(".checklist-item")?.getAttribute("aria-pressed")==="false");
  assert.doesNotMatch(await page.locator("body").innerText(),/\b(?:demo|demonstration|concept|prototype)\b/i);
  await shot("01-mac-today");
  await page.locator(".decision-line").first().click();await page.locator("#desk-inspector .inspector-detail").waitFor();
