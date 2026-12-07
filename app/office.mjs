@@ -109,7 +109,7 @@ export async function officeModel(db, ctx) {
   if (has(...staff)) {
     out.matters = await many(
       db,
-      "SELECT m.id,m.title,m.created_at,m.file_ref,m.category FROM matters m JOIN assignments a ON a.firm=m.firm AND a.matter=m.id WHERE a.actor=$2 AND m.firm=$1 ORDER BY m.created_at DESC",
+      "SELECT m.id,m.title,m.created_at,m.file_ref,m.category,m.inquiry FROM matters m JOIN assignments a ON a.firm=m.firm AND a.matter=m.id WHERE a.actor=$2 AND m.firm=$1 ORDER BY m.created_at DESC",
       [f, actor],
     );
     out.work = await many(

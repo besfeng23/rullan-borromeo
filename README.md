@@ -37,3 +37,6 @@ Approved visual direction: light Mac-style navigation, schedule and decisions on
 ## Reference fidelity correction
 
 The reference agenda, document workspace, and mobile layout are backed by migration 003's assigned-matter schedule times, checklists, next-step fields, and editable working text. First-run sample fixtures match the reviewed content and are explicitly local; original records are not overwritten when a prior session migrates. The separate `?workspace=reference` browser session gives a fresh reference workspace without deleting the previous session. No real office data or live authentication is configured. Working text is not represented as uploaded DOCX/PDF files.
+
+## User-specified visual reference (901.png / 902.png)
+Dark olive navigation, cream background, serif greeting, heritage illustration extracted from supplied mockup, live record-derived overview counts, side-by-side schedule and attention panels, matter overview, document library, calendar, and phone navigation. The artwork is illustrative; no claim it is a verified photograph. Browser records are local and must not include real client information. No Apple OS chrome or device frames are simulated. Billing and AI availability are explicitly represented; no live integrations are claimed.
