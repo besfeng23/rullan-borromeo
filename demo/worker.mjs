@@ -1,6 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import schema from "../db/001.sql";
 import roleIsolation from "../db/002.sql";
+import workingFiles from "../db/003.sql";
 import { seedDemo } from "./seed.mjs";
 import { transaction, one } from "../app/queries.mjs";
 import { ownerModel, ownerAction, previewSite } from "../app/owner.mjs";
@@ -36,6 +37,7 @@ async function run({ key, path, body }) {
   if (path === "start" && !exists) {
     await pg.exec(schema);
     await pg.exec(roleIsolation);
+    await pg.exec(workingFiles);
     const firms = await seedDemo(store);
     await pg.exec(
       "CREATE TABLE public.demo_session(firms jsonb,selected uuid,role text,expires timestamptz)",
@@ -46,7 +48,8 @@ async function run({ key, path, body }) {
     );
     return { ok: true };
   }
-  requireThat(exists, 401, "Start a fresh demonstration.");
+  requireThat(exists, 401, "Start a fresh workspace.");
+  if (!(await pg.query("SELECT version FROM legal_platform.schema_version WHERE version=3")).rows.length) await pg.exec(workingFiles);
   const s = (
     await pg.query("SELECT * FROM public.demo_session WHERE expires>now()")
   ).rows[0];

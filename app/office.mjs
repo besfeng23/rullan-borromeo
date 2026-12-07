@@ -109,7 +109,7 @@ export async function officeModel(db, ctx) {
   if (has(...staff)) {
     out.matters = await many(
       db,
-      "SELECT m.id,m.title,m.created_at FROM matters m JOIN assignments a ON a.firm=m.firm AND a.matter=m.id WHERE a.actor=$2 AND m.firm=$1 ORDER BY m.created_at DESC",
+      "SELECT m.id,m.title,m.created_at,m.file_ref,m.category FROM matters m JOIN assignments a ON a.firm=m.firm AND a.matter=m.id WHERE a.actor=$2 AND m.firm=$1 ORDER BY m.created_at DESC",
       [f, actor],
     );
     out.work = await many(
@@ -123,6 +123,7 @@ export async function officeModel(db, ctx) {
         "SELECT mf.id,mf.matter,mf.name,mf.mime,mf.checked FROM matter_files mf JOIN assignments a ON a.firm=mf.firm AND a.matter=mf.matter WHERE mf.firm=$1 AND a.actor=$2 AND mf.owner_actor=$2",
         [f, actor],
       );
+    if (has("lawyer", "associate")) out.workingDocuments = await many(db,"SELECT d.id,d.matter,d.name,d.body,d.review_note,d.updated_at,d.created_at FROM working_documents d JOIN assignments a ON a.firm=d.firm AND a.matter=d.matter WHERE d.firm=$1 AND a.actor=$2 ORDER BY d.updated_at DESC",[f,actor]);
     out.google =
       (await one(
         db,
@@ -376,6 +377,35 @@ export async function officeAction(db, ctx, op, b) {
         "UPDATE releases SET revoked=true WHERE firm=$1 AND matter=$2 AND id=$3",
         [f, m.id, uuid(b.id)],
       );
+  } else if (op === "document.add" || op === "document.edit") {
+    await permission(db,ctx,["lawyer","associate"]);
+    const name=value(b.name,180),body=value(b.body,16000),review=value(b.review_note||"",1000,0);
+    if(op==="document.add"){
+      const id=randomUUID();
+      await db.query("INSERT INTO working_documents(firm,matter,id,name,body,review_note,created_by) VALUES($1,$2,$3,$4,$5,$6,$7)",[f,m.id,id,name,body,review,ctx.actor]);
+      await audit(db,ctx,op,id);return {id};
+    }
+    const d=await one(db,"SELECT id,updated_at FROM working_documents WHERE firm=$1 AND matter=$2 AND id=$3 FOR UPDATE",[f,m.id,uuid(b.id)]);
+    requireThat(d,404,"Working document unavailable.");
+    requireThat(new Date(d.updated_at).toISOString()===b.expected,409,"The document has changed; reopen it before editing.");
+    await db.query("UPDATE working_documents SET name=$4,body=$5,review_note=$6,updated_at=now() WHERE firm=$1 AND matter=$2 AND id=$3",[f,m.id,d.id,name,body,review]);
+    await audit(db,ctx,op,d.id);return {id:d.id};
+  } else if (op === "work.check") {
+    await permission(db,ctx,["lawyer","associate"]);
+    const w=await one(db,"SELECT id,checklist,status FROM work_items WHERE firm=$1 AND matter=$2 AND id=$3 FOR UPDATE",[f,m.id,uuid(b.id)]);
+    requireThat(w&&w.status!=="done"&&Number.isInteger(b.index)&&b.index>=0&&b.index<w.checklist.length&&typeof b.checked==="boolean",400,"Checklist item is unavailable.");
+    requireThat(w.checklist[b.index].checked===b.expected,409,"Refresh the checklist.");
+    const list=w.checklist.map((x,i)=>i===b.index?{...x,checked:b.checked}:x);
+    await db.query("UPDATE work_items SET checklist=$4::jsonb WHERE firm=$1 AND matter=$2 AND id=$3",[f,m.id,w.id,JSON.stringify(list)]);
+    await audit(db,ctx,op,w.id);return {ok:true};
+  } else if (op === "work.schedule") {
+    await permission(db,ctx,["lawyer","associate"]);
+    const w=await one(db,"SELECT id,kind,status FROM work_items WHERE firm=$1 AND matter=$2 AND id=$3 FOR UPDATE",[f,m.id,uuid(b.id)]);
+    requireThat(w&&["task","callback"].includes(w.kind)&&w.status!=="done",400,"Only open tasks and callbacks can be rescheduled here.");
+    const due=b.due||null,start=b.scheduled_start||null,end=b.scheduled_end||null;
+    requireThat((!due||/^\d{4}-\d{2}-\d{2}$/.test(due))&&((!start&&!end)||(due&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(start||"")&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(end||"")&&start<end)),400,"Enter a valid date and time range.");
+    await db.query("UPDATE work_items SET due=$4,scheduled_start=$5,scheduled_end=$6 WHERE firm=$1 AND matter=$2 AND id=$3",[f,m.id,w.id,due,start,end]);
+    await audit(db,ctx,op,w.id);return {ok:true};
   } else if (op === "work.add") {
     const k = choice(b.kind, [
       "task",
@@ -396,8 +426,13 @@ export async function officeAction(db, ctx, op, b) {
       k === "deadline" || k === "folder"
         ? value(b.source, 300)
         : value(b.source || "", 300, 0);
+    const start=b.scheduled_start||null,end=b.scheduled_end||null;
+    requireThat((!start&&!end)||(due&&["task","callback"].includes(k)&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(start||"")&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(end||"")&&start<end),400,"Time ranges are for scheduled tasks and callbacks. Enter a valid start and end.");
+    const lines=String(b.checklist||"").split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+    requireThat(lines.length<=12,400,"Use up to 12 checklist items.");
+    const checklist=lines.map(x=>({label:value(x,160),checked:false}));
     await db.query(
-      "INSERT INTO work_items(firm,matter,id,kind,label,source,due,responsible,status,actor) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$8)",
+      "INSERT INTO work_items(firm,matter,id,kind,label,source,due,responsible,status,actor,scheduled_start,scheduled_end,checklist,next_step) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$8,$10,$11,$12::jsonb,$13)",
       [
         f,
         m.id,
@@ -408,6 +443,7 @@ export async function officeAction(db, ctx, op, b) {
         due,
         ctx.actor,
         k === "deadline" ? "unconfirmed" : k === "folder" ? "received" : "open",
+        start,end,JSON.stringify(checklist),value(b.next_step||"",1000,0),
       ],
     );
   } else if (op === "work.update") {
@@ -455,7 +491,7 @@ export async function exportWorkspace(db, ctx) {
   const data = await officeModel(db, ctx);
   // Export only the actor's current business projections. Never include invitations or credentials.
   const records = Object.fromEntries(
-    ["inquiries", "matters", "work", "files", "shared", "finance"]
+    ["inquiries", "matters", "work", "files", "workingDocuments", "shared", "finance"]
       .filter((k) => k in data)
       .map((k) => [k, data[k]]),
   );
