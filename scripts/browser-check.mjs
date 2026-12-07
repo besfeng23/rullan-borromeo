@@ -10,14 +10,14 @@ const click=(n,p=page)=>p.getByRole("button",{name:n,exact:true}).first().click(
 const dialog=(p=page)=>p.locator("dialog[open]");
 const finish=async(n,p=page)=>{await dialog(p).getByRole("button",{name:n,exact:true}).click();await p.locator("dialog").waitFor({state:"hidden"})};
 const shot=async(n,p=page)=>{assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Layout overflow");await p.screenshot({path:"screenshots/"+n+".png",animations:"disabled"})};
-const greeting=/Good (morning|afternoon|evening), Counsel\./;
+const greeting="Practice desk";
 try{
  await page.goto("http://127.0.0.1:4173/");await heading(greeting);
- assert.equal(await page.locator(".h-stat").count(),4);assert.equal(await page.locator(".h-main-column .h-schedule-panel").count(),1);assert.equal(await page.locator(".h-review-column .h-attention-panel").count(),1);assert.equal(await page.locator(".h-review-column .h-assistant").count(),1);assert.ok(await page.locator(".h-upcoming-row").count()>=1);assert.equal(await page.locator(".h-quick-actions button").count(),2);
+ assert.equal(await page.locator(".h-stat").count(),4);assert.equal(await page.locator(".h-main-column .h-schedule-panel").count(),1);assert.equal(await page.locator(".h-review-column .h-attention-panel").count(),1);assert.equal(await page.locator(".h-assistant").count(),0);assert.equal(await page.locator(".h-scenery").count(),0);assert.equal(await page.locator(".h-hero").count(),0);assert.ok(await page.locator(".h-upcoming-row").count()>=1);assert.equal(await page.locator(".h-assigned-row").count(),3);assert.ok(await page.locator(".h-record-boundary").isVisible());assert.equal(await page.locator(".h-quick-actions button").count(),2);
  assert.equal(await page.locator(".h-dashboard-grid > .h-upcoming-panel").count(),1);assert.ok(await page.locator(".h-review-summary").isVisible());assert.ok(await page.locator(".h-toolbar").getByRole("button",{name:"New item",exact:true}).isVisible());
  await page.evaluate(()=>document.fonts.ready);
  assert.equal(await page.locator(".h-schedule-row").count(),4);assert.match(await page.locator(".h-schedule-row").first().innerText(),/9:00 AM/);
- const img=await page.request.get("http://127.0.0.1:4173/heritage.webp");assert.equal(img.status(),200);assert.ok((await img.body()).length>3000);
+ assert.equal(await page.locator(".h-dashboard img").count(),0);assert.ok(await page.locator(".h-desk-heading h1").isVisible());
  assert.doesNotMatch(await page.locator("body").innerText(),/\b(?:demo|demonstration|concept|prototype)\b/i);
  await shot("01-mac-home");
  await page.locator(".h-schedule-row").filter({hasText:"Review revised agreement"}).click();await dialog().locator(".checklist-item").first().waitFor();
@@ -25,7 +25,7 @@ try{
  await dialog().locator(".checklist-item").first().click();await page.waitForFunction(()=>document.querySelector("dialog[open] .checklist-item")?.getAttribute("aria-pressed")==="false");await click("Close dialog");
  await click("Calendar");await heading("Calendar");await page.locator(".h-week-calendar").waitFor();await shot("02-calendar");await click("Day");await click("Month");await page.locator(".h-month-grid").waitFor();await click("Week");
  await page.keyboard.press("Control+k");await dialog().getByRole("heading",{name:"Find work"}).waitFor();await page.keyboard.press("Escape");
- await click("Matters");await heading("Matters");await page.locator("#matter-filter").fill("not-a-matching-matter");await page.getByText("No matters match your search.",{exact:true}).waitFor();await page.locator("#matter-filter").fill("");
+ await click("Matters");await heading("Matter register");await page.locator("#matter-filter").fill("not-a-matching-matter");await page.getByText("No matters match your search.",{exact:true}).waitFor();await page.locator("#matter-filter").fill("");
  await page.locator(".h-matter-row").filter({hasText:"MAT-2026-014"}).click();await heading("MAT-2026-014");await page.locator(".h-summary").waitFor();assert.equal(await page.locator(".h-matter-quick .btn").count(),3);assert.ok(await page.locator(".h-matter-quick").evaluate(e=>e.getBoundingClientRect().top<innerHeight/2));await shot("03-mac-matter");
  await page.locator(".matter-tabs").getByRole("button",{name:"Documents",exact:true}).click();await page.locator(".stored-paper").waitFor();assert.match(await page.locator(".stored-paper").innerText(),/The parties are reviewing the terms/);await shot("04-mac-document");
  await click("New item");await dialog().getByRole("button",{name:"New inquiry",exact:true}).click();await dialog().locator('[name="name"]').fill("Fictional Browser Check");await dialog().locator('[name="email"]').fill("browser@example.test");await dialog().locator('[name="consent"]').check();await finish("Save inquiry");await heading("Intake");
@@ -45,5 +45,5 @@ try{
  await mobile.locator(".h-mobile-nav").getByRole("button",{name:"Matters",exact:true}).click();await mobile.locator(".h-matter-row").filter({hasText:"MAT-2026-014"}).click();await mobile.locator(".h-summary").waitFor();assert.ok(await mobile.locator(".h-matter-quick").evaluate(e=>e.getBoundingClientRect().bottom<innerHeight));await shot("07-iphone-matter",mobile);
  await mobile.locator(".h-mobile-nav").getByRole("button",{name:"Documents",exact:true}).click();await heading("Documents",mobile);await shot("08-iphone-documents",mobile);await click("Scan / Attach",mobile);await dialog(mobile).getByRole("heading",{name:"Scan or attach a document"}).waitFor();await shot("09-iphone-scan",mobile);
  await dialog(mobile).locator("#chosen-file").setInputFiles({name:"sample-phone.png",mimeType:"image/png",buffer:png});await dialog(mobile).locator('[name="sample"]').check();await finish("Attach to matter",mobile);await mobile.locator(".image-paper img").waitFor();
- assert.deepEqual(errors,[],"No uncaught browser errors");console.log("Reference-specific acceptance passed.");
+ assert.deepEqual(errors,[],"No uncaught browser errors");console.log("Legal desk acceptance passed: image-free working interface, assigned matter register, dated docket, decisions, files, and responsive navigation.");
 }catch(error){await page.screenshot({path:"screenshots/failure.png",animations:"disabled"}).catch(()=>{});console.error("Browser errors",errors);throw error}finally{await browser.close()}

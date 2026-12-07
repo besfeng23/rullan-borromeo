@@ -48,3 +48,7 @@ Improves readability, displays the complete existing heritage illustration witho
 ## Composed heritage workspace
 
 Preserves the exact olive and ivory direction while restoring the bundled Instrument Sans/Serif type, blending the existing illustrative heritage artwork on both axes, moving upcoming work into a full-width row, placing the pending review count beside its heading, and keeping a direct New item control on the desktop home. Mobile density and typography are calibrated independently. Existing workflows, records, access limitations and disabled AI status remain unchanged. No production data or integrations have been activated.
+
+## Legal practice desk
+
+Latest owner feedback rejected the hospitality/resort appearance. Removed scenery, greeting hero, decorative metric cards and promotional assistant tile. Replaced the accumulated heritage CSS with a single professional working-interface layer: compact branded rail, neutral white/gray documents and panels, subtle olive active state, timed docket, attorney decision queue, active matter files and upcoming work. Counts and actions use the existing assigned records and permission checks. Mobile has dedicated navigation including More rather than advertising unconnected AI. Live access limitations are visible throughout. No server-side legal data or integrations were activated. The original artwork remains in Git history but is no longer copied into the static build.
