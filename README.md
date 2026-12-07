@@ -17,3 +17,7 @@ Pinned source: `https://github.com/besfeng23/legal-platform/tree/2cd26d88f20887c
 ## Release gates
 
 Verify npm test, build, and browser acceptance; require protected preview before external hosting. Confirm actual brand, lawyer/team identity, permissions, practice areas, contacts, provider attribution and legal disclosures. Production uses separate verified identities, tenant/record permissions, consented Google integration, secure infrastructure, backup/restore tests, and legal/privacy acceptance. `noindex` is not access control. Never use this browser demo for real legal records.
+
+## Edition 02 — experience redesign
+
+Owner rejected the initial interface. Rebuilt the public identity around the attorney's full name and a clear consultation pathway; replaced the green monogram and oversized dashboard cards with a restrained wine/ink editorial design, compact decision queue, date-derived seven-day agenda, matter search and intake filters, persistent conflict search results, guided review, a redesigned client timeline, and responsive navigation. The added sample matters are synthetic fixture data only; the upstream engine and database permissions are unchanged. Font assets are the existing project-owned, licensed Instrument Serif/Sans assets copied from the pinned shared core with license files intact.

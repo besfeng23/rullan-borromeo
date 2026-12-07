@@ -13,11 +13,14 @@ const dialog=()=>page.locator("dialog[open]");
 const finish=async(label)=>{await dialog().getByRole("button",{name:label,exact:true}).click();await page.locator("dialog").waitFor({state:"hidden"})};
 try{
  await page.goto("http://127.0.0.1:4173/");
- await waitHeading("Clarity begins with a conversation.");await shot("01-website-desktop");
+ await waitHeading("Rudeza Sheena Calibugan.");await shot("01-website-desktop");
  await click("Explore private office");
  await waitHeading("Your office, today.");await shot("02-office-desktop");
+ await page.keyboard.press("Control+k");await dialog().getByRole("heading",{name:"Find work"}).waitFor();await page.keyboard.press("Escape");
+ await click("Matters");await waitHeading("Your matters.");await page.locator("#matter-filter").fill("not-a-matching-matter");await page.getByText("No matters match your search.",{exact:true}).waitFor();await page.locator("#matter-filter").fill("");await click("Today");await waitHeading("Your office, today.");
  await click("New inquiry");await dialog().locator('[name="name"]').fill("Fictional Browser Check");await dialog().locator('[name="email"]').fill("browser@example.test");await dialog().locator('[name="consent"]').check();
  await finish("Submit sample inquiry");await waitHeading("Every inquiry starts here.");
+ await page.getByRole("button",{name:/Opened matters/}).click();await page.getByRole("button",{name:/Needs review/}).click();
  const item=page.locator(".intake-card").filter({hasText:"Fictional Browser Check"});
  await item.waitFor();await shot("03-intake-desktop");
  const review=()=>item.getByRole("button",{name:"Review inquiry",exact:true}).click();
@@ -31,7 +34,7 @@ try{
  await click("Release client update");await dialog().locator('[name="body"]').fill("Fictional browser client update.");await finish("Release update");await shot("04-matter-desktop");
  await click("Client perspective");await waitHeading("Your legal matters.");await page.getByText("Fictional browser client update.",{exact:true}).waitFor();assert.equal(await page.getByText("Fictional due date review",{exact:true}).count(),0);await shot("05-client-desktop");
  const mobile=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true});mobile.on("pageerror",error=>errors.push(error.message));mobile.setDefaultTimeout(45000);
- await mobile.goto("http://127.0.0.1:4173/");await mobile.getByRole("heading",{name:"Clarity begins with a conversation."}).waitFor();
+ await mobile.goto("http://127.0.0.1:4173/");await mobile.getByRole("heading",{name:"Rudeza Sheena Calibugan."}).waitFor();
  assert.ok(await mobile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Mobile site layout must not overflow");
  await mobile.screenshot({path:"screenshots/06-website-mobile.png",fullPage:true,animations:"disabled"});
  await mobile.getByRole("button",{name:"Explore private office",exact:true}).click();await mobile.getByRole("heading",{name:"Your office, today."}).waitFor();

@@ -58,6 +58,25 @@ async function seedDaybook(db, firm, slug) {
     );
 }
 
+
+async function seedChambers(db,firm){
+  const samples=[
+    {name:"Mika Sample",email:"mika@example.test",other:"Sample Studio",title:"Agreement review — Sample Studio",task:"Review the revised agreement",kind:"task",due:1,status:"open",source:"Fictional review note"},
+    {name:"Jordan Example",email:"jordan@example.test",other:"Example Holdings",title:"Document preparation — Example file",task:"Confirm document submission date",kind:"deadline",due:4,status:"unconfirmed",source:"Fictional written notice"}
+  ];
+  for(const s of samples){
+    const inquiry=randomUUID(),matter=randomUUID(),clearance=randomUUID();
+    await db.query("INSERT INTO inquiries(firm,id,request_id,name,email,other_party,summary,notice,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,'demo-v1',now()-interval '2 days')",[firm,inquiry,randomUUID(),s.name,s.email,s.other,s.title]);
+    await db.query("INSERT INTO decisions(firm,inquiry,id,stage,outcome,rationale,actor,clearance) VALUES($1,$2,$3,'conflict','clear','Fictional sample party review.','lawyer',null),($1,$2,$4,'engagement','approved','Fictional sample engagement approval.','lawyer',$3)",[firm,inquiry,clearance,randomUUID()]);
+    await db.query("INSERT INTO matters(firm,id,inquiry,title,lawyer) VALUES($1,$2,$3,$4,'lawyer')",[firm,matter,inquiry,s.title]);
+    await db.query("INSERT INTO assignments VALUES($1,$2,'lawyer'),($1,$2,'coordinator'),($1,$2,'associate')",[firm,matter]);
+    await db.query("INSERT INTO work_items(firm,matter,id,kind,label,source,due,responsible,status,actor) VALUES($1,$2,$3,$4,$5,$6,(now() at time zone 'Asia/Manila')::date+$7::int,'lawyer',$8,'lawyer')",[firm,matter,randomUUID(),s.kind,s.task,s.source,s.due,s.status]);
+  }
+  const inquiry=randomUUID(),clearance=randomUUID();
+  await db.query("INSERT INTO inquiries(firm,id,request_id,name,email,other_party,summary,notice) VALUES($1,$2,$3,'Sam Example','sam@example.test','Sample Services','Fictional request to review engagement terms.','demo-v1')",[firm,inquiry,randomUUID()]);
+  await db.query("INSERT INTO decisions(firm,inquiry,id,stage,outcome,rationale,actor,clearance) VALUES($1,$2,$3,'conflict','clear','Fictional sample party review.','lawyer',null)",[firm,inquiry,clearance]);
+}
+
 export async function seedDemo(store) {
   const firms = [];
   await store.transaction(async (db) => {
@@ -98,6 +117,7 @@ export async function seedDemo(store) {
         ],
       );
       await seedDaybook(db, f, x.slug);
+      if(x.slug === "laurel") await seedChambers(db,f);
     }
   });
   return firms;

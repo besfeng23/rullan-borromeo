@@ -4,4 +4,6 @@ await mkdir("dist/assets", {recursive:true});
 await buildDemo();
 for (const file of ["index.html","style.css","app.js"]) await copyFile("preview/"+file,"dist/"+file);
 await copyFile("web/demo-transport.js","dist/assets/demo-transport.js");
+await mkdir("dist/fonts",{recursive:true});
+for(const file of ["instrumentsans.woff2","instrumentserif.woff2","instrumentsans-license.txt","instrumentserif-license.txt"]) await copyFile("preview/fonts/"+file,"dist/fonts/"+file);
 console.log("Private Calibugan concept built in dist/.");
