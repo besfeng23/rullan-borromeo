@@ -7,8 +7,13 @@ export function transaction(store, ctx, fn) {
     await db.query("SET LOCAL ROLE legal_platform_runtime");
     await db.query("SET LOCAL search_path TO legal_platform,pg_catalog");
     await db.query(
-      "SELECT set_config('lp.plane',$1,true),set_config('lp.firm',$2,true),set_config('lp.actor',$3,true)",
-      [ctx.plane, ctx.firm || "", ctx.actor || "public"],
+      "SELECT set_config('lp.plane',$1,true),set_config('lp.firm',$2,true),set_config('lp.actor',$3,true),set_config('lp.email',$4,true)",
+      [
+        ctx.plane,
+        ctx.firm || "",
+        ctx.actor || "public",
+        ctx.verified === true ? ctx.email || "" : "",
+      ],
     );
     return fn(db);
   });

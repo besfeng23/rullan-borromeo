@@ -1,49 +1,294 @@
-
 import assert from "node:assert/strict";
-import {mkdir} from "node:fs/promises";
-import {chromium} from "playwright";
-const browser=await chromium.launch({headless:true});await mkdir("screenshots",{recursive:true});
-const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1});const errors=[];
-page.on("pageerror",e=>errors.push(e.message));page.setDefaultTimeout(45000);
-const heading=(n,p=page)=>p.getByRole("heading",{name:n,exact:typeof n==="string"}).first().waitFor({state:"visible"});
-const click=(n,p=page)=>p.getByRole("button",{name:n,exact:true}).first().click();
-const dialog=(p=page)=>p.locator("dialog[open]");
-const finish=async(n,p=page)=>{await dialog(p).getByRole("button",{name:n,exact:true}).click();await p.locator("dialog").waitFor({state:"hidden"})};
-const shot=async(n,p=page)=>{assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Layout overflow");await p.screenshot({path:"screenshots/"+n+".png",animations:"disabled"})};
-const greeting="Practice desk";
-try{
- await page.goto("http://127.0.0.1:4173/");await heading(greeting);
- assert.equal(await page.locator(".h-stat").count(),4);assert.equal(await page.locator(".h-main-column .h-schedule-panel").count(),1);assert.equal(await page.locator(".h-review-column .h-attention-panel").count(),1);assert.equal(await page.locator(".h-assistant").count(),0);assert.equal(await page.locator(".h-scenery").count(),0);assert.equal(await page.locator(".h-hero").count(),0);assert.ok(await page.locator(".h-upcoming-row").count()>=1);assert.equal(await page.locator(".h-assigned-row").count(),3);assert.ok(await page.locator(".h-record-boundary").isVisible());assert.equal(await page.locator(".h-quick-actions button").count(),2);
- assert.equal(await page.locator(".h-dashboard-grid > .h-upcoming-panel").count(),1);assert.ok(await page.locator(".h-review-summary").isVisible());assert.ok(await page.locator(".h-toolbar").getByRole("button",{name:"New item",exact:true}).isVisible());
- await page.evaluate(()=>document.fonts.ready);
- assert.equal(await page.locator(".h-schedule-row").count(),4);assert.match(await page.locator(".h-schedule-row").first().innerText(),/9:00 AM/);
- assert.equal(await page.locator(".h-dashboard img").count(),0);assert.ok(await page.locator(".h-desk-heading h1").isVisible());
- assert.doesNotMatch(await page.locator("body").innerText(),/\b(?:demo|demonstration|concept|prototype)\b/i);
- await shot("01-mac-home");
- await page.locator(".h-schedule-row").filter({hasText:"Review revised agreement"}).click();await dialog().locator(".checklist-item").first().waitFor();
- await dialog().locator(".checklist-item").first().click();await page.waitForFunction(()=>document.querySelector("dialog[open] .checklist-item")?.getAttribute("aria-pressed")==="true");
- await dialog().locator(".checklist-item").first().click();await page.waitForFunction(()=>document.querySelector("dialog[open] .checklist-item")?.getAttribute("aria-pressed")==="false");await click("Close dialog");
- await click("Calendar");await heading("Calendar");await page.locator(".h-week-calendar").waitFor();await shot("02-calendar");await click("Day");await click("Month");await page.locator(".h-month-grid").waitFor();await click("Week");
- await page.keyboard.press("Control+k");await dialog().getByRole("heading",{name:"Find work"}).waitFor();await page.keyboard.press("Escape");
- await click("Matters");await heading("Matter register");await page.locator("#matter-filter").fill("not-a-matching-matter");await page.getByText("No matters match your search.",{exact:true}).waitFor();await page.locator("#matter-filter").fill("");
- await page.locator(".h-matter-row").filter({hasText:"MAT-2026-014"}).click();await heading("MAT-2026-014");await page.locator(".h-summary").waitFor();assert.equal(await page.locator(".h-matter-quick .btn").count(),3);assert.ok(await page.locator(".h-matter-quick").evaluate(e=>e.getBoundingClientRect().top<innerHeight/2));await shot("03-mac-matter");
- await page.locator(".matter-tabs").getByRole("button",{name:"Documents",exact:true}).click();await page.locator(".stored-paper").waitFor();assert.match(await page.locator(".stored-paper").innerText(),/The parties are reviewing the terms/);await shot("04-mac-document");
- await click("New item");await dialog().getByRole("button",{name:"New inquiry",exact:true}).click();await dialog().locator('[name="name"]').fill("Fictional Browser Check");await dialog().locator('[name="email"]').fill("browser@example.test");await dialog().locator('[name="consent"]').check();await finish("Save inquiry");await heading("Intake");
- const item=page.locator(".intake-card").filter({hasText:"Fictional Browser Check"});await item.waitFor();const review=()=>item.getByRole("button",{name:"Review inquiry",exact:true}).click();
- await review();await dialog().getByRole("button",{name:"Record conflict decision",exact:true}).click();await dialog().locator('[name="outcome"]').selectOption("clear");await dialog().locator('[name="rationale"]').fill("Party review completed.");await finish("Record decision");
- await review();await dialog().getByRole("button",{name:"Engagement decision",exact:true}).click();await dialog().locator('[name="outcome"]').selectOption("approved");await dialog().locator('[name="rationale"]').fill("Engagement reviewed.");await finish("Save engagement decision");
- await review();await dialog().getByRole("button",{name:"Create matter",exact:true}).click();await dialog().locator('[name="title"]').fill("Browser acceptance matter");await finish("Create matter");await page.locator(".h-matter-head").getByText("Browser acceptance matter",{exact:false}).waitFor();
- await page.locator(".matter-tabs").getByRole("button",{name:"Tasks",exact:true}).click();await click("Add work item");await dialog().locator('[name="kind"]').selectOption("deadline");await dialog().locator('[name="label"]').fill("Review due date");await dialog().locator('[name="source"]').fill("Written notice");await dialog().locator('[name="due"]').fill("2030-01-01");await finish("Save work item");await click("Confirm deadline");await dialog().locator('input[type="checkbox"]').check();await finish("Confirm");await page.getByText("confirmed",{exact:true}).first().waitFor();
- await click("Matter actions");await dialog().getByRole("button",{name:"Attach a file",exact:true}).click();
- const png=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0l8AAAAASUVORK5CYII=","base64");
- await dialog().locator("#chosen-file").setInputFiles({name:"sample-check.png",mimeType:"image/png",buffer:png});await dialog().locator('[name="sample"]').check();await finish("Attach to matter");await page.locator(".image-paper img").waitFor();assert.ok(await page.locator(".image-paper img").evaluate(async img=>{await img.decode();return img.naturalWidth>0}));
- await page.locator(".matter-tabs").getByRole("button",{name:"Client updates",exact:true}).click();await click("Release client update");await dialog().locator('[name="body"]').fill("Browser client update.");await finish("Release update");
- await click("Workspace options");await dialog().getByRole("button",{name:"Client view",exact:true}).click();await heading("Your legal matters");await page.getByText("Browser client update.",{exact:true}).waitFor();assert.equal(await page.getByText("Review due date",{exact:true}).count(),0);assert.equal(await page.getByText("sample-check.png",{exact:true}).count(),0);
- const tablet=await browser.newPage({viewport:{width:1024,height:768},deviceScaleFactor:1,isMobile:true,hasTouch:true});tablet.on("pageerror",e=>errors.push(e.message));await tablet.goto("http://127.0.0.1:4173/#matters");await tablet.locator(".h-matter-row").filter({hasText:"MAT-2026-014"}).click();await tablet.locator(".h-summary").waitFor();assert.ok(await tablet.locator(".h-matter-quick").evaluate(e=>e.getBoundingClientRect().bottom<innerHeight));await shot("05-ipad-matter",tablet);
- const mobile=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true});mobile.on("pageerror",e=>errors.push(e.message));mobile.setDefaultTimeout(45000);await mobile.goto("http://127.0.0.1:4173/");await heading(greeting,mobile);assert.equal(await mobile.locator(".h-stat").count(),4);assert.ok(await mobile.locator(".h-mobile-nav").isVisible());assert.ok(!(await mobile.locator(".h-sidebar").isVisible()));await shot("06-iphone-home",mobile);
- await mobile.locator(".h-schedule-row").filter({hasText:"Review revised agreement"}).click();await dialog(mobile).locator("#schedule-details").waitFor();await click("Close dialog",mobile);
- await mobile.locator(".h-mobile-nav").getByRole("button",{name:"Matters",exact:true}).click();await mobile.locator(".h-matter-row").filter({hasText:"MAT-2026-014"}).click();await mobile.locator(".h-summary").waitFor();assert.ok(await mobile.locator(".h-matter-quick").evaluate(e=>e.getBoundingClientRect().bottom<innerHeight));await shot("07-iphone-matter",mobile);
- await mobile.locator(".h-mobile-nav").getByRole("button",{name:"Documents",exact:true}).click();await heading("Documents",mobile);await shot("08-iphone-documents",mobile);await click("Scan / Attach",mobile);await dialog(mobile).getByRole("heading",{name:"Scan or attach a document"}).waitFor();await shot("09-iphone-scan",mobile);
- await dialog(mobile).locator("#chosen-file").setInputFiles({name:"sample-phone.png",mimeType:"image/png",buffer:png});await dialog(mobile).locator('[name="sample"]').check();await finish("Attach to matter",mobile);await mobile.locator(".image-paper img").waitFor();
- assert.deepEqual(errors,[],"No uncaught browser errors");console.log("Legal desk acceptance passed: image-free working interface, assigned matter register, dated docket, decisions, files, and responsive navigation.");
-}catch(error){await page.screenshot({path:"screenshots/failure.png",animations:"disabled"}).catch(()=>{});console.error("Browser errors",errors);throw error}finally{await browser.close()}
+import { mkdir, writeFile } from "node:fs/promises";
+import { chromium } from "playwright";
+
+const origin = process.env.CALIBUGAN_QA_ORIGIN || "http://127.0.0.1:4173";
+const executablePath = process.env.CALIBUGAN_CHROMIUM || undefined;
+const browser = await chromium.launch({ headless: true, executablePath });
+const output = process.env.CALIBUGAN_QA_OUTPUT || "screenshots";
+const errors = [];
+const receipts = [];
+const dimensions = [[1440,900,"mac"], [1024,768,"ipad"], [390,844,"iphone"]];
+const surfaces = [
+  ["today", /^Desk$/i], ["matters", /matters/i], ["calendar", /docket/i],
+  ["tasks", /docket/i], ["clients", /clients/i], ["intake", /clients|inquiries/i],
+  ["releases", /client updates|matters/i], ["notes", /notes|matters/i],
+  ["billing", /billing/i], ["research", /research/i], ["settings", /settings/i],
+  ["site", /Atty\. Rudeza Sheena A\. Calibugan/i], ["client", /your.*matter|client portal|case updates/i],
+];
+const exact = (s) => typeof s === "string";
+const visible = (l) => l.filter({visible:true}).first();
+const heading = (p,n) => visible(p.getByRole("heading",{name:n,exact:exact(n)}));
+const pageHeading = (p,n) => visible(p.getByRole("heading",{level:1,name:n,exact:exact(n)}));
+const dialog = (p) => p.locator("dialog[open]");
+const btn = (p,n,scope=p) => visible(scope.getByRole("button",{name:n,exact:exact(n)}));
+const opened = (p) => dialog(p).waitFor({state:"visible"});
+const goto = (p,hash) => p.goto(origin + "/#" + hash);
+const ready = (p,hash,expected) => async () => {
+  await goto(p,hash); await pageHeading(p,expected).waitFor();
+  const alias={calendar:/^Week$/i,tasks:/^Tasks$/i,intake:/Inquiries & conflicts/i}[hash];
+  if(alias)await visible(p.getByRole("button",{name:alias,pressed:true})).waitFor();
+};
+const capture = async (p,n) => {await p.evaluate(()=>document.fonts.ready.then(()=>true));await p.screenshot({path:output+"/"+n+".png",animations:"disabled"});};
+const textfield=(scope,name)=>scope.locator(`[name="${name}"]`).first();
+const readyText=(p,t)=>p.getByText(t,{exact:true}).first().waitFor({state:"visible"});
+const finish=async(p,n)=>{await btn(p,n,dialog(p)).click();await dialog(p).waitFor({state:"hidden"});};
+const widthCheck=async(p,route,device)=> {
+  const dims=await p.evaluate(()=>({ width:document.documentElement.clientWidth, scroll:document.documentElement.scrollWidth }));
+  assert.ok(dims.scroll<=dims.width,`Horizontal overflow at ${device} #${route}: ${dims.scroll} > ${dims.width}`);
+  return dims;
+};
+const openPage = async (width,height) => {
+  const p=await browser.newPage({viewport:{width,height},isMobile:width!==1440,hasTouch:width!==1440,deviceScaleFactor:1,permissions:["clipboard-read","clipboard-write"],acceptDownloads:true});
+  p.setDefaultTimeout(13000);
+  p.on("pageerror",(e)=>errors.push(e.message));
+  p.on("console",(m)=>{if(m.type()==="error") errors.push(m.text());});
+  return p;
+};
+const openPrimary = async (p,hash,name) => {await ready(p,hash,name)();};
+
+await mkdir(output,{recursive:true});
+let stage = "startup";
+let current;
+try {
+ for (const [width,height,device] of dimensions) {
+  const p=await openPage(width,height); current=p;
+  stage=device+" all routes";
+  for(const [route,expected] of surfaces) {
+   await ready(p,route,expected)();
+   const dims=await widthCheck(p,route,device);
+   if(route==="site") {
+    const title=await heading(p,expected).innerText();
+    assert.equal(title.replace(/\s+/g," ").trim(),"Atty. Rudeza Sheena A. Calibugan");
+    assert.doesNotMatch(await p.locator("body").innerText(),/82564|notarial services|lufrance/i);
+    assert.equal(await p.locator(".h-sidebar:visible,.h-mobile-nav:visible").count(),0);
+   }
+   if(route==="client") assert.equal(await p.locator(".h-sidebar:visible,.h-mobile-nav:visible").count(),0);
+   receipts.push({device,route,...dims});
+   if(["today","matters","calendar","clients","site","client"].includes(route)) await capture(p,device+"-"+route);
+  }
+  stage=device+" decision order";
+  await openPrimary(p,"today",/^Desk$/i);
+  const review=p.getByTestId("first-decision");
+  await review.waitFor();
+  const decision=await review.boundingBox();
+  assert.ok(decision && decision.y+Math.min(decision.height,60) < height-56,`Decision section not visible on first ${device} screen`);
+  if(device==="iphone") assert.ok(decision.y<height*.47,"The first decision should be in the top half of the phone, not behind dashboard furniture");
+  const todayDocket=heading(p,/today.s docket/i);
+  if(device==="iphone" && await todayDocket.isVisible()){
+    const docket=await todayDocket.boundingBox();
+    assert.ok(docket && decision.y<docket.y,"The first decision should appear before the schedule");
+  }
+  assert.equal(await p.locator(".h-stat:visible").count(),0,"Decorative KPI cards must not precede legal decisions");
+  if(device==="iphone"){
+   assert.equal(await p.locator(".phone-bar,.h-mobile-nav,.mobile-bottom-nav").count(),0,"No bottom navigation markup on phone");
+   const switcher=p.getByTestId("phone-nav-trigger").or(p.getByTestId("mobile-nav-trigger"));
+   const menu=p.getByTestId("phone-nav").or(p.getByTestId("mobile-nav-menu"));
+   assert.match(await switcher.innerText(),/\bMenu\b/i);
+   await menu.waitFor({state:"hidden"});
+   const target=await switcher.boundingBox();
+   assert.ok(target && target.y<70&&target.width>=44&&target.height>=44,"Section switcher must be in the header with a 44px tap target");
+   await switcher.tap();await menu.waitFor({state:"visible"});
+   await p.waitForFunction(()=>{const p=document.querySelector('[data-testid="phone-nav"],[data-testid="mobile-nav-menu"]');return p && Math.abs(p.getBoundingClientRect().left)<2;});
+   const menuBounds=await menu.boundingBox();
+   assert.ok(menuBounds && Math.abs(menuBounds.x)<2 && menuBounds.width>=220 && menuBounds.width<=width*.90 && menuBounds.height>=height*.75,"Navigation must be a usable left side panel, leaving room to dismiss it");
+   for(const name of ["Desk","Matters","Docket","Clients"]){
+     const navItem=visible(menu.getByRole("button",{name,exact:true}).or(menu.getByRole("link",{name,exact:true})));
+     const bb=await navItem.boundingBox();
+     assert.ok(bb && bb.width>=44&&bb.height>=44,"Main destination touch target below 44px: "+name);
+   }
+   await capture(p,device+"-side-panel");
+   await p.keyboard.press("Escape");await menu.waitFor({state:"hidden"});
+   await switcher.tap();await menu.waitFor({state:"visible"});
+   await visible(menu.getByRole("button",{name:"Matters",exact:true}).or(menu.getByRole("link",{name:"Matters",exact:true}))).tap();
+   await pageHeading(p,/^Matters$/i).waitFor();await menu.waitFor({state:"hidden"});
+   assert.match(await switcher.innerText(),/\bMenu\b/i);
+   assert.equal(await p.locator(".phone-bar,.h-mobile-nav,.mobile-bottom-nav").count(),0);
+  }
+  stage=device+" drawer and focus";
+  await p.keyboard.press("Control+k");await opened(p);
+  await widthCheck(p,"command-palette",device);
+  await p.keyboard.press("Escape");await dialog(p).waitFor({state:"hidden"});
+  await openPrimary(p,"calendar",/docket/i);
+  const trigger=visible(p.locator('[data-act="add-deadline"]'));
+  await trigger.click();await opened(p);
+  const bounds = await dialog(p).evaluate(d=>{
+    const header=d.querySelector(".modal-head,header,.sheet-head,.drawer-head");
+    const footer=d.querySelector(".drawer-footer,footer,.form-actions,.sheet-foot,.drawer-foot");
+    const scrollable=[...d.querySelectorAll("*")].filter(e=>{
+      const css=getComputedStyle(e);
+      return /auto|scroll/.test(css.overflowY)&&e.clientHeight>0&&e.scrollHeight>e.clientHeight+1&&e.tagName!=="TEXTAREA";
+    });
+    return {windowWidth:innerWidth,windowHeight:innerHeight,rect:d.getBoundingClientRect().toJSON(),
+      headerY:header?.getBoundingClientRect().top,footerBottom:footer?.getBoundingClientRect().bottom,
+      scrollable:scrollable.length,outerLocked:[document.body,document.documentElement].some(el=>["hidden","clip"].includes(getComputedStyle(el).overflowY))};
+  });
+  assert.ok(bounds.rect.width<=bounds.windowWidth && bounds.rect.bottom<=bounds.windowHeight+1,"Drawer exceeds visible viewport");
+  assert.ok(bounds.scrollable<=1,"Drawer contains multiple vertical scroll regions");
+  assert.ok(bounds.outerLocked,"Workspace background was not locked when drawer opened");
+  const actionPlacement=await dialog(p).evaluate(d=>{
+    const head=d.querySelector(".modal-head"), foot=d.querySelector(".drawer-footer"), body=d.querySelector(".drawer-body");
+    if(!head||!foot||!body)return null;
+    const before=[head.getBoundingClientRect().top,foot.getBoundingClientRect().bottom];
+    body.scrollTop=body.scrollHeight;
+    const after=[head.getBoundingClientRect().top,foot.getBoundingClientRect().bottom];
+    body.scrollTop=0;
+    return {before,after};
+  });
+  assert.ok(actionPlacement,"Drawer must have one named content body and pinned header/footer");
+  assert.deepEqual(actionPlacement.before,actionPlacement.after,"Heading or actions move while form body scrolls");
+  if(bounds.footerBottom!==undefined)assert.ok(bounds.footerBottom<=bounds.windowHeight,"Drawer actions off viewport");
+  await widthCheck(p,"deadline drawer",device);
+  await capture(p,device+"-deadline-drawer");
+  await p.keyboard.press("Escape");await dialog(p).waitFor({state:"hidden"});
+  assert.equal(await trigger.evaluate(el=>el===document.activeElement),true,"Drawer did not restore focus");
+  await openPrimary(p,"matters",/matters/i);
+  const item=visible(p.getByTestId("matter-list").getByText("MAT-2026-014",{exact:true}));
+  if(await item.isVisible()) await item.click();
+  const detail=p.getByTestId("matter-detail");
+  const list=p.getByTestId("matter-list");
+  await detail.waitFor({state:"visible"});
+  if(device!=="iphone"){
+    assert.ok(await list.isVisible(),"iPad and desktop need simultaneous master and detail");
+    const [masterRect,detailRect]=await Promise.all([list.boundingBox(),detail.boundingBox()]);
+    assert.ok(masterRect && detailRect && masterRect.x+masterRect.width<=detailRect.x+2,"Matter list and detail should be side by side");
+  }
+  for(const tab of [/^brief$/i,/^files$/i,/^activity$/i,/^client updates$/i])await btn(p,tab).waitFor();
+  await widthCheck(p,"matter detail",device);
+  await capture(p,device+"-matter-detail");
+  await p.close();
+ }
+ const p=await openPage(1440,900); current=p;
+ stage="public consultation";
+ await openPrimary(p,"site",/Atty\. Rudeza Sheena A\. Calibugan/i);
+ const start=visible(p.locator('[data-act="inquiry"]'));
+ await start.click(); await opened(p);
+ const enquiry=dialog(p);
+ await textfield(enquiry,"name").fill("Synthetic Browser Reviewer");
+ await textfield(enquiry,"email").fill("browser.qa@client.example");
+ await textfield(enquiry,"otherParty").fill("Fictional Harbor Counterparty");
+ await textfield(enquiry,"summary").fill("Synthetic matter for end-to-end review.");
+ await textfield(enquiry,"consent").check();
+ await btn(p,"Submit sample request",enquiry).click();
+ await p.getByTestId("consultation-receipt").waitFor({state:"visible"});
+ assert.match(await p.getByTestId("consultation-receipt").innerText(),/^[a-f0-9-]{36}$/i);
+ await p.keyboard.press("Escape");await dialog(p).waitFor({state:"hidden"});
+ await openPrimary(p,"intake",/clients|inquiries/i);
+ const row=visible(p.locator(".row-record,.intake-card,.h-intake-row,.review-row,[data-inquiry]").filter({hasText:"Synthetic Browser Reviewer"}));
+ const review=async()=>{await visible(row.locator('[data-act="review"]').or(row.getByRole("button",{name:/review inquiry|open inquiry/i}))).click();await opened(p);};
+ stage="conflict and engagement review";
+ await review();
+ const reviewForm=dialog(p).locator("#review-form");
+ await reviewForm.waitFor();
+ await btn(p,"Search parties",reviewForm).click();
+ await reviewForm.locator("#conflict-results").getByText(/matching records|potential matches/i).waitFor();
+ await reviewForm.getByLabel(/conflict decision/i).selectOption("hold");
+ await reviewForm.getByLabel(/attorney rationale/i).fill("INTERNAL CONFLICT RATIONALE — never public");
+ await finish(p,"Save review");
+ await review();
+ await reviewForm.getByLabel(/conflict decision/i).selectOption("clear");
+ await reviewForm.getByLabel(/attorney rationale/i).fill("INTERNAL CONFLICT RATIONALE — cleared on review");
+ await reviewForm.getByLabel(/approve engagement/i).check();
+ await textfield(reviewForm,"engagementRationale").fill("Synthetic engagement approved after documented review.");
+ await btn(p,"Save review",reviewForm).click();
+ stage="matter opening";
+ await btn(p,"Open matter",dialog(p)).click();
+ await textfield(dialog(p),"title").fill("Browser acceptance matter");
+ await finish(p,"Create matter");
+ await readyText(p,"Browser acceptance matter");
+ const matter=await p.evaluate(()=>location.hash.slice(1));
+ assert.match(matter,/^matter\//);
+ stage="deadline proposal and confirmation";
+ await goto(p,"calendar");
+ await btn(p,/add deadline|new deadline/i).click();await opened(p);
+ const dv=await textfield(dialog(p),"matter").locator("option").filter({hasText:"Browser acceptance matter"}).first().getAttribute("value");
+ assert.ok(dv,"New matter selectable for deadline");
+ await textfield(dialog(p),"matter").selectOption(dv);
+ await textfield(dialog(p),"label").fill("Private deadline not released");
+ await textfield(dialog(p),"source").fill("Synthetic written source");
+ await dialog(p).getByText("Date helper",{exact:true}).click();
+ await textfield(dialog(p),"anchor").fill("2030-01-01");
+ await textfield(dialog(p),"offset").fill("15");
+ await btn(p,"Use calculated date",dialog(p)).click();
+ assert.equal(await textfield(dialog(p),"due").inputValue(),"2030-01-16","Date helper should propose an editable date");
+ await textfield(dialog(p),"due").fill("2030-01-11");
+ await finish(p,"Save proposed deadline");
+ await openPrimary(p,"calendar",/docket/i);
+ const dateRow=visible(p.locator(".row-record").filter({hasText:"Private deadline not released"}));
+ await dateRow.getByText("Proposed",{exact:true}).waitFor();
+ await visible(dateRow.locator('[data-act="update-work"]')).click();await opened(p);
+ await dialog(p).locator('input[type="checkbox"]').first().check();await finish(p,/^confirm$|confirm date/i);
+ stage="visual draft editor and saved formatting";
+ await goto(p,matter);
+ await btn(p,/^files$/i).click();
+ await visible(p.locator('[data-act="document"]')).click(); await opened(p);
+ await textfield(dialog(p),"name").fill("Synthetic Browser Draft");
+ const rich=dialog(p).getByTestId("draft-editor");
+ await rich.fill("Keep the exact words");
+ await rich.press("Control+a");
+ await btn(p,"Bold",dialog(p)).click();
+ assert.match(await rich.locator("strong,b").first().innerText(),/Keep the exact words/);
+ assert.equal((await rich.innerText()).trim(),"Keep the exact words","No visible markup when formatting");
+ await textfield(dialog(p),"review_note").fill("PRIVATE DRAFT QA NOTE");
+ await finish(p,"Save document");
+ await btn(p,/^synthetic browser draft/i).click();await opened(p);
+ assert.match(await dialog(p).locator(".draft-paper strong,.draft-paper b").innerText(),/Keep the exact words/);
+ await p.keyboard.press("Escape");await dialog(p).waitFor({state:"hidden"});
+ stage="recipient-only release and revoke";
+ await goto(p,matter);
+ await btn(p,/^client updates$/i).click();
+ await btn(p,/release (?:client )?update|share with client|new client update/i).click();await opened(p);
+ if(await textfield(dialog(p),"email").isVisible())await textfield(dialog(p),"email").fill("client@example.test");
+ await textfield(dialog(p),"body").fill("Synthetic counsel update to verify sharing.");
+ const approval=dialog(p).locator('input[name="approved"]');
+ if(await approval.isVisible())await approval.check();
+ await finish(p,/release update|share update|release to client|release client update/i);
+ await openPrimary(p,"client",/your.*matter|client portal|case updates/i);
+ await readyText(p,"Synthetic counsel update to verify sharing.");
+ assert.doesNotMatch(await p.locator("body").innerText(),/INTERNAL CONFLICT RATIONALE|Private deadline not released|PRIVATE DRAFT QA NOTE|Synthetic Browser Draft/);
+ await goto(p,matter);await btn(p,/^client updates$/i).click();
+ const revoke=btn(p,/revoke(?: client release| update)?/i);await revoke.click();await opened(p);
+ const revokeConfirm=dialog(p).locator('input[type="checkbox"]').first();
+ if(await revokeConfirm.isVisible())await revokeConfirm.check();
+ await finish(p,/^revoke$|revoke update|revoke release/i);
+ await openPrimary(p,"client",/your.*matter|client portal|case updates/i);
+ assert.equal(await p.getByText("Synthetic counsel update to verify sharing.",{exact:true}).count(),0);
+ receipts.push({flow:"public consultation → conflict search/clearance → engagement → matter → proposed/confirmed deadline → release/revoke → client exclusion",passed:true});
+ stage="practice identity, opt-in credentials and exact pleading copy";
+ await openPrimary(p,"settings",/settings/i);
+ await visible(p.locator('[data-act="practice-edit"]')).click();await opened(p);
+ await textfield(dialog(p),"mode").selectOption("firm");
+ await textfield(dialog(p),"firmName").fill("Fictional Browser Partnership");
+ await textfield(dialog(p),"credentialsOptIn").check();
+ await finish(p,"Save settings");
+ await readyText(p,"Partnership preview");
+ await visible(p.locator('[data-act="pleading"]')).click();await opened(p);
+ const pleading=await dialog(p).locator("#pleading-text").innerText();
+ assert.match(pleading,/Atty\. Rudeza Sheena A\. Calibugan/);
+ await btn(p,"Copy exact text",dialog(p)).click();
+ assert.equal(await p.evaluate(()=>navigator.clipboard.readText()),pleading);
+ await p.keyboard.press("Escape");await dialog(p).waitFor({state:"hidden"});
+ await openPrimary(p,"site",/Atty\. Rudeza Sheena A\. Calibugan/i);
+ await heading(p,"Attorney credentials").waitFor();
+ assert.doesNotMatch(await p.locator("body").innerText(),/Fictional Browser Partnership/,"Unconfirmed partner name should not become a public claim");
+ stage="workspace reset";
+ await openPrimary(p,"settings",/settings/i);
+ await btn(p,/reset sample workspace|reset workspace|reset sample data/i).click();await opened(p);
+ const resetConfirm=dialog(p).locator('input[type="checkbox"]').first();
+ if(await resetConfirm.isVisible())await resetConfirm.check();
+ await finish(p,/reset sample workspace|reset workspace|reset sample data|^reset$/i);
+ await openPrimary(p,"intake",/clients|inquiries/i);
+ assert.equal(await p.getByText("Synthetic Browser Reviewer",{exact:true}).count(),0,"Reset must remove user-created fixtures");
+ await openPrimary(p,"site",/Atty\. Rudeza Sheena A\. Calibugan/i);
+ assert.equal(await heading(p,"Attorney credentials").count(),0,"Reset must restore explicit credential opt-in to OFF");
+ assert.deepEqual(errors,[],"No browser console or page errors");
+ console.log("Calibugan browser acceptance passed on desktop, iPad, and iPhone sizes, including the sample legal release workflow.");
+} catch(e) {
+ await current?.screenshot({path:output+"/failure.png",animations:"disabled"}).catch(()=>{});
+ console.error("Calibugan browser acceptance stage:",stage);
+ if(current)console.error("Visible state:",await current.evaluate(()=>({hash:location.hash,h1:[...document.querySelectorAll("h1")].filter(e=>e.getClientRects().length).map(e=>e.textContent),dialog:document.querySelector("dialog[open] h2")?.textContent,formStatus:document.querySelector("dialog[open] output")?.textContent})).catch(()=>null));
+ throw e;
+} finally {
+ await writeFile(output+"/acceptance.json",JSON.stringify({stage,checks:receipts,browserErrors:errors},null,2)+"\n");
+ await browser.close();
+}

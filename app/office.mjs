@@ -1,3 +1,11 @@
+import {
+  fixtureEmail,
+  practiceSettingsAction,
+  practiceMattersModel,
+  practiceMatterAction,
+  addRelease,
+  releaseProjection,
+} from "./practice.mjs";
 import { randomUUID } from "node:crypto";
 import { audit, many, one } from "./queries.mjs";
 import { choice, uuid, value, email, requireThat, digest } from "./common.mjs";
@@ -40,6 +48,26 @@ export async function matterAccess(
 export async function publishedInquiry(db, ctx, host, b, limiter) {
   requireThat(b.consent === true, 400, "Acknowledge the privacy notice.");
   const id = randomUUID();
+  requireThat(
+    b.parties === undefined ||
+      (Array.isArray(b.parties) && b.parties.length <= 8),
+    400,
+    "Use up to eight counterparties.",
+  );
+  const parties = [
+    ...new Set(
+      [...(b.otherParty ? [b.otherParty] : []), ...(b.parties || [])].map((v) =>
+        value(v, 180),
+      ),
+    ),
+  ];
+  const details = {
+    category: value(b.category ?? "", 100, 0),
+    mode: value(b.mode ?? "", 80, 0),
+    contactChannel: value(b.contactChannel ?? "", 80, 0),
+    parties,
+    consent: true,
+  };
   const r = await one(
     db,
     "SELECT receive_inquiry($1,$2,$3,$4,$5,$6,$7,$8,$9) AS receipt",
@@ -47,14 +75,20 @@ export async function publishedInquiry(db, ctx, host, b, limiter) {
       host,
       uuid(b.request),
       value(b.name, 120),
-      email(b.email),
-      value(b.otherParty || "", 180, 0),
+      fixtureEmail(b.email),
+      value(parties[0] || "", 180, 0),
       value(b.summary, 600),
       value(b.notice, 60),
       digest(ctx.firm + ":" + limiter),
       id,
     ],
   );
+  await one(db, "SELECT record_inquiry_details($1,$2,$3,$4::jsonb)", [
+    ctx.firm,
+    r.receipt,
+    b.request,
+    JSON.stringify(details),
+  ]);
   return { receipt: r.receipt };
 }
 const staff = ["lawyer", "associate", "coordinator"];
@@ -67,14 +101,11 @@ export async function officeModel(db, ctx) {
   const f = ctx.firm,
     actor = ctx.actor;
   const m = await member(db, ctx);
-  const shared = await many(
-    db,
-    "SELECT id,matter,body,created_at FROM releases WHERE firm=$1 AND recipient=$2 AND audience='client' AND NOT revoked ORDER BY created_at DESC",
-    [f, ctx.email],
-  );
+  const shared = await releaseProjection(db, ctx);
   if (!m) {
     requireThat(
-      shared.length,
+      shared.length ||
+        (ctx.previewClient === true && ctx.actor === "client" && ctx.verified),
       403,
       "An active membership or client grant is required.",
     );
@@ -102,7 +133,7 @@ export async function officeModel(db, ctx) {
   if (has("lawyer", "coordinator")) {
     out.inquiries = await many(
       db,
-      `SELECT i.id,i.name,i.email,i.other_party,i.summary,i.created_at,(SELECT d.outcome FROM decisions d WHERE d.firm=i.firm AND d.inquiry=i.id AND stage='conflict' ORDER BY d.created_at DESC LIMIT 1) AS conflict,(SELECT d.outcome FROM decisions d WHERE d.firm=i.firm AND d.inquiry=i.id AND stage='engagement' ORDER BY d.created_at DESC LIMIT 1) AS engagement, converted_inquiry(i.id) AS converted FROM inquiries i WHERE i.firm=$1 ORDER BY i.created_at DESC LIMIT 200`,
+      `SELECT i.id,i.name,i.email,i.other_party,i.summary,i.created_at,coalesce((SELECT details FROM inquiry_details it WHERE it.firm=i.firm AND it.inquiry=i.id),'{}'::jsonb) AS particulars,(SELECT d.outcome FROM decisions d WHERE d.firm=i.firm AND d.inquiry=i.id AND stage='conflict' ORDER BY d.created_at DESC LIMIT 1) AS conflict,(SELECT d.outcome FROM decisions d WHERE d.firm=i.firm AND d.inquiry=i.id AND stage='engagement' ORDER BY d.created_at DESC LIMIT 1) AS engagement, converted_inquiry(i.id) AS converted FROM inquiries i WHERE i.firm=$1 ORDER BY i.created_at DESC LIMIT 200`,
       [f],
     );
   }
@@ -123,7 +154,12 @@ export async function officeModel(db, ctx) {
         "SELECT mf.id,mf.matter,mf.name,mf.mime,mf.checked FROM matter_files mf JOIN assignments a ON a.firm=mf.firm AND a.matter=mf.matter WHERE mf.firm=$1 AND a.actor=$2 AND mf.owner_actor=$2",
         [f, actor],
       );
-    if (has("lawyer", "associate")) out.workingDocuments = await many(db,"SELECT d.id,d.matter,d.name,d.body,d.review_note,d.updated_at,d.created_at FROM working_documents d JOIN assignments a ON a.firm=d.firm AND a.matter=d.matter WHERE d.firm=$1 AND a.actor=$2 ORDER BY d.updated_at DESC",[f,actor]);
+    if (has("lawyer", "associate"))
+      out.workingDocuments = await many(
+        db,
+        "SELECT d.id,d.matter,d.name,d.body,d.review_note,d.updated_at,d.created_at FROM working_documents d JOIN assignments a ON a.firm=d.firm AND a.matter=d.matter WHERE d.firm=$1 AND a.actor=$2 ORDER BY d.updated_at DESC",
+        [f, actor],
+      );
     out.google =
       (await one(
         db,
@@ -143,9 +179,10 @@ export async function officeModel(db, ctx) {
   if (has("lawyer"))
     out.grants = await many(
       db,
-      "SELECT r.id,r.matter,r.audience,r.recipient,r.revoked FROM releases r JOIN assignments a ON a.firm=r.firm AND a.matter=r.matter WHERE r.firm=$1 AND a.actor=$2",
+      "SELECT r.id,r.matter,r.audience,r.recipient,r.revoked,r.kind,r.title,r.body,r.source_id,r.release_date::text AS date,r.created_at FROM releases r JOIN assignments a ON a.firm=r.firm AND a.matter=r.matter WHERE r.firm=$1 AND a.actor=$2",
       [f, actor],
     );
+  await practiceMattersModel(db, ctx, has, out);
   return out;
 }
 export async function officeAction(db, ctx, op, b) {
@@ -155,6 +192,8 @@ export async function officeAction(db, ctx, op, b) {
     "Firm office authorization is required.",
   );
   const f = ctx.firm;
+  if (["practice.save", "practice.settings", "practice.pleading"].includes(op))
+    return practiceSettingsAction(db, ctx, op, b, permission);
   if (op === "invite.claim") {
     const i = await one(
       db,
@@ -244,7 +283,7 @@ export async function officeAction(db, ctx, op, b) {
       return {
         candidates: await many(
           db,
-          `SELECT id,name,other_party FROM inquiries WHERE firm=$1 AND id<>$2 AND (position(lower($3) IN lower(name))>0 OR position(lower($3) IN lower(other_party))>0) ORDER BY created_at DESC LIMIT 30`,
+          `SELECT id,name,other_party FROM inquiries i WHERE firm=$1 AND id<>$2 AND (position(lower($3) IN lower(name))>0 OR position(lower($3) IN lower(other_party))>0 OR EXISTS (SELECT 1 FROM inquiry_details it, jsonb_array_elements_text(it.details->'parties') AS party WHERE it.firm=i.firm AND it.inquiry=i.id AND position(lower($3) IN lower(party))>0)) ORDER BY created_at DESC LIMIT 30`,
           [f, i.id, term],
         ),
       };
@@ -325,6 +364,16 @@ export async function officeAction(db, ctx, op, b) {
   }
   const m = await matterAccess(db, ctx, b.matter);
   const lawyer = () => permission(db, ctx, ["lawyer"], true);
+  if (
+    [
+      "ledger.add",
+      "finance.add",
+      "finance.approve",
+      "finance.pay",
+      "research.add",
+    ].includes(op)
+  )
+    return practiceMatterAction(db, ctx, m, op, b, permission);
   if (op === "matter.assign" || op === "matter.unassign") {
     await lawyer();
     requireThat(
@@ -355,82 +404,187 @@ export async function officeAction(db, ctx, op, b) {
       );
   } else if (op === "release.add" || op === "release.revoke") {
     await lawyer();
-    if (op === "release.add") {
-      const a = choice(b.audience, ["client", "finance"]),
-        recipient = email(b.email);
-      if (a === "finance")
-        requireThat(
-          await one(
-            db,
-            "SELECT 1 FROM memberships WHERE firm=$1 AND email=$2 AND active AND 'finance'=ANY(roles)",
-            [f, recipient],
-          ),
-          400,
-          "Choose an active finance recipient.",
-        );
-      await db.query(
-        "INSERT INTO releases(firm,matter,id,audience,recipient,body) VALUES($1,$2,$3,$4,$5,$6)",
-        [f, m.id, randomUUID(), a, recipient, value(b.body, 2400)],
-      );
-    } else
-      await db.query(
-        "UPDATE releases SET revoked=true WHERE firm=$1 AND matter=$2 AND id=$3",
-        [f, m.id, uuid(b.id)],
-      );
+    if (op === "release.add") return addRelease(db, ctx, m, b);
+    const revoked = await one(
+      db,
+      "UPDATE releases SET revoked=true WHERE firm=$1 AND matter=$2 AND id=$3 RETURNING id",
+      [f, m.id, uuid(b.id)],
+    );
+    requireThat(revoked, 404, "Release unavailable.");
   } else if (op === "document.add" || op === "document.edit") {
-    await permission(db,ctx,["lawyer","associate"]);
-    const name=value(b.name,180),body=value(b.body,16000),review=value(b.review_note||"",1000,0);
-    if(op==="document.add"){
-      const id=randomUUID();
-      await db.query("INSERT INTO working_documents(firm,matter,id,name,body,review_note,created_by) VALUES($1,$2,$3,$4,$5,$6,$7)",[f,m.id,id,name,body,review,ctx.actor]);
-      await audit(db,ctx,op,id);return {id};
+    await permission(db, ctx, ["lawyer", "associate"]);
+    const name = value(b.name, 180),
+      body = value(b.body, 16000),
+      review = value(b.review_note || "", 1000, 0);
+    if (op === "document.add") {
+      const id = randomUUID();
+      await db.query(
+        "INSERT INTO working_documents(firm,matter,id,name,body,review_note,created_by) VALUES($1,$2,$3,$4,$5,$6,$7)",
+        [f, m.id, id, name, body, review, ctx.actor],
+      );
+      await audit(db, ctx, op, id);
+      return { id };
     }
-    const d=await one(db,"SELECT id,updated_at FROM working_documents WHERE firm=$1 AND matter=$2 AND id=$3 FOR UPDATE",[f,m.id,uuid(b.id)]);
-    requireThat(d,404,"Working document unavailable.");
-    requireThat(new Date(d.updated_at).toISOString()===b.expected,409,"The document has changed; reopen it before editing.");
-    await db.query("UPDATE working_documents SET name=$4,body=$5,review_note=$6,updated_at=now() WHERE firm=$1 AND matter=$2 AND id=$3",[f,m.id,d.id,name,body,review]);
-    await audit(db,ctx,op,d.id);return {id:d.id};
+    const d = await one(
+      db,
+      "SELECT id,updated_at FROM working_documents WHERE firm=$1 AND matter=$2 AND id=$3 FOR UPDATE",
+      [f, m.id, uuid(b.id)],
+    );
+    requireThat(d, 404, "Working document unavailable.");
+    requireThat(
+      new Date(d.updated_at).toISOString() === b.expected,
+      409,
+      "The document has changed; reopen it before editing.",
+    );
+    await db.query(
+      "UPDATE working_documents SET name=$4,body=$5,review_note=$6,updated_at=now() WHERE firm=$1 AND matter=$2 AND id=$3",
+      [f, m.id, d.id, name, body, review],
+    );
+    await audit(db, ctx, op, d.id);
+    return { id: d.id };
   } else if (op === "work.check") {
-    await permission(db,ctx,["lawyer","associate"]);
-    const w=await one(db,"SELECT id,checklist,status FROM work_items WHERE firm=$1 AND matter=$2 AND id=$3 FOR UPDATE",[f,m.id,uuid(b.id)]);
-    requireThat(w&&w.status!=="done"&&Number.isInteger(b.index)&&b.index>=0&&b.index<w.checklist.length&&typeof b.checked==="boolean",400,"Checklist item is unavailable.");
-    requireThat(w.checklist[b.index].checked===b.expected,409,"Refresh the checklist.");
-    const list=w.checklist.map((x,i)=>i===b.index?{...x,checked:b.checked}:x);
-    await db.query("UPDATE work_items SET checklist=$4::jsonb WHERE firm=$1 AND matter=$2 AND id=$3",[f,m.id,w.id,JSON.stringify(list)]);
-    await audit(db,ctx,op,w.id);return {ok:true};
+    await permission(db, ctx, ["lawyer", "associate"]);
+    const w = await one(
+      db,
+      "SELECT id,checklist,status FROM work_items WHERE firm=$1 AND matter=$2 AND id=$3 FOR UPDATE",
+      [f, m.id, uuid(b.id)],
+    );
+    requireThat(
+      w &&
+        w.status !== "done" &&
+        Number.isInteger(b.index) &&
+        b.index >= 0 &&
+        b.index < w.checklist.length &&
+        typeof b.checked === "boolean",
+      400,
+      "Checklist item is unavailable.",
+    );
+    requireThat(
+      w.checklist[b.index].checked === b.expected,
+      409,
+      "Refresh the checklist.",
+    );
+    const list = w.checklist.map((x, i) =>
+      i === b.index ? { ...x, checked: b.checked } : x,
+    );
+    await db.query(
+      "UPDATE work_items SET checklist=$4::jsonb WHERE firm=$1 AND matter=$2 AND id=$3",
+      [f, m.id, w.id, JSON.stringify(list)],
+    );
+    await audit(db, ctx, op, w.id);
+    return { ok: true };
+  } else if (op === "work.revise" || op === "deadline.propose") {
+    await permission(db, ctx, ["lawyer", "associate"]);
+    const w = await one(
+      db,
+      "SELECT id,kind,status,due::text AS old_due FROM work_items WHERE firm=$1 AND matter=$2 AND id=$3 FOR UPDATE",
+      [f, m.id, uuid(b.id)],
+    );
+    requireThat(
+      w &&
+        ["deadline", "hearing", "appointment"].includes(w.kind) &&
+        w.status !== "done",
+      404,
+      "Dated item unavailable.",
+    );
+    if (op === "deadline.propose") {
+      await lawyer();
+      requireThat(w.kind === "deadline", 400, "Choose a deadline.");
+      b = {
+        ...b,
+        expected: b.expected ?? w.status,
+        expectedDue: b.expectedDue ?? w.old_due,
+      };
+    }
+    requireThat(
+      w.status === b.expected && w.old_due === b.expectedDue,
+      409,
+      "The proposed date has changed. Reopen it before editing.",
+    );
+    const due = value(b.due, 10),
+      source = value(b.source, 300),
+      start = b.scheduled_start || null,
+      end = b.scheduled_end || null;
+    requireThat(
+      /^\d{4}-\d{2}-\d{2}$/.test(due) && validTimes(w.kind, due, start, end),
+      400,
+      "Enter a valid proposal, source and time range.",
+    );
+    await db.query(
+      "UPDATE work_items SET due=$4,source=$5,status='unconfirmed',scheduled_start=$6,scheduled_end=$7 WHERE firm=$1 AND matter=$2 AND id=$3",
+      [f, m.id, w.id, due, source, start, end],
+    );
+    await audit(db, ctx, op, w.id);
+    return { ok: true };
   } else if (op === "work.schedule") {
-    await permission(db,ctx,["lawyer","associate"]);
-    const w=await one(db,"SELECT id,kind,status FROM work_items WHERE firm=$1 AND matter=$2 AND id=$3 FOR UPDATE",[f,m.id,uuid(b.id)]);
-    requireThat(w&&["task","callback"].includes(w.kind)&&w.status!=="done",400,"Only open tasks and callbacks can be rescheduled here.");
-    const due=b.due||null,start=b.scheduled_start||null,end=b.scheduled_end||null;
-    requireThat((!due||/^\d{4}-\d{2}-\d{2}$/.test(due))&&((!start&&!end)||(due&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(start||"")&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(end||"")&&start<end)),400,"Enter a valid date and time range.");
-    await db.query("UPDATE work_items SET due=$4,scheduled_start=$5,scheduled_end=$6 WHERE firm=$1 AND matter=$2 AND id=$3",[f,m.id,w.id,due,start,end]);
-    await audit(db,ctx,op,w.id);return {ok:true};
+    await permission(db, ctx, ["lawyer", "associate"]);
+    const w = await one(
+      db,
+      "SELECT id,kind,status FROM work_items WHERE firm=$1 AND matter=$2 AND id=$3 FOR UPDATE",
+      [f, m.id, uuid(b.id)],
+    );
+    requireThat(
+      w && ["task", "callback"].includes(w.kind) && w.status !== "done",
+      400,
+      "Only open tasks and callbacks can be rescheduled here.",
+    );
+    const due = b.due || null,
+      start = b.scheduled_start || null,
+      end = b.scheduled_end || null;
+    requireThat(
+      (!due || /^\d{4}-\d{2}-\d{2}$/.test(due)) &&
+        ((!start && !end) ||
+          (due &&
+            /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(start || "") &&
+            /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(end || "") &&
+            start < end)),
+      400,
+      "Enter a valid date and time range.",
+    );
+    await db.query(
+      "UPDATE work_items SET due=$4,scheduled_start=$5,scheduled_end=$6 WHERE firm=$1 AND matter=$2 AND id=$3",
+      [f, m.id, w.id, due, start, end],
+    );
+    await audit(db, ctx, op, w.id);
+    return { ok: true };
   } else if (op === "work.add") {
     const k = choice(b.kind, [
       "task",
       "deadline",
       "callback",
       "folder",
+      "hearing",
+      "appointment",
       "note",
       "contact",
     ]);
     if (k === "note") await permission(db, ctx, ["lawyer", "associate"]);
     const due = b.due || null;
     requireThat(
-      (!due || /^\d{4}-\d{2}-\d{2}$/.test(due)) && (k !== "deadline" || due),
+      (!due || /^\d{4}-\d{2}-\d{2}$/.test(due)) &&
+        (!["deadline", "hearing", "appointment"].includes(k) || due),
       400,
       "Enter a valid due date.",
     );
-    const source =
-      k === "deadline" || k === "folder"
-        ? value(b.source, 300)
-        : value(b.source || "", 300, 0);
-    const start=b.scheduled_start||null,end=b.scheduled_end||null;
-    requireThat((!start&&!end)||(due&&["task","callback"].includes(k)&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(start||"")&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(end||"")&&start<end),400,"Time ranges are for scheduled tasks and callbacks. Enter a valid start and end.");
-    const lines=String(b.checklist||"").split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-    requireThat(lines.length<=12,400,"Use up to 12 checklist items.");
-    const checklist=lines.map(x=>({label:value(x,160),checked:false}));
+    const source = ["deadline", "folder", "hearing", "appointment"].includes(k)
+      ? value(b.source, 300)
+      : value(b.source || "", 300, 0);
+    const start = b.scheduled_start || null,
+      end = b.scheduled_end || null;
+    requireThat(
+      validTimes(k, due, start, end),
+      400,
+      "Time ranges are for hearings, appointments, tasks and callbacks. Enter a valid start and end.",
+    );
+    const lines = String(b.checklist || "")
+      .split(/\r?\n/)
+      .map((x) => x.trim())
+      .filter(Boolean);
+    requireThat(lines.length <= 12, 400, "Use up to 12 checklist items.");
+    const checklist = lines.map((x) => ({
+      label: value(x, 160),
+      checked: false,
+    }));
     await db.query(
       "INSERT INTO work_items(firm,matter,id,kind,label,source,due,responsible,status,actor,scheduled_start,scheduled_end,checklist,next_step) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$8,$10,$11,$12::jsonb,$13)",
       [
@@ -442,8 +596,15 @@ export async function officeAction(db, ctx, op, b) {
         source,
         due,
         ctx.actor,
-        k === "deadline" ? "unconfirmed" : k === "folder" ? "received" : "open",
-        start,end,JSON.stringify(checklist),value(b.next_step||"",1000,0),
+        ["deadline", "hearing", "appointment"].includes(k)
+          ? "unconfirmed"
+          : k === "folder"
+            ? "received"
+            : "open",
+        start,
+        end,
+        JSON.stringify(checklist),
+        value(b.next_step || "", 1000, 0),
       ],
     );
   } else if (op === "work.update") {
@@ -461,7 +622,8 @@ export async function officeAction(db, ctx, op, b) {
             "checked out": "returned",
             returned: "checked out",
           }[w.status]
-        : w.kind === "deadline" && w.status === "unconfirmed"
+        : ["deadline", "hearing", "appointment"].includes(w.kind) &&
+            w.status === "unconfirmed"
           ? "confirmed"
           : w.status !== "done"
             ? "done"
@@ -471,7 +633,22 @@ export async function officeAction(db, ctx, op, b) {
       409,
       "Refresh the current status.",
     );
-    if (next === "confirmed") await lawyer();
+    if (next === "confirmed") {
+      await lawyer();
+      if (b.expectedDue !== undefined)
+        requireThat(
+          String(w.due).slice(0, 10) === b.expectedDue ||
+            new Date(w.due).toISOString().slice(0, 10) === b.expectedDue,
+          409,
+          "The date changed. Reopen it before confirmation.",
+        );
+      if (b.expectedSource !== undefined)
+        requireThat(
+          w.source === b.expectedSource,
+          409,
+          "The source changed. Reopen it before confirmation.",
+        );
+    }
     await db.query(
       "UPDATE work_items SET status=$4 WHERE firm=$1 AND matter=$2 AND id=$3",
       [f, m.id, w.id, next],
@@ -491,10 +668,45 @@ export async function exportWorkspace(db, ctx) {
   const data = await officeModel(db, ctx);
   // Export only the actor's current business projections. Never include invitations or credentials.
   const records = Object.fromEntries(
-    ["inquiries", "matters", "work", "files", "workingDocuments", "shared", "finance"]
+    [
+      "inquiries",
+      "matters",
+      "work",
+      "files",
+      "workingDocuments",
+      "shared",
+      "finance",
+      "research",
+    ]
       .filter((k) => k in data)
       .map((k) => [k, data[k]]),
   );
+  if (data.ledger)
+    records.ledger = data.ledger.map(
+      ({ id, matter, kind, category, label, centavos, created_at }) => ({
+        id,
+        matter,
+        kind,
+        category,
+        label,
+        centavos,
+        created_at,
+      }),
+    );
   await audit(db, ctx, "office.exported", ctx.actor);
   return { firm: ctx.firm, exportedAt: new Date().toISOString(), records };
+}
+
+function validTimes(kind, due, start, end) {
+  const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+  return (
+    (!start && !end) ||
+    Boolean(
+      due &&
+      ["task", "callback", "appointment", "hearing"].includes(kind) &&
+      time.test(start || "") &&
+      time.test(end || "") &&
+      start < end,
+    )
+  );
 }

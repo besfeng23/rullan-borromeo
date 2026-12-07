@@ -10,7 +10,7 @@
     "build": "node scripts/build-calibugan.mjs",
     "dev": "npm run build && node scripts/serve.mjs",
     "test": "node --test",
-    "check": "node --check preview/app.js && node --check scripts/build-calibugan.mjs"
+    "check": "node scripts/check.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.2",

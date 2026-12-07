@@ -2,6 +2,14 @@ import { PGlite } from "@electric-sql/pglite";
 import schema from "../db/001.sql";
 import roleIsolation from "../db/002.sql";
 import workingFiles from "../db/003.sql";
+import upstreamPracticeSchema from "../db/004.sql";
+import practiceSchema from "../db/005.sql";
+import {
+  publicPractice,
+  downloadRelease,
+  privateProof,
+  fixtureEmail,
+} from "../app/practice.mjs";
 import { seedDemo } from "./seed.mjs";
 import { transaction, one } from "../app/queries.mjs";
 import { ownerModel, ownerAction, previewSite } from "../app/owner.mjs";
@@ -38,18 +46,46 @@ async function run({ key, path, body }) {
     await pg.exec(schema);
     await pg.exec(roleIsolation);
     await pg.exec(workingFiles);
+    await pg.exec(upstreamPracticeSchema);
+    await pg.exec(practiceSchema);
     const firms = await seedDemo(store);
     await pg.exec(
-      "CREATE TABLE public.demo_session(firms jsonb,selected uuid,role text,expires timestamptz)",
+      "CREATE TABLE public.demo_session(firms jsonb,selected uuid,role text,expires timestamptz,client_email text NOT NULL DEFAULT 'client@example.test')",
     );
     await pg.query(
-      "INSERT INTO public.demo_session VALUES($1,$2,'lawyer',now()+interval '30 minutes')",
+      "INSERT INTO public.demo_session (firms,selected,role,expires) VALUES($1,$2,'lawyer',now()+interval '30 minutes')",
       [JSON.stringify(firms), firms[0].id],
     );
     return { ok: true };
   }
   requireThat(exists, 401, "Start a fresh workspace.");
-  if (!(await pg.query("SELECT version FROM legal_platform.schema_version WHERE version=3")).rows.length) await pg.exec(workingFiles);
+  if (
+    !(
+      await pg.query(
+        "SELECT version FROM legal_platform.schema_version WHERE version=3",
+      )
+    ).rows.length
+  )
+    await pg.exec(workingFiles);
+  if (
+    !(
+      await pg.query(
+        "SELECT version FROM legal_platform.schema_version WHERE version=4",
+      )
+    ).rows.length
+  )
+    await pg.exec(upstreamPracticeSchema);
+  if (
+    !(
+      await pg.query(
+        "SELECT version FROM legal_platform.schema_version WHERE version=5",
+      )
+    ).rows.length
+  ) {
+    await pg.exec(practiceSchema);
+    await pg.exec("CHECKPOINT");
+    await pg.syncToFs();
+  }
   const s = (
     await pg.query("SELECT * FROM public.demo_session WHERE expires>now()")
   ).rows[0];
@@ -65,7 +101,8 @@ async function run({ key, path, body }) {
     ctx = {
       plane: view === "owner" ? "provider" : "office",
       actor: s.role,
-      email: s.role + "@example.test",
+      email: s.role === "client" ? s.client_email : s.role + "@example.test",
+      previewClient: s.role === "client",
       verified: true,
       stepup: true,
       firm: view === "owner" ? null : firm.id,
@@ -84,20 +121,64 @@ async function run({ key, path, body }) {
       400,
       "Unknown demo role or firm.",
     );
-    await pg.query("UPDATE public.demo_session SET selected=$1,role=$2", [
-      body.firm,
-      body.role,
-    ]);
+    const clientEmail =
+      body.role === "client"
+        ? fixtureEmail(
+            body.email ||
+              body.recipient ||
+              s.client_email ||
+              "client@example.test",
+          )
+        : s.client_email || "client@example.test";
+    if (
+      body.role === "client" &&
+      ![
+        "client@example.test",
+        "elena@panglao.example",
+        "carlos@dauis.example",
+        "second@office.example",
+        s.client_email,
+      ].includes(clientEmail)
+    ) {
+      // A new persona is selectable only from the assigned counsel sample and only
+      // when that counsel can see a non-revoked grant for that exact recipient.
+      requireThat(
+        s.role === "lawyer" && firm.id === body.firm,
+        403,
+        "Choose a recipient from your assigned releases.",
+      );
+      const permitted = await transaction(store, ctx, (db) =>
+        one(
+          db,
+          "SELECT id FROM releases WHERE firm=$1 AND recipient=$2 AND audience='client' AND NOT revoked AND assigned(matter) LIMIT 1",
+          [firm.id, clientEmail],
+        ),
+      );
+      requireThat(
+        permitted,
+        404,
+        "No assigned release is available for that recipient.",
+      );
+    }
+    await pg.query(
+      "UPDATE public.demo_session SET selected=$1,role=$2,client_email=$3",
+      [body.firm, body.role, clientEmail],
+    );
     return { ok: true };
   }
   if (path === "context")
     return {
-      firms: s.firms,
+      firms: s.role === "client" ? [{ id: firm.id }] : s.firms,
       firm: firm.id,
       name: firm.name,
       role: s.role,
+      ...(s.role === "client" ? { recipient: ctx.email } : {}),
       view,
     };
+  if (path === "public-profile") {
+    const intake = { plane: "intake", firm: firm.id };
+    return transaction(store, intake, (db) => publicPractice(db, intake));
+  }
   if (path === "inquiry")
     return transaction(store, { plane: "intake", firm: firm.id }, (db) =>
       publishedInquiry(
@@ -129,9 +210,25 @@ async function run({ key, path, body }) {
         403,
         "Firm access is suspended.",
       );
+    if (path === "proof") return privateProof(db, ctx, body.id);
+    if (path === "download") return downloadRelease(db, ctx, body.id);
     if (path === "export") return exportWorkspace(db, ctx);
-    if (path === "model")
-      return view === "owner" ? ownerModel(db) : officeModel(db, ctx);
+    if (path === "model") {
+      const data = await (view === "owner"
+        ? ownerModel(db)
+        : officeModel(db, ctx));
+      if (s.role === "client") {
+        requireThat(
+          data.roles?.length === 1 &&
+            data.roles[0] === "client" &&
+            Array.isArray(data.shared),
+          403,
+          "Client projection denied.",
+        );
+        return { roles: ["client"], shared: data.shared };
+      }
+      return data;
+    }
     if (path === "preview" && view === "owner")
       return previewSite(db, ctx, body, true);
     requireThat(path === "action", 404, "Unavailable in the fictional office.");

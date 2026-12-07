@@ -1,54 +1,52 @@
-# Calibugan — private chambers concept
+# Calibugan · Private practice workspace
 
-Private, unpublished design implementation for review. It is **not** a live law firm website, a real attorney account, a production tenant, or a production security certification. No real client data, secrets, Google connections or AI requests belong here. The working professional identity and all public copy require the attorney's approval.
+A private, **sample-data workspace** for a Philippine legal practice. The first screen is an attorney's desk: review a potential conflict or verify a proposed date before opening the day's schedule. Vercel deployment authentication protects the hosted workspace; it does not sign anyone into a law office, connect Google Drive, or send a message to an attorney. Do not enter real personal information, case records, payment proofs or credentials.
 
-## Run locally
+## Open the workspace
 
-Node 24. `npm ci`, `npm test`, `npm run check`, `npm run dev`. Open the local URL printed by the server. `npm run build` creates the static `dist` preview. The initial workspace uses the reviewed source core's fictional first tenant, visually presented as a Calibugan concept. All data is synthetic and session-local in PGlite/IndexedDB, with the core's 30-minute expiry. A client switch is a demo role switch, not production authentication.
+The protected production release is at **https://calibugan.vercel.app/**. Sample records stay in the current browser and are not shared with a law office.
 
-## Implemented interaction path
+### Local development
 
-Website concept → sample consultation → attorney conflict search and recorded decision → engagement decision → matter conversion → work items and source-confirmed deadline → deliberate client release → separate client projection → revoke or export. All workflow operations use the existing core's browser database worker; Google and production AI are intentionally not connected. Mobile and desktop layouts are distinct from the shared core's example UI. The design uses a proposed typographic monogram instead of invented photographs or practice details.
+With Node.js **24** and npm:
 
-## Shared core provenance
+```sh
+npm ci
+npm run check
+npm test
+npm run build
+node scripts/serve.mjs
+```
 
-Pinned source: `https://github.com/besfeng23/legal-platform/tree/2cd26d88f20887c89767752bcbc1a2ca4a334480`. Vendored text files retain the shared core's SQL migrations, role isolation, inquiry/matter actions, document/release authorization, browser worker, seed fixtures, transport and build script. The root package scripts and client-facing view/build entry are specific to Calibugan. No upstream repo or firm database was changed. Review future updates against this exact pin before replacing vendored files.
+Open **http://127.0.0.1:4173/** in a current browser. The development server listens only on the loopback interface. If npm cannot write to its default cache, choose a writable one, e.g. `npm ci --cache /tmp/calibugan-npm-cache --no-audit --no-fund`. For the separately bundled built review copy, dependencies and installation are unnecessary: run `node scripts/serve.mjs` directly from the unzipped folder. Opening the HTML as a file will not start the PGlite worker.
 
-## Release gates
+- `/#today` · **Attorney Desk**. Review the pending Dauis inquiry or verify the MTCC matter's proposed date. Matters, Docket and Clients are the other three main sections.
+- `/#site` · **Public-facing chambers preview**. Submit a fictional consultation in this browser. The receipt records it in this same local workspace, not a real law-office inbox.
+- `/#client` · **Sample client view**. Receives only material deliberately approved for the selected synthetic recipient; this is not an account login.
 
-Verify npm test, build, and browser acceptance; require protected preview before external hosting. Confirm actual brand, lawyer/team identity, permissions, practice areas, contacts, provider attribution and legal disclosures. Production uses separate verified identities, tenant/record permissions, consented Google integration, secure infrastructure, backup/restore tests, and legal/privacy acceptance. `noindex` is not access control. Never use this browser demo for real legal records.
+The preview uses local licensed typefaces, bundled assets and a browser database. No external service is needed for the application to run once built. Research citations open only when the user chooses them.
 
-## Edition 02 — experience redesign
+## Review one complete case
 
-Owner rejected the initial interface. Rebuilt the public identity around the attorney's full name and a clear consultation pathway; replaced the green monogram and oversized dashboard cards with a restrained wine/ink editorial design, compact decision queue, date-derived seven-day agenda, matter search and intake filters, persistent conflict search results, guided review, a redesigned client timeline, and responsive navigation. The added sample matters are synthetic fixture data only; the upstream engine and database permissions are unchanged. Font assets are the existing project-owned, licensed Instrument Serif/Sans assets copied from the pinned shared core with license files intact.
+1. On the chambers page, submit fictional details using an address ending in `.example` or `.test`; keep the local receipt. In Clients, search the submitted parties, record a conflict decision with a rationale, then separately approve the engagement. Only then can a matter be opened.
+2. Add a proposed deadline with its source. Suggestions are editable calendar-day arithmetic, **not legal deadline determinations**. Attorney confirmation is separate. Rescheduling a confirmed hearing or deadline requires fresh confirmation and retracts an obsolete, previously shared milestone.
+3. In Client Updates, choose the recipient and the exact text to release. Check `/#client` for the default synthetic recipient `client@example.test`. Revoke in the office and reload the portal. An old download request is checked again; it does not resurrect the document. A copy already downloaded to a person's device cannot be recalled.
+4. Billing separates fees and liquidation of expenses; amounts are stored as integer centavos. The ledger and proof do not become client-visible automatically. Deliberately release a separately worded statement if needed.
+5. In Settings, preview Solo or Firm mode; the firm name, address, and contact particulars require attorney confirmation. Public credentials are **off by default**. The pleading block includes confirmed particulars only and labels an incomplete result. Team slots do not invite or authorize anyone. No notarial service is offered.
+6. Export reads the actor's current authorized records. Private signature particulars, payment proof references and attachments are never included in the general export. Reset starts fresh synthetic records in this browser, never in a remote database.
 
-## Edition 03 — office-first redesign
+## Persistence and privacy
 
-The owner rejected repeated development terminology and the brochure-like appearance. Replaced the home structure with a functional consultation information path, original abstract document illustration, a concise attorney identity, and a simple availability disclosure. Reworked the office into a light navigation rail, compact masthead, prioritized task strip and interactive day filters; revised records, client updates, and settings language. Visible screens avoid internal product-development terms while preserving explicit local sample-record and unavailable-authentication boundaries. Public online appointments remain disabled; the local records must not be treated as real legal records. The engine, production authorization and external integration status are unchanged.
+The existing `lp-demo-browser-v1` and optional `lp-calibugan-reference-v1` session keys, `lp-exp-<key>` expiry records and PGlite IndexedDB namespace are preserved. Existing version-3 databases and the prior ChatGPT cumulative version-4 databases upgrade in place to version 5 without reseeding; their approved text releases continue to read as updates. Only freshly created or explicitly reset samples receive the new Bohol fixtures. Sessions retain the existing 30-minute expiry. No cross-browser sync, backups, production authentication or confidential retention are claimed.
 
-## Office-first revision
+SQL row policies and worker operations restrict practice settings, assigned matters and research, ledger proofs, recipient-specific documents and date releases. The client returns an allowlisted projection of active approved updates, snapshot text documents, confirmed milestones and separately approved fee summaries. It does not fetch case notes, conflict decisions, working drafts, raw billing or private evidence. This protects the **sample's behavior**; a client-side, role-switchable demonstration is not an authentication or confidentiality boundary against someone controlling that browser.
 
-The owner rejected marketing/brochure design. Root now opens the working queue rather than a landing page. A separate attorney access page lives at #site. The work queue uses live local model rows, filters, a selected-record inspector, calendar selection, a tabular intake and matter register, and a matter file with functional sections. Replaced accumulated CSS with one coherent product stylesheet; removed oversized marketing typography and hero artwork. Retained the local sample-record disclosure, shared engine, legal approval gates and client-only projection. No production account or real client-data claims.
+## Engineering and verification
 
-## Apple-inspired office interface
+Source: private `besfeng23/Calibugan`, base commit `5559d14d01eecb848badb14f171e3213502797c5` on `calibugan/private-chambers`, continuing both the saved responsive drawer checkpoint and the later phase-2/3 cumulative review archive. The latter’s original migration 004 is retained verbatim; additive migration 005 upgrades its private records and snapshots. The stable PGlite and work item/decision engine is retained. Earlier shared core provenance is `besfeng23/legal-platform@2cd26d88f20887c89767752bcbc1a2ca4a334480`.
 
-Approved visual direction: light Mac-style navigation, schedule and decisions on one surface, persistent desktop inspector, Finder-like matter browser and document canvas, separate mobile detail views and scan/attach entry. Schedule dates and decisions come from the existing legal engine, not invented appointment times. The working-file document is generated from the matter, work items and notes. Local file selection uses camera capture where supported and temporary object URLs scoped to the selected assigned matter and current tab; they are deliberately not uploaded or persisted, and are cleared before client-role switching, reset or tab unload. Only sample files without real client information are permitted. No Google Workspace, production authentication, server-side file storage, Apple native app, or confidential-data readiness is claimed. Browser acceptance covers legal decisions, working files, file staging and mobile navigation.
-
-## Reference fidelity correction
-
-The reference agenda, document workspace, and mobile layout are backed by migration 003's assigned-matter schedule times, checklists, next-step fields, and editable working text. First-run sample fixtures match the reviewed content and are explicitly local; original records are not overwritten when a prior session migrates. The separate `?workspace=reference` browser session gives a fresh reference workspace without deleting the previous session. No real office data or live authentication is configured. Working text is not represented as uploaded DOCX/PDF files.
-
-## User-specified visual reference (901.png / 902.png)
-Dark olive navigation, cream background, serif greeting, heritage illustration extracted from supplied mockup, live record-derived overview counts, side-by-side schedule and attention panels, matter overview, document library, calendar, and phone navigation. The artwork is illustrative; no claim it is a verified photograph. Browser records are local and must not include real client information. No Apple OS chrome or device frames are simulated. Billing and AI availability are explicitly represented; no live integrations are claimed.
-
-## Reference-led usability refinement
-
-Improves readability, displays the complete existing heritage illustration without a cover crop, moves search clear of the artwork, groups the decision panel and Assistant entry, and adds record-derived upcoming work and direct intake/scan actions. Matter overview actions are now above the details, with compact summary/activity/checklist layouts. Responsive ordering preserves attention before future work. The existing illustration remains illustrative. No auth, AI, Google Workspace, billing or confidential storage has been enabled. The Assistant entry identifies the actual connection state.
-
-## Composed heritage workspace
-
-Preserves the exact olive and ivory direction while restoring the bundled Instrument Sans/Serif type, blending the existing illustrative heritage artwork on both axes, moving upcoming work into a full-width row, placing the pending review count beside its heading, and keeping a direct New item control on the desktop home. Mobile density and typography are calibrated independently. Existing workflows, records, access limitations and disabled AI status remain unchanged. No production data or integrations have been activated.
-
-## Legal practice desk
-
-Latest owner feedback rejected the hospitality/resort appearance. Removed scenery, greeting hero, decorative metric cards and promotional assistant tile. Replaced the accumulated heritage CSS with a single professional working-interface layer: compact branded rail, neutral white/gray documents and panels, subtle olive active state, timed docket, attorney decision queue, active matter files and upcoming work. Counts and actions use the existing assigned records and permission checks. Mobile has dedicated navigation including More rather than advertising unconnected AI. Live access limitations are visible throughout. No server-side legal data or integrations were activated. The original artwork remains in Git history but is no longer copied into the static build.
+- `npm run check`: syntax checks every first-party JS/MJS file in the app, preview, worker, scripts and tests. There is no TypeScript project here.
+- `npm test`: Node test suite including PGlite, v3 compatibility, release decisions, approvals, typed snapshots, direct downloads after revocation, role isolation, private evidence, and exports.
+- `npm run build`: bundles the browser worker and local WASM/data, then copies the active HTML, styles, modules, fonts and font licenses.
+- `scripts/browser-check.mjs`: browser acceptance against the built preview on localhost. The workflow pins Playwright 1.58.2. To run locally, install the QA tool without changing the source lockfile, run `npx playwright install chromium`, start the server, then run `node scripts/browser-check.mjs`. The optional `CALIBUGAN_CHROMIUM` value chooses an existing Chromium executable.
+- No external access grant, real client information, live law-office authentication, payment collection or attorney approval is part of this release. No claim of hosted CI or physical Apple-device testing is implied by local verification.

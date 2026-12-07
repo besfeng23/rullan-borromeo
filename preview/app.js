@@ -1,463 +1,1566 @@
-
-import {demoCall} from "/assets/demo-transport.js";
-const $=id=>document.getElementById(id);
-const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const paths={
- menu:"M4 6h16 M4 12h16 M4 18h16",
- tasks:"M19 8v12H4V4h12 M7 11l4 4L21 5",
- spark:"M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z M19 2v5 M16.5 4.5h5",
- coins:"M3 7a9 4 0 1 0 18 0 9 4 0 1 0-18 0 M3 7v5a9 4 0 0 0 18 0V7 M3 12v5a9 4 0 0 0 18 0v-5",
- bolt:"M13 2 3 14h8l-1 8L21 10h-8z",
- video:"M3 5h12v14H3z M15 9l6-3v12l-6-3",
- flag:"M5 22V3h14l-3 5 3 5H5",
- paper:"M6 2h9l5 5v15H6z M14 2v6h6 M9 12h8 M9 16h8",
- sun:"M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l2 2 M17 17l2 2 M19 5l-2 2 M7 17l-2 2",
- scan:"M8 4H4v4 M16 4h4v4 M4 16v4h4 M20 16v4h-4 M7 12h10",
- bell:"M6 10a6 6 0 1 1 12 0v5l2 3H4l2-3z M10 21h4",
- panel:"M3 4h18v16H3z M15 4v16",
- left:"m15 6-6 6 6 6",
- minus:"M5 12h14",
- lock:"M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3",
- home:"M3 10.5 12 3l9 7.5V21H3z M9 21v-7h6v7",
- inbox:"M4 4h16l2 12v4H2v-4z M2 16h6l2 3h4l2-3h6",
- brief:"M3 7h18v14H3z M8 7V3h8v4 M3 12l9 3 9-3",
- calendar:"M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18",
- files:"M5 3h10l4 4v14H5z M14 3v5h5 M8 12h8 M8 16h8",
- users:"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M22 21v-2a4 4 0 0 0-3-4 M16 3a4 4 0 0 1 0 8",
- search:"M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14 M15 15l6 6",
- plus:"M12 5v14 M5 12h14",
- chevron:"m9 6 6 6-6 6",
- check:"m4 12 5 5L20 6",
- clock:"M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18 M12 7v5l3 2",
- globe:"M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18 M3 12h18 M12 3c-5 5-5 13 0 18 5-5 5-13 0-18",
- shield:"M12 2 3 6v6c0 5 4 8 9 10 5-2 9-5 9-10V6z M8 12l3 3 5-6",
- arrow:"M4 12h15 M13 6l6 6-6 6",
- back:"M20 12H5 M11 6l-6 6 6 6",
- more:"M4 12h1 M11 12h1 M18 12h1",
- folder:"M3 6h7l2 2h9v13H3z",
- note:"M4 3h16v18H4z M8 8h8 M8 12h8 M8 16h5",
- export:"M12 3v12 M7 10l5 5 5-5 M3 16v5h18v-5",
- refresh:"M20 8a8 8 0 1 0 1 7 M20 3v5h-5",
- mail:"M3 5h18v14H3z M3 6l9 7 9-7",
- settings:"M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6"
+import { demoCall } from "/assets/demo-transport.js";
+import {
+  el,
+  esc,
+  icon,
+  btn,
+  link,
+  empty,
+  row,
+  tag,
+  choice,
+  field,
+  check,
+  note,
+  primaryNav,
+  secondaryNav,
+  dateText,
+  today,
+  pdate,
+  shortDate,
+  timeText,
+  addDays,
+  matterLabel,
+  kindName,
+  workState,
+  intakeState,
+  download,
+} from "./ui/kit.js";
+import { close, sheet, palette } from "./ui/overlays.js";
+import {
+  renderDraft,
+  editorTools,
+  editField,
+  bindEditor,
+} from "./ui/editor.js";
+import {
+  officeShell,
+  desk,
+  matterPage,
+  matterList,
+  docket,
+  clients,
+  collections,
+  publicPage,
+  clientPage,
+  titleFor,
+  findDoc,
+} from "./ui/pages.js";
+import { practicePage, practiceAction } from "./ui/practice.js";
+const s = {
+  route: "today",
+  selected: "",
+  matterTab: "brief",
+  clientsTab: "inquiries",
+  calendar: "day",
+  day: today(),
+  kind: "",
+  docketStatus: "all",
+  filter: "",
+  researchFilter: "",
+  document: "",
+  files: new Map(),
+  listScroll: 0,
 };
-function icon(n){return '<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="'+(paths[n]||paths.note)+'"/></svg>'}
-function brand(sub="Legal office"){return '<div class="wordmark"><span class="brand-symbol" aria-hidden="true">C</span><div><b>Calibugan</b><small>'+esc(sub)+'</small></div></div>'}
-const btn=(label,act,id="",primary=false,ic="")=>'<button type="button" class="btn'+(primary?' primary':'')+'" data-act="'+esc(act)+'" data-id="'+esc(id)+'">'+(ic?icon(ic):"")+esc(label)+'</button>';
-const status=(text,cls="")=>'<span class="status '+cls+'">'+esc(text)+'</span>';
-const empty=(s)=>'<div class="empty">'+esc(s)+'</div>';
-const navItems=[["today","home","Home"],["matters","folder","Matters"],["clients","users","Clients"],["calendar","calendar","Calendar"],["tasks","tasks","Tasks"],["documents","files","Documents"],["releases","mail","Correspondence"],["billing","coins","Billing"],["research","spark","Research & AI"],["settings","settings","Settings"],["intake","inbox","Intake"],["notes","note","Notes"]];
-let calMode="week",calDate="",documentSearch="",researchSearch="";
-let context=null,model={},route="today",selected="",busy=false,toastTimer,returnFocus,intakeFilter="pending",matterFilter="",agendaDay="",calendarFilter="open",deskFilter="all",deskSelection="",matterTab="overview",weekOffset=0,agendaMode="day",mobileDetail=false,documentId="",docZoom=100;
-const stagedFiles=new Map();
-function dateLabel(value){if(!value)return "";let d=new Date(value);if(!Number.isFinite(d.getTime()))return "";return new Intl.DateTimeFormat("en-PH",{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"}).format(d)}
-function dateChip(value){if(!value)return '<span class="glyph">'+icon("clock")+'</span>';let d=new Date(value);return '<span class="caldate"><small>'+esc(new Intl.DateTimeFormat("en",{month:"short",timeZone:"UTC"}).format(d))+'</small><b>'+d.getUTCDate()+'</b></span>'}
-function todayDate(){return new Intl.DateTimeFormat("en-PH",{weekday:"long",month:"long",day:"numeric",year:"numeric",timeZone:"Asia/Manila"}).format(new Date())}
-function flash(s,error=false){const t=$("toast");t.textContent=s;t.className=error?"show error":"show";clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.className="",4200)}
-const officeAction=(op,b)=>demoCall("action",{op,...b});
-async function refresh(){context=await demoCall("context");model=await demoCall("model")}
-async function ready(role="lawyer"){
- if(!context){try{await refresh()}catch{await demoCall("start");await refresh()}}
- if(context.role!==role){disposeStaged();await demoCall("switch",{role,firm:context.firm});await refresh()}
+let model = {},
+  ctx = null,
+  profile = {},
+  clientShared = [],
+  surface = "loading",
+  routeToken = 0,
+  recording = false,
+  timer;
+const activeRoutes = [
+  "today",
+  "matters",
+  "matter",
+  "docket",
+  "clients",
+  "documents",
+  "notes",
+  "releases",
+  "billing",
+  "research",
+  "settings",
+  "site",
+  "client",
+];
+function readRoute() {
+  const [original, raw = ""] = location.hash.slice(1).split("/");
+  let r = original || "today",
+    id = raw;
+  if (r === "calendar") {
+    r = "docket";
+    s.calendar = "week";
+  } else if (r === "tasks") {
+    r = "docket";
+    s.calendar = "tasks";
+  } else if (r === "intake") {
+    r = "clients";
+    s.clientsTab = "inquiries";
+  }
+  if (!activeRoutes.includes(r)) r = "today";
+  if (r === "matter" && s.selected !== id) {
+    s.matterTab = "brief";
+    s.document = "";
+  }
+  s.route = r;
+  s.selected = r === "matter" ? id : "";
 }
-function go(r,id=""){
- if(r==="matter"&&(route!==r||selected!==id)){matterTab="overview";documentId="";docZoom=100}
- if(r!=="today")mobileDetail=false;
- route=r;selected=id;
- const h=r==="site"?"#site":r==="matter"?"#matter/"+id:"#"+r;
- if(location.hash!==h)history.pushState(null,"",h);
- render();window.scrollTo(0,0)
+function move(r, id = "", replace = false) {
+  if (![...activeRoutes, "calendar", "tasks", "intake"].includes(r)) return;
+  close();
+  if (s.route === "matters") s.listScroll = window.scrollY;
+  const dest = "#" + r + (r === "matter" ? "/" + encodeURIComponent(id) : "");
+  if (location.hash !== dest)
+    history[replace ? "replaceState" : "pushState"](
+      { localPractice: true },
+      "",
+      dest,
+    );
+  readRoute();
+  window.scrollTo(0, 0);
+  return load();
 }
-function routeFromHash(){const [r,id]=location.hash.slice(1).split("/");route=["site","today","intake","matters","matter","calendar","documents","releases","settings","client","notes","clients","tasks","billing","research"].includes(r)?r:"today";selected=id||"";mobileDetail=false}
-function site(){
- return '<div class="access-site"><header class="access-header"><button class="brand-button" data-act="site" aria-label="Calibugan home">'+brand("Attorney-at-law")+'</button>'+btn("Office workspace","office","",true,"arrow")+'</header><main id="content" class="access-content"><div class="access-identity"><div class="identity-mark" aria-hidden="true">RC</div><div><p class="eyebrow">TAGBILARAN · BOHOL</p><h1>Rudeza Sheena<br>Calibugan</h1><p>Attorney-at-law</p></div></div><div class="access-divider"></div><div class="access-section"><h2>Legal office access</h2><div class="access-links"><button data-act="office" class="access-link"><span class="access-icon">'+icon("brief")+'</span><span><strong>Office workspace</strong><small>Intake, matters, deadlines and documents</small></span>'+icon("arrow")+'</button><button data-act="client" class="access-link"><span class="access-icon">'+icon("users")+'</span><span><strong>Client access</strong><small>View shared matter updates</small></span>'+icon("arrow")+'</button><button data-act="consult-info" class="access-link"><span class="access-icon">'+icon("calendar")+'</span><span><strong>Consultation information</strong><small>What to prepare before meeting an attorney</small></span>'+icon("arrow")+'</button></div></div><div class="access-notice"><span>'+icon("shield")+'</span><div><strong>Online appointments and live client sign-in are not enabled.</strong><p>Office records on this site are local sample records. Do not enter personal or confidential information. No inquiry is sent to the attorney.</p></div></div></main><footer class="access-footer">Calibugan · Tagbilaran, Bohol</footer></div>'
+function flash(text, error = false) {
+  const t = el("toast");
+  t.textContent = text;
+  t.className = error ? "show error" : "show";
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    t.className = "";
+  }, 5000);
 }
-const pending=()=> (model.inquiries||[]).filter(x=>!x.converted);
-const openWork=()=> (model.work||[]).filter(x=>x.status!=="done");
-const matters=()=>model.matters||[];
-function matterName(id){return matters().find(m=>m.id===id)?.title||"Assigned matter"}
-function navItem(r,i,label,mobile=false){return '<button type="button" class="'+(mobile?'':'navitem ')+(route===r||(route==="matter"&&r==="matters")?"active":"")+'" data-act="nav" data-id="'+r+'" aria-current="'+(route===r||(route==="matter"&&r==="matters")?"page":"false")+'">'+icon(i)+'<span>'+label+'</span>'+(!mobile&&r==="intake"&&pending().length?'<span class="count">'+pending().length+'</span>':"")+'</button>'}
-function shell(body){
- const label=route==="matter"?"Matters":navItems.find(n=>n[0]===route)?.[2]||"Today";
- const item=k=>navItems.find(n=>n[0]===k);
- const nav=keys=>keys.map(k=>navItem(...item(k))).join("");
- const pinned=matters().slice(0,5);
- return '<div class="office apple-office"><aside class="rail" aria-label="Office navigation"><div class="rail-brand"><button class="brand-button" data-act="office" aria-label="Calibugan office">'+brand()+'</button></div><div class="nav-group"><p class="space-label">Workspace</p><nav class="main-navigation">'+nav(["today","matters","calendar","intake"])+'</nav></div><div class="nav-group secondary-navigation"><p class="space-label">Working files</p><nav>'+nav(["documents","notes"])+'</nav></div>'+(pinned.length?'<div class="nav-group pinned-matters"><p class="space-label">Pinned matters</p><nav>'+pinned.map((m,i)=>'<button class="navitem pinned-item '+(route==="matter"&&selected===m.id?"active":"")+'" data-act="matter" data-id="'+esc(m.id)+'"><i class="pin-dot pin-'+(i%3)+'"></i><span>'+esc(m.title)+'</span></button>').join("")+'</nav></div>':'')+'<div class="railfoot"><button class="account-menu" data-act="more" aria-label="Workspace options"><span class="practice-avatar">RC</span><span><strong>R. S. Calibugan</strong><small>Office settings</small></span>'+icon("chevron")+'</button></div></aside><div class="workspace"><header class="office-header"><div class="header-trail"><span class="header-root">Office</span>'+icon("chevron")+'<strong>'+esc(label)+'</strong></div><button class="mobile-brand brand-button" data-act="office" aria-label="Calibugan office">'+brand()+'</button><div class="office-tools"><button class="search-trigger" data-act="search" aria-label="Search records">'+icon("search")+'<span class="long">Search records</span><kbd>⌘ K</kbd></button><button class="alert-trigger" data-act="notifications" aria-label="Requires attention">'+icon("bell")+(decisionEntries().length?'<i></i>':'')+'</button>'+btn("New item","new-item","",true,"plus")+'</div></header><div class="workspace-scroll '+(route==="today"?"is-today":route==="matter"||route==="matters"?"is-file":"")+'"><main class="content '+(route==="today"?"today-content":route==="matter"||route==="matters"?"file-content-shell":"")+'" id="content">'+body+'</main></div><nav class="mobile-nav" aria-label="Mobile navigation">'+navItem(...item("today"),true)+navItem(...item("matters"),true)+'<button class="scan-nav" data-act="scan" aria-label="Scan document"><span>'+icon("scan")+'</span><span>Scan</span></button>'+navItem(...item("calendar"),true)+'<button data-act="more" aria-label="More options">'+icon("more")+'<span>More</span></button></nav></div></div>'
-}
-function pagehead(kicker,title,sub,action=""){return '<div class="pagehead"><div><p class="date-label">'+esc(kicker)+'</p><h1>'+esc(title)+'</h1>'+(sub?'<p class="page-description">'+esc(sub)+'</p>':"")+'</div><div class="pagehead-action">'+action+'</div></div>'}
-function section(title,content,action=""){return '<section class="section"><header class="section-title"><h2>'+esc(title)+'</h2>'+action+'</header>'+(content||'<p class="quiet-row">Nothing to show.</p>')+'</section>'}
-function listRow(i,title,detail,actions="",end="",lead=""){return '<article class="listrow">'+(lead||'<span class="glyph">'+icon(i)+'</span>')+'<div class="body"><p class="title">'+esc(title)+'</p>'+(detail?'<p class="detail">'+esc(detail)+'</p>':"")+(actions?'<div class="actions">'+actions+'</div>':"")+'</div>'+end+'</article>'}
-function workRow(w){let action="";if(w.status!=="done"){const label=w.kind==="folder"?(w.status==="checked out"?"Return folder":"Check out"):w.status==="unconfirmed"?"Confirm deadline":"Mark complete";action=btn(label,"update-work",w.id)}return listRow(w.kind==="deadline"?"calendar":w.kind==="folder"?"folder":w.kind==="note"?"note":"check",w.label,[matterName(w.matter),w.source,w.due&&dateLabel(w.due)].filter(Boolean).join(" · "),action,status(w.status,w.status==="unconfirmed"?"pending":w.status==="done"?"closed":""),w.due?dateChip(w.due):"")}
-function stageLabel(i){if(i.converted)return ["Matter opened","closed"];if(i.conflict==="decline"||i.engagement==="declined")return ["Declined","closed"];if(i.engagement==="approved")return ["Ready to open",""];if(i.conflict==="clear")return ["Engagement review","pending"];if(i.conflict==="hold")return ["On hold","pending"];return ["Conflict review","pending"]}
-function intakeRow(i){const [label,cls]=stageLabel(i);return '<article class="decision-row"><div class="decision-letter" aria-hidden="true">'+esc((i.name||"I").trim().split(/\s+/).slice(0,2).map(x=>x[0]).join("").toUpperCase())+'</div><div class="decision-copy"><div class="row decision-title"><h3>'+esc(i.name)+'</h3>'+status(label,cls)+'</div><p>'+esc(i.summary)+'</p><small>'+esc(i.other_party?"Other party: "+i.other_party:"No other party supplied")+'</small></div>'+btn("Review inquiry","review",i.id,false,"chevron")+'</article>'}
-function matterCard(m){const w=openWork().filter(x=>x.matter===m.id);const next=w.slice().sort((a,b)=>(dueKey(a.due)||"9999").localeCompare(dueKey(b.due)||"9999"))[0];return '<button class="matter-card" data-act="matter" data-id="'+esc(m.id)+'"><span class="matter-mark">'+icon("brief")+'</span><div class="body"><span class="matter-ref">MATTER / '+esc(m.id.slice(0,8).toUpperCase())+'</span><p class="name">'+esc(m.title)+'</p><p>'+esc(next?next.label:"No open work items")+'</p></div><div class="matter-meta"><span>'+w.length+' open</span><small>'+esc(next?.due?dateLabel(next.due):"No due date")+'</small></div><span class="matter-arrow">'+icon("chevron")+'</span></button>'}
-function dueKey(v){if(!v)return "";const d=new Date(v);return Number.isFinite(d.getTime())?d.toISOString().slice(0,10):""}
-function manilaDay(){const p=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Manila",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());return ["year","month","day"].map(x=>p.find(y=>y.type===x)?.value).join("-")}
-function addDays(key,n){const d=new Date(key+"T00:00:00Z");return new Date(d.getTime()+n*86400000).toISOString().slice(0,10)}
-function weekStart(){const t=manilaDay(),d=new Date(t+"T00:00:00Z");return addDays(t,-((d.getUTCDay()+6)%7)+weekOffset*7)}
-function weekStrip(items){const t=manilaDay(),start=weekStart(),chosen=agendaDay||t;return '<div class="week-strip" aria-label="Select schedule date">'+Array.from({length:7},(_,i)=>{const key=addDays(start,i),n=new Date(key+"T00:00:00Z"),count=items.filter(w=>dueKey(w.due)===key).length;return '<button class="week-day '+(key===t?"current ":"")+(chosen===key?"chosen":"")+'" data-act="agenda-day" data-id="'+key+'" aria-pressed="'+(chosen===key)+'" aria-label="'+esc(dateLabel(key)+", "+count+" due items")+'"><span>'+new Intl.DateTimeFormat("en",{weekday:"short",timeZone:"UTC"}).format(n)+'</span><strong>'+n.getUTCDate()+'</strong><i class="'+(count?"has-work":"")+'"></i></button>'}).join("")+'</div>'}
-function timeLabel(s){if(!s)return "";const [h,m]=String(s).split(":").map(Number);return (h%12||12)+":"+String(m).padStart(2,"0")+" "+(h<12?"AM":"PM")}
-function matterRef(m){return m?.file_ref||String(m?.id||"").slice(0,8).toUpperCase()}
-function shortDate(s){const d=new Date(s);return s&&Number.isFinite(d.getTime())?new Intl.DateTimeFormat("en-GB",{day:"numeric",month:"short",timeZone:"UTC"}).format(d):""}
-function sortedWork(w){return w.slice().sort((a,b)=>(dueKey(a.due)||"9999").localeCompare(dueKey(b.due)||"9999")||String(a.scheduled_start||"99:99").localeCompare(String(b.scheduled_start||"99:99")))}
-function dueLabel(v){
- const k=dueKey(v),t=manilaDay();
- if(!k)return ["No due date",""];
- if(k===t)return ["Today","due-today"];
- if(k<t)return ["Overdue · "+dateLabel(k),"overdue"];
- return [dateLabel(k),""];
-}
-function deskEntries(){
- const w=sortedWork(openWork()).filter(x=>!["note","contact"].includes(x.kind)),i=pending();
- const all=[...w.map(x=>({key:"w:"+x.id,type:"work",id:x.id,title:x.label,detail:matterName(x.matter),record:x,kind:x.kind,due:dueKey(x.due)})),...i.map(x=>({key:"i:"+x.id,type:"inquiry",id:x.id,title:x.name,detail:x.summary,record:x,kind:"inquiry",due:""}))];
- const today=manilaDay();
- const weight=x=>x.type==="inquiry"?2:x.due&&x.due<=today?0:x.record.status==="unconfirmed"?1:3;
- all.sort((a,b)=>weight(a)-weight(b)||(a.due||"9999").localeCompare(b.due||"9999")||a.title.localeCompare(b.title));
- return all;
-}
-function deskCounts(entries){const t=manilaDay();return {all:entries.length,today:entries.filter(x=>x.type==="work"&&x.due&&x.due<=t).length,intake:entries.filter(x=>x.type==="inquiry").length,upcoming:entries.filter(x=>x.type==="work"&&(!x.due||x.due>t)).length}}
-function visibleDesk(entries){const t=manilaDay();return entries.filter(x=>deskFilter==="all"||(deskFilter==="intake"?x.type==="inquiry":deskFilter==="today"?x.type==="work"&&x.due&&x.due<=t:x.type==="work"&&(!x.due||x.due>t)))}
-function deskState(x){if(x.type==="inquiry")return stageLabel(x.record);const w=x.record;return [w.status==="unconfirmed"?"Confirm deadline":w.status==="confirmed"?"Confirmed":w.status==="checked out"?"Checked out":"Open",w.status==="unconfirmed"?"pending":w.status==="confirmed"?"":"closed"]}
-function deskRow(x){
- const [label,cls]=deskState(x),[due,dueCls]=dueLabel(x.due),current=deskSelection===x.key;
- const ico=x.kind==="inquiry"?"inbox":x.kind==="deadline"?"calendar":x.kind==="folder"?"folder":x.kind==="callback"?"users":"check";
- return '<button class="desk-row '+(current?"selected":"")+'" data-act="desk-select" data-id="'+esc(x.key)+'" aria-pressed="'+current+'"><span class="queue-type '+(x.type==="inquiry"?"type-inquiry":"")+'">'+icon(ico)+'</span><span class="queue-main"><strong>'+esc(x.title)+'</strong><small>'+esc(x.detail)+'</small></span><span class="queue-state">'+status(label,cls)+'</span><span class="queue-due '+dueCls+'">'+(x.type==="inquiry"?"—":esc(due))+'</span>'+icon("chevron")+'</button>'
-}
-function fieldRow(label,value){return '<div class="inspector-field"><dt>'+esc(label)+'</dt><dd>'+esc(value||"—")+'</dd></div>'}
-function deskInspector(x){
- if(!x)return '<div class="inspector-empty"><span class="queue-type">'+icon("check")+'</span><h3>Nothing selected</h3><p>Choose a scheduled item or decision.</p></div>';
- const [label,cls]=deskState(x),r=x.record;
- if(x.type==="inquiry")return '<div class="inspector-detail"><p class="eyebrow">ATTORNEY DECISION</p><h2>'+esc(r.name)+'</h2>'+status(label,cls)+'<p class="inspector-summary">'+esc(r.summary)+'</p><dl>'+fieldRow("Contact",r.email)+fieldRow("Other party",r.other_party)+fieldRow("Conflict",r.conflict||"Awaiting review")+fieldRow("Engagement",r.engagement||"Awaiting decision")+'</dl><div class="inspector-actions">'+btn("Review inquiry","review",x.id,true,"arrow")+'</div><p class="inspector-note">Conflict clearance and engagement approval are required before a matter can be opened.</p></div>';
- const m=matters().find(y=>y.id===r.matter),checks=Array.isArray(r.checklist)?r.checklist:[],action=r.status==="unconfirmed"?"Confirm deadline":r.kind==="folder"?(r.status==="checked out"?"Return folder":"Check out"):"Mark complete",timed=!!r.scheduled_start;
- const state=r.status==="in progress"?"In progress":r.status==="open"&&timed?"Scheduled":label;
- return '<div class="inspector-detail reference-inspector"><p class="eyebrow">WORK ITEM</p><h2>'+esc(r.label)+'</h2>'+status(state,r.status==="unconfirmed"?"pending":"")+'<div class="reference-meta">'+icon("clock")+'<div><strong>'+esc(timed?timeLabel(r.scheduled_start)+" – "+timeLabel(r.scheduled_end):r.due?dateLabel(r.due):"No due date")+'</strong><small>'+esc(r.due?new Intl.DateTimeFormat("en-US",{weekday:"long",month:"long",day:"numeric",timeZone:"UTC"}).format(new Date(dueKey(r.due)+"T00:00:00Z")):"Unscheduled")+'</small></div></div>'+(m?'<div class="reference-meta">'+icon("folder")+'<div><strong>'+esc(m.title)+'</strong><small>'+esc(matterRef(m))+'</small></div></div>':"")+'<div class="reference-sep"></div><h3>Working checklist</h3>'+(checks.length?checks.map((c,i)=>'<button class="checklist-item '+(c.checked?"checked":"")+'" data-act="work-check" data-id="'+esc(r.id+":"+i)+'" aria-pressed="'+!!c.checked+'" '+(r.status==="done"?"disabled":"")+'><span class="check-circle">'+(c.checked?icon("check"):"")+'</span><span>'+esc(c.label)+'</span></button>').join(""):'<p class="reference-note">No checklist recorded.</p>')+'<div class="reference-sep"></div><h3>Next step</h3><p class="reference-note">'+esc(r.next_step||r.source||"Review the recorded work item.")+'</p><div class="inspector-actions">'+(m?'<button class="btn primary" data-act="matter" data-id="'+esc(m.id)+'">Open working file '+icon("arrow")+'</button>':"")+btn(action,"update-work",r.id,!m,r.status==="unconfirmed"?"calendar":"check")+'</div>'+(r.status==="unconfirmed"?'<p class="inspector-note">Confirm the date against its source before relying on it.</p>':"")+'</div>'
-}
-function compactMatter(m){
- const work=sortedWork(openWork().filter(w=>w.matter===m.id)),next=work[0];
- return '<button class="recent-row" data-act="matter" data-id="'+esc(m.id)+'"><span class="queue-type">'+icon("brief")+'</span><span><strong>'+esc(m.title)+'</strong><small>'+work.length+' open '+(work.length===1?"action":"actions")+'</small></span><span class="recent-due">'+esc(next?.due?dueLabel(next.due)[0]:"No due date")+'</span>'+icon("chevron")+'</button>'
-}
-function decisionEntries(){return deskEntries().filter(x=>x.type==="inquiry"?x.record.conflict!=="decline"&&x.record.engagement!=="declined":x.record.status==="unconfirmed")}
-function scheduleEntries(){return deskEntries().filter(x=>x.type==="work"&&x.record.status!=="unconfirmed")}
-function scheduleRow(x){
- const r=x.record,m=matters().find(m=>m.id===r.matter),active=deskSelection===x.key,[due,cls]=dueLabel(x.due);
- const when=r.scheduled_start?(agendaMode==="week"?shortDate(x.due)+" · ":"")+timeLabel(r.scheduled_start):x.due===manilaDay()?"Today":x.due?shortDate(x.due):"No date";
- const detail=r.label==="Consultation preparation"&&r.source==="Review the initial request"?"Intake · "+r.source:(m?matterRef(m):x.detail)+" · "+(r.source||"Work item");
- return '<button class="agenda-line '+(active?"active":"")+'" data-act="desk-select" data-id="'+esc(x.key)+'" aria-pressed="'+active+'"><span class="agenda-time '+cls+'">'+esc(when)+'</span><span class="agenda-dot"></span><span class="agenda-event"><strong>'+esc(x.title)+'</strong><small>'+esc(detail)+'</small></span>'+icon("chevron")+'</button>'
-}
-function decisionRow(x){
- const [label]=deskState(x),active=deskSelection===x.key,r=x.record,m=matters().find(m=>m.id===r.matter);
- return '<button class="decision-line '+(active?"active":"")+'" data-act="desk-select" data-id="'+esc(x.key)+'" aria-pressed="'+active+'"><span class="decision-icon">'+icon(x.type==="inquiry"?"inbox":"calendar")+'</span><span class="decision-text"><strong>'+esc(x.type==="inquiry"?"Review engagement request":r.label)+'</strong><small>'+esc(x.type==="inquiry"?"Intake · "+(r.conflict==="clear"?"Engagement approval required":"Conflict review required"):(m?matterRef(m):x.detail)+" · Check the source record")+'</small></span><span class="decision-action">Review</span>'+icon("chevron")+'</button>'
-}
-function today(){
- const all=deskEntries(),schedule=scheduleEntries(),decisions=decisionEntries().slice().sort((a,b)=>(a.type==="inquiry"?0:1)-(b.type==="inquiry"?0:1)),t=manilaDay(),day=agendaDay||t,start=weekStart(),end=addDays(start,6);
- const rows=schedule.filter(x=>x.due&&(agendaMode==="week"?x.due>=start&&x.due<=end:x.due===day)).sort((a,b)=>a.due.localeCompare(b.due)||String(a.record.scheduled_start||"99:99").localeCompare(String(b.record.scheduled_start||"99:99")));
- const overdue=day===t&&agendaMode==="day"?schedule.filter(x=>x.due&&x.due<t):[],unscheduled=day===t&&agendaMode==="day"?schedule.filter(x=>!x.due):[];
- const candidates=[...overdue,...rows,...unscheduled,...decisions];
- if(!candidates.some(x=>x.key===deskSelection))deskSelection=(rows.find(x=>x.record.status==="in progress")||candidates[0])?.key||"";
- const picked=all.find(x=>x.key===deskSelection);
- const title=day===t?"Today":new Intl.DateTimeFormat("en",{weekday:"long",month:"short",day:"numeric",timeZone:"UTC"}).format(new Date(day+"T00:00:00Z"));
- const segment='<div class="segmented" role="group" aria-label="Schedule range">'+["day","week"].map(k=>'<button data-act="agenda-mode" data-id="'+k+'" aria-pressed="'+(agendaMode===k)+'" class="'+(agendaMode===k?"active":"")+'">'+(k==="day"?"Day":"Week")+'</button>').join("")+'</div>';
- const inspector='<aside class="desk-inspector apple-inspector" id="desk-inspector" tabindex="-1"><header class="inspector-top"><span>'+icon("panel")+' Details</span><button class="icon-button item-options" data-act="item-options" aria-label="Item options">'+icon("more")+'</button><button class="icon-button detail-close" data-act="detail-close" aria-label="Back to schedule">'+icon("back")+'</button></header>'+deskInspector(picked)+'<div class="inspector-footer">'+icon("lock")+' Local workspace</div></aside>';
- return '<div class="apple-desk '+(mobileDetail?"detail-open":"")+'"><div class="apple-day"><div class="day-heading"><div><p class="date-label">'+esc(day===t?todayDate():dateLabel(day))+'</p><h1>'+esc(title)+'</h1><p>Your schedule and decisions, in one place.</p></div><button class="mobile-add" data-act="new-item" aria-label="New item">'+icon("plus")+'</button></div><div class="datebar">'+weekStrip(schedule.map(x=>x.record))+'<div class="date-control"><button data-act="shift-week" data-id="-1" aria-label="Previous week">'+icon("left")+'</button><button data-act="shift-week" data-id="1" aria-label="Next week">'+icon("chevron")+'</button></div></div><section class="schedule-section"><header class="apple-section-head"><h2>Schedule</h2>'+segment+'</header><div class="agenda-list">'+(overdue.length?'<p class="schedule-group">Overdue</p>'+overdue.map(scheduleRow).join(""):"")+(rows.length?rows.map(scheduleRow).join(""):'<div class="calm-empty">'+icon("calendar")+'<span>No work due '+(agendaMode==="week"?"this week":"on this date")+'.</span></div>')+(unscheduled.length?'<p class="schedule-group">Without a due date</p>'+unscheduled.map(scheduleRow).join(""):"")+'</div></section><section class="decision-section"><header class="apple-section-head"><h2>Needs a decision</h2><button class="text-link" data-act="nav" data-id="intake">Review all '+icon("arrow")+'</button></header><div class="apple-decisions">'+(decisions.length?decisions.map(decisionRow).join(""):'<p class="calm-empty">No pending decisions.</p>')+'</div></section><div class="local-review-note">'+icon("shield")+'<span>Local sample records only · No confidential information</span></div></div>'+inspector+'</div>'
-}
-function intakePage(){
- const all=model.inquiries||[],counts={pending:all.filter(i=>!i.converted).length,all:all.length,converted:all.filter(i=>i.converted).length},visible=all.filter(i=>intakeFilter==="all"||(intakeFilter==="converted"?i.converted:!i.converted)),tabs=[["pending","Needs review"],["all","All inquiries"],["converted","Opened matters"]];
- return pagehead("CLIENT REQUESTS","Intake","Review the parties and record the engagement decision.",btn("New inquiry","inquiry","",true,"plus"))+'<section class="register-panel"><div class="filter-bar" role="group" aria-label="Filter inquiries">'+tabs.map(([k,n])=>'<button class="filter-tab '+(intakeFilter===k?"selected":"")+'" data-act="intake-filter" data-id="'+k+'" aria-pressed="'+(intakeFilter===k)+'">'+n+' <span>'+counts[k]+'</span></button>').join("")+'</div><div class="register-head intake-head"><span>CONTACT & REQUEST</span><span>OTHER PARTY</span><span>REVIEW STATUS</span><span></span></div><div class="intake-detail">'+(visible.length?visible.map(i=>{const [label,cls]=stageLabel(i);return '<article class="intake-card"><div class="register-person"><span class="decision-letter">'+esc((i.name||"I").trim().split(/\s+/).slice(0,2).map(x=>x[0]).join("").toUpperCase())+'</span><div><h2>'+esc(i.name)+'</h2><p>'+esc(i.summary)+'</p><small>'+esc(i.email||"No email")+'</small></div></div><div class="register-other">'+esc(i.other_party||"—")+'</div><div class="register-state">'+status(label,cls)+'</div><div class="register-action">'+(i.converted?btn("View matters","nav","matters",false,"arrow"):btn("Review inquiry","review",i.id,false,"arrow"))+'</div></article>'}).join(""):empty("No inquiries match this view."))+'</div></section>'
-}
-function filteredMatters(){const term=matterFilter.trim().toLowerCase();return matters().filter(m=>!term||[m.title,m.id,m.file_ref,m.category,...openWork().filter(w=>w.matter===m.id).map(w=>w.label)].join(" ").toLowerCase().includes(term))}
-function authorizedFiles(id){return (model.workingDocuments||[]).filter(f=>f.matter===id).map(f=>({...f,mime:"text/plain",working:true,local:false})).concat((model.files||[]).filter(f=>f.matter===id).map(f=>({...f,local:false})),[...(stagedFiles.get(id)||[])].map(f=>({...f,local:true})))}
-function disposeStaged(){for(const list of stagedFiles.values())for(const f of list)URL.revokeObjectURL(f.url);stagedFiles.clear();documentId=""}
-function matterListBody(){
- const list=filteredMatters();
- if(!list.length)return empty(matterFilter?"No matters match your search.":"Review intake and approve engagement to open a matter.");
- return list.map(m=>'<button class="file-item '+(route==="matter"&&selected===m.id?"active":"")+'" data-act="matter" data-id="'+esc(m.id)+'"><span>'+icon("folder")+'</span><span><strong>'+esc(m.title)+'</strong><small>'+esc(matterRef(m))+'</small><small>'+esc(shortDate(m.created_at)+(m.category?" · "+m.category:""))+'</small></span>'+icon("chevron")+'</button>').join("")
-}
-function matterIndex(){
- return '<aside class="matter-index"><header><div><h2>Matters</h2><p id="matter-count">'+filteredMatters().length+' of '+matters().length+' working files</p></div><button class="icon-button" data-act="nav" data-id="intake" aria-label="Start from intake">'+icon("plus")+'</button></header><label class="file-search">'+icon("search")+'<input id="matter-filter" type="search" placeholder="Find a matter" aria-label="Filter assigned matters" value="'+esc(matterFilter)+'"></label><p class="file-label">Assigned to you</p><div class="file-list" id="matter-results">'+matterListBody()+'</div></aside>'
-}
-function mattersPage(){return '<div class="file-workspace file-register">'+matterIndex()+'<section class="file-welcome"><span class="large-file-icon">'+icon("folder")+'</span><h1>Matters</h1><p>Select a matter to open its working file.</p>'+btn("Review intake","nav","intake",false,"arrow")+'</section></div>'}
-
-function workingText(s){return String(s||"").split(/\n\s*\n/).filter(Boolean).map(block=>block.startsWith("# ")?'<h3>'+esc(block.slice(2))+'</h3>':'<p>'+esc(block).replace(/==([^=\n]+)==/g,"<mark>$1</mark>").replace(/\n/g,"<br>")+'</p>').join("")}
-function documentPreview(m,f){
- if(f?.working)return '<div class="document-toolbar"><span>'+icon("files")+esc(f.name)+'</span><div><button data-act="doc-zoom" data-id="-10" aria-label="Zoom out">'+icon("minus")+'</button><span>'+docZoom+'%</span><button data-act="doc-zoom" data-id="10" aria-label="Zoom in">'+icon("plus")+'</button><button data-act="edit-document" data-id="'+esc(f.id)+'" aria-label="Edit working document">'+icon("note")+'</button></div></div><div class="document-canvas reference-canvas"><article class="document-paper stored-paper" style="zoom:'+docZoom/100+'"><p class="paper-mark">CALIBUGAN · WORKING FILE</p><h2>'+esc(f.name)+'</h2><p class="paper-reference">'+esc(matterRef(m))+' / ATTORNEY REVIEW</p>'+workingText(f.body)+'<footer>Local working document · Not an actual client record.</footer></article></div><div class="document-bottom"><span>Working text</span><span>Internal working file</span></div>';
-
- if(!f)return '<div class="document-empty"><span class="large-file-icon">'+icon("files")+'</span><h2>No documents attached</h2><p>Attach a sample PDF or image to review it here. Google Workspace is not connected.</p>'+btn("Attach a file","scan",m.id,true,"scan")+'</div>';
- const local=f.local,url=local?f.url:"";
- return '<div class="document-toolbar"><span>'+icon("files")+esc(f.name)+'</span><div><button data-act="doc-zoom" data-id="-10" aria-label="Zoom out">'+icon("minus")+'</button><span>'+docZoom+'%</span><button data-act="doc-zoom" data-id="10" aria-label="Zoom in">'+icon("plus")+'</button></div></div><div class="document-canvas">'+(local&&f.mime.startsWith("image/")?'<div class="document-paper image-paper" style="width:'+docZoom+'%;max-width:'+Math.round(560*docZoom/100)+'px"><img src="'+esc(url)+'" alt="'+esc(f.name)+'"></div>':local&&f.mime==="application/pdf"?'<div class="document-paper pdf-paper" style="width:'+docZoom+'%"><iframe title="'+esc(f.name)+'" src="'+esc(url)+'" sandbox=""></iframe><p>Browser PDF support varies. Use Open file if the document is not displayed.</p><a class="btn" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Open file</a></div>':'<div class="document-paper metadata-paper"><p class="paper-mark">CALIBUGAN · DOCUMENT RECORD</p><h2>'+esc(f.name)+'</h2><p>'+esc(f.mime||"Linked file")+'</p><p>This is a linked-file record. Its contents cannot be retrieved until the authorized Google Workspace connection is configured.</p></div>')+'</div>'
-}
-function workingFile(m,tasks,notes){
- const open=tasks.filter(x=>x.status!=="done"),inquiry=(model.inquiries||[]).find(x=>x.id===m.inquiry);
- return '<div class="document-canvas working-canvas"><article class="document-paper"><p class="paper-mark">CALIBUGAN · WORKING FILE</p><h2>'+esc(m.title)+'</h2><p class="paper-reference">'+esc(m.id.slice(0,8).toUpperCase())+' · Opened '+esc(dateLabel(m.created_at))+'</p>'+(inquiry?.summary?'<h3>Intake summary</h3><p>'+esc(inquiry.summary)+'</p>':'')+'<h3>Open actions</h3>'+(open.length?'<ol>'+open.map(w=>'<li><strong>'+esc(w.label)+'</strong><span>'+esc([w.due?dateLabel(w.due):"No due date",w.status,w.source].filter(Boolean).join(" · "))+'</span></li>').join("")+'</ol>':'<p>No open actions.</p>')+'<h3>Working notes</h3>'+(notes.length?notes.map(n=>'<p>'+esc(n.label)+(n.source?' · '+esc(n.source):"")+'</p>').join(""):'<p>No internal notes recorded.</p>')+'<footer>Generated from the current working file. Local sample records only.</footer></article></div>'
-}
-function matterPage(){
- const m=matters().find(x=>x.id===selected);if(!m)return pagehead("Matter","Matter unavailable","The requested matter is unavailable in this workspace.",btn("Back to matters","nav","matters"));
- const work=(model.work||[]).filter(x=>x.matter===m.id),notes=work.filter(x=>x.kind==="note"||x.kind==="contact"),tasks=sortedWork(work.filter(x=>x.kind!=="note"&&x.kind!=="contact")),grants=(model.grants||[]).filter(x=>x.matter===m.id),files=authorizedFiles(m.id);
- if(!files.some(f=>f.id===documentId))documentId=files[0]?.id||"";
- const f=files.find(x=>x.id===documentId);
- const tabs=[["overview","Overview"],["files","Documents"],["timeline","Timeline"],["work","Tasks"],["notes","Notes"],["updates","Client updates"]];
- const workPanel=section("Next actions & deadlines",tasks.length?tasks.map(workRow).join(""):'<p class="quiet-row">No work items.</p>',btn("Add work item","add-work",m.id,true,"plus"));
- const notesPanel=section("Notes & contacts",notes.length?notes.map(workRow).join(""):'<p class="quiet-row">No notes recorded.</p>',btn("Record a note","add-note",m.id));
- const releasesPanel=section("Client visibility",grants.length?grants.map(g=>listRow("mail",g.recipient,g.audience+(g.revoked?" · Revoked":" · Active"),g.revoked?"":btn("Revoke","revoke",g.id),status(g.revoked?"Revoked":"Released",g.revoked?"closed":""))).join(""):'<p class="quiet-row">No client updates released for this matter.</p>',btn("Release client update","release",m.id,true,"mail"));
- const timeline=section("Timeline",'<div class="timeline-created">'+dateChip(m.created_at)+'<div><strong>Matter opened</strong><p>'+esc(dateLabel(m.created_at))+'</p></div></div>'+sortedWork(work.filter(w=>w.due)).map(workRow).join(""));
- const fileChooser=files.length?'<div class="mobile-file-picker"><label>Document <select id="mobile-document" aria-label="Select attached document">'+files.map(d=>'<option value="'+esc(d.id)+'"'+(d.id===documentId?" selected":"")+'>'+esc(d.name)+'</option>').join("")+'</select></label>'+(f?.local?btn("Remove attachment","remove-document",f.id,false):"")+'</div>':"";
- const main=matterTab==="files"?fileChooser+documentPreview(m,f):matterTab==="overview"?workingFile(m,tasks,notes):'<div class="matter-tab-content">'+(matterTab==="work"?workPanel:matterTab==="notes"?notesPanel:matterTab==="timeline"?timeline:releasesPanel)+'</div>';
- const docs=files.length?files.map(d=>'<button class="document-list-row '+(d.id===documentId&&matterTab==="files"?"active":"")+'" data-act="select-document" data-id="'+esc(d.id)+'"><span class="document-type '+(d.working?"text-document":"")+'">'+esc(d.working?"TEXT":(d.mime||"").includes("pdf")?"PDF":(d.mime||"").startsWith("image/")?"IMG":"FILE")+'</span><span><strong>'+esc(d.name)+'</strong><small>'+esc(d.working?shortDate(d.updated_at)+" · Text":d.local?"Temporary local file":d.mime||"Linked file")+'</small></span>'+icon("chevron")+'</button>').join(""):'<p class="inspector-muted">No working documents.</p>';
- const updated=files.filter(d=>d.updated_at).map(d=>d.updated_at).sort((a,b)=>new Date(b)-new Date(a))[0]||m.created_at;
- return '<div class="file-workspace matter-open">'+matterIndex()+'<section class="matter-file"><header class="file-header"><button class="mobile-back text-link" data-act="nav" data-id="matters">'+icon("back")+' Matters</button><div class="file-heading-top"><p class="date-label">'+esc(matterRef(m))+'</p><button class="icon-button matter-options" data-act="matter-options" data-id="'+esc(m.id)+'" aria-label="Matter actions">'+icon("more")+'</button></div><h1>'+esc(m.title)+'</h1><div class="file-meta">'+status("Assigned")+(m.category?'<span>'+esc(m.category)+'</span>':"")+'<span>Last updated '+esc(shortDate(updated))+'</span></div></header><nav class="matter-tabs" aria-label="Matter sections">'+tabs.map(([k,n])=>'<button class="filter-tab '+(matterTab===k?"selected":"")+'" data-act="matter-tab" data-id="'+k+'" aria-pressed="'+(matterTab===k)+'">'+n+'</button>').join("")+'</nav><div class="file-body">'+main+'</div></section><aside class="file-inspector"><div class="file-inspector-title"><h2>Documents</h2><button class="icon-button" data-act="create-document" data-id="'+esc(m.id)+'" aria-label="New working document">'+icon("plus")+'</button></div><div class="document-list">'+docs+'</div><div class="inspector-separator"></div><h3>Review notes</h3><p class="inspector-muted">'+esc(f?.review_note||"Record document review notes in the working file.")+'</p><div class="inspector-buttons">'+btn("Record a note","add-note",m.id,true,"note")+btn("Attach a file","scan",m.id,false,"scan")+(f?.local&&matterTab==="files"?btn("Remove attachment","remove-document",f.id,false):"")+'</div><div class="inspector-separator"></div><h3>Access</h3><p class="inspector-muted">Internal working file. Client sharing requires authorized access and explicit release.</p><div class="inspector-footer">'+icon("lock")+' Local workspace</div></aside></div>'
-}
-function calendarPage(){
- const w=sortedWork(model.work||[]),t=manilaDay(),isOpen=x=>x.status!=="done",tabs=[["open","Open"],["today","Today"],["overdue","Overdue"],["completed","Completed"]],rows=w.filter(x=>calendarFilter==="completed"?!isOpen(x):isOpen(x)&&(calendarFilter==="today"?dueKey(x.due)===t:calendarFilter==="overdue"?dueKey(x.due)&&dueKey(x.due)<t:true));
- return pagehead("SCHEDULE","Calendar & actions","Confirm legal deadlines against their source before relying on them.",btn("Add action","add-work","",true,"plus"))+'<div class="filter-bar" role="group" aria-label="Filter calendar">'+tabs.map(([k,n])=>'<button class="filter-tab '+(calendarFilter===k?"selected":"")+'" data-act="calendar-filter" data-id="'+k+'" aria-pressed="'+(calendarFilter===k)+'">'+n+'</button>').join("")+'</div>'+section(calendarFilter==="completed"?"Completed work":calendarFilter==="today"?"Due today":calendarFilter==="overdue"?"Overdue work":"Open work",rows.length?rows.map(workRow).join(""):'<p class="quiet-row">No items in this view.</p>')
-}
-function docsPage(){
- const f=matters().flatMap(m=>authorizedFiles(m.id).map(x=>({...x,matter:m.id})));
- return pagehead("Working files","Documents","Find documents by matter.",btn("Attach a file","scan","",true,"scan"))+section("Working documents",f.length?f.map(x=>listRow("files",x.name,matterName(x.matter)+" · "+(x.local?"Temporary local file":x.mime||"Linked file"),btn("Open matter","matter",x.matter,false,"arrow"))).join(""):'<p class="quiet-row">No attached or linked documents.</p>')+section("Document preparation",openWork().filter(w=>/document|draft|review|prepare/i.test(w.label)).map(workRow).join("")||'<p class="quiet-row">No preparation tasks.</p>')
-}
-function notesPage(){const notes=(model.work||[]).filter(w=>w.kind==="note"||w.kind==="contact");return pagehead("Working files","Notes","Internal notes and contact records.",btn("Record a note","add-note","",true,"note"))+section("Notes & contacts",notes.length?notes.map(w=>listRow("note",w.label,matterName(w.matter)+(w.source?" · "+w.source:""),btn("Open matter","matter",w.matter,false,"arrow"))).join(""):'<p class="quiet-row">No notes recorded.</p>')}
-function releasesPage(){return pagehead("Client communication","Client updates","Manage shared updates and revoke access when needed.",btn("Client view","client","",true,"users"))+section("Shared updates",(model.grants||[]).length?model.grants.map(g=>listRow("mail",g.recipient,matterName(g.matter)+" · "+g.audience,g.revoked?"":btn("Revoke","revoke",g.id),status(g.revoked?"Revoked":"Released",g.revoked?"closed":""))).join(""):'<p class="quiet-row">No updates have been shared.</p>')+section("Share an update",matters().map(m=>listRow("brief",m.title,"Choose a recipient and write an update.",btn("Release update","release",m.id))).join("")||'<p class="quiet-row">Create a matter first.</p>')}
-function settingsPage(){return pagehead("PREFERENCES","Workspace settings","Manage this local review workspace.")+section("Workspace data",listRow("export","Export records","Download the current authorized records as JSON.",btn("Export records","export","",false,"export"))+listRow("refresh","Reset workspace","Clear the locally stored records and restore the sample files.",btn("Reset workspace","reset"))+listRow("globe","Attorney profile","View office access information.",btn("Open profile","site")))+section("Account & connections",listRow("shield","Authentication","Live account sign-in has not been configured.")+listRow("folder","Google Workspace","Not connected. The office must authorize its own account.")+listRow("files","Record storage","Local, temporary records only. Real client information must not be entered."))
-}
-function clientPage(){
- const shared=model.shared||[];
- return '<div class="client-site"><header class="client-top"><button class="brand-button" data-act="site" aria-label="Calibugan home">'+brand("Client space")+'</button><div class="row wrap">'+btn("Office workspace","office","",false,"back")+'</div></header><main class="client-shell" id="content"><header class="client-intro"><p class="section-index">CLIENT SPACE</p><h1>Your legal matters</h1><p>Review the updates that have been shared with this client.</p></header><div class="client-layout"><section class="client-updates"><div class="client-summary"><h2>Updates</h2><span>'+shared.length+' '+(shared.length===1?"message":"messages")+'</span></div><div class="client-timeline">'+(shared.length?shared.map(x=>'<article class="client-entry"><div class="timeline-pin">'+icon("mail")+'</div><div class="client-entry-body"><div class="row spread"><p class="eyebrow">'+esc(dateLabel(x.created_at)||"Shared update")+'</p>'+status("Shared")+'</div><p class="client-message">'+esc(x.body)+'</p><p class="notice">Matter · '+esc(String(x.matter||"").slice(0,8).toUpperCase())+'</p></div></article>').join(""):'<div class="empty">No updates have been shared.</div>')+'</div></section><aside class="client-aside"><div class="client-privacy">'+icon("shield")+'<div><strong>Shared information only</strong><p>Internal office records are not shown in this view.</p></div></div><div class="client-privacy">'+icon("users")+'<div><strong>Access status</strong><p>Local review records. Live client sign-in is not enabled.</p></div></div><button class="text-link" data-act="site">'+icon("back")+' Back to website</button></aside></div></main></div>'
-}
-
-/* 901.png and 902.png are the visual source of truth. */
-function hBrand(mark=false){
- return '<div class="h-brand">'+(mark?'<span class="h-monogram" aria-hidden="true">C</span>':"")+'<span class="h-wordmark">Calibugan</span><small>LEGAL PRACTICE</small></div>'
-}
-function hNav(key,mobile=false){
- const [r,i,label]=navItems.find(n=>n[0]===key),active=route===r||(r==="matters"&&route==="matter");
- const count=r==="matters"?matters().length:r==="tasks"?openWork().filter(w=>!["note","contact"].includes(w.kind)).length:r==="intake"?pending().filter(i=>i.conflict!=="decline"&&i.engagement!=="declined").length:0;
- const title=r==="research"?"Research":label;
- return '<button class="'+(mobile?"h-mobile-item":"h-nav-item")+(active?" active":"")+'" data-act="nav" data-id="'+r+'" aria-label="'+esc(title)+'" aria-current="'+(active?"page":"false")+'">'+icon(i)+'<span>'+esc(title)+'</span>'+(!mobile&&count?'<b>'+count+'</b>':"")+'</button>'
-}
-function heritageShell(body){
- const home=route==="today",page=route==="matter"?"Matters":route==="research"?"Research":navItems.find(n=>n[0]===route)?.[2]||"Office";
- const group=(label,keys)=>'<div class="h-nav-group"><p>'+label+'</p><nav class="h-nav">'+keys.map(k=>hNav(k)).join("")+'</nav></div>';
- return '<div class="heritage-app '+(home?"h-home-route":"h-inner-route")+'"><aside class="h-sidebar" aria-label="Office navigation"><button class="h-brand-button" data-act="office" aria-label="Calibugan home">'+hBrand(true)+'</button>'+group("PRACTICE",["today","matters","calendar","tasks","intake"])+group("RECORDS",["clients","documents","releases","research"])+group("ADMINISTRATION",["billing","settings"])+(matters().length?'<div class="h-pins"><p>ASSIGNED FILES</p>'+matters().slice(0,3).map(m=>'<button data-act="matter" data-id="'+esc(m.id)+'">'+icon("folder")+'<span>'+esc(matterRef(m))+'</span></button>').join("")+'</div>':"")+'<button class="h-account" data-act="more" aria-label="Workspace options"><span class="h-avatar">RC</span><span><strong>Atty. R. S. Calibugan</strong><small>Office settings</small></span>'+icon("chevron")+'</button></aside><div class="h-workspace"><header class="h-toolbar"><button class="h-mobile-menu h-icon-button" data-act="more" aria-label="Open navigation">'+icon("menu")+'</button><div class="h-crumb"><span>Practice</span>'+icon("chevron")+'<strong>'+esc(page)+'</strong></div><button class="h-mobile-brand h-brand-button" data-act="office" aria-label="Calibugan home">'+hBrand()+'</button><div class="h-toolbar-actions"><button class="h-search" data-act="search" aria-label="Search records">'+icon("search")+'<span>Search matters, clients, documents</span><kbd>⌘ K</kbd></button><button class="h-icon-button h-notification" data-act="notifications" aria-label="Requires attention">'+icon("bell")+(decisionEntries().length?'<i></i>':"")+'</button>'+btn("New item","new-item","",true,"plus")+'</div></header><div class="h-record-boundary" role="note">'+icon("shield")+'<span>Local sample records only. Live sign-in is not enabled.</span><button class="text-link" data-act="nav" data-id="settings">Access status '+icon("chevron")+'</button></div><main id="content" class="h-scroll '+(home?"h-home":"h-page")+'">'+body+'</main><nav class="h-mobile-nav" aria-label="Mobile navigation">'+["today","matters","calendar","documents"].map(k=>hNav(k,true)).join("")+'<button class="h-mobile-item" data-act="more" aria-label="More">'+icon("more")+'<span>More</span></button></nav></div></div>'
-}
-function hStat(ico,value,label,short,act,id){return '<button class="h-stat" data-act="'+act+'" data-id="'+esc(id)+'">'+icon(ico)+'<span><strong>'+value+'</strong><small class="h-stat-long">'+esc(label)+'</small><small class="h-stat-short">'+esc(short)+'</small></span></button>'}
-function hPanel(title,ico,body,extra="",cls=""){return '<section class="h-panel '+cls+'"><header class="h-panel-head"><h2>'+(ico?icon(ico):"")+title+'</h2>'+extra+'</header><div class="h-panel-body">'+body+'</div></section>'}
-function hSchedule(x){
- const w=x.record,m=matters().find(m=>m.id===w.matter),time=w.scheduled_start?timeLabel(w.scheduled_start):"Due today",end=w.scheduled_end?timeLabel(w.scheduled_end):"",state=w.kind==="deadline"?"Confirmed deadline":w.status==="in progress"?"In progress":w.kind==="callback"?"Follow-up":"Scheduled";
- return '<button class="h-schedule-row '+(w.status==="in progress"?"active":"")+'" data-act="desk-select" data-id="'+esc(x.key)+'"><span class="h-time-group"><time>'+esc(time)+'</time>'+(end?'<small>'+esc(end)+'</small>':"")+'</span><span class="h-schedule-text"><strong>'+esc(w.label)+'</strong><small>'+esc(m?matterRef(m):x.detail)+' · '+esc(w.source||"Working file")+'</small></span><span class="h-work-status '+(w.status==="in progress"?"progress":"")+'">'+esc(state)+'</span>'+icon("chevron")+'</button>'
-}
-function hDecision(x){
- const r=x.record,m=matters().find(m=>m.id===r.matter),inq=x.type==="inquiry",title=inq?(r.conflict==="clear"?"Engagement approval":"Conflict review"):r.label,subtitle=inq?r.name+" · "+(r.conflict==="clear"?"Engagement decision required":"Check parties before engagement"):(m?matterRef(m):x.detail)+" · "+(r.due?shortDate(r.due):"Date not confirmed"),label=inq?(r.conflict==="clear"?"Approval":"Review"):"Verify date";
- return '<button class="h-decision-row" data-act="desk-select" data-id="'+esc(x.key)+'"><span class="h-review-symbol">'+icon(inq?"paper":"flag")+'</span><span class="h-decision-text"><strong>'+esc(title)+'</strong><small>'+esc(subtitle)+'</small><span class="h-review-type">'+esc(label)+'</span></span>'+icon("chevron")+'</button>'
-}
-function hAssignedFile(m,allWork){
- const items=sortedWork(allWork.filter(x=>x.matter===m.id)),next=items.find(x=>x.status==="in progress")||items[0],due=next?.due?dateLabel(next.due):"No date";
- return '<button class="h-assigned-row" data-act="matter" data-id="'+esc(m.id)+'"><span class="h-assigned-title"><strong>'+esc(m.title)+'</strong><small>'+esc(matterRef(m))+'</small></span><span class="h-assigned-action"><strong>'+esc(next?.label||"No open actions")+'</strong><small>'+esc(next?due:"No date")+'</small></span><span class="h-assigned-count">'+items.length+' open</span>'+icon("chevron")+'</button>'
-}
-function heritageHome(){
- const t=manilaDay(),work=openWork().filter(w=>!["note","contact"].includes(w.kind)),due=work.filter(w=>dueKey(w.due)>=t&&dueKey(w.due)<=addDays(t,6)),decisions=decisionEntries().slice().sort((a,b)=>(a.type==="work"?0:1)-(b.type==="work"?0:1)),ms=matters();
- const schedule=scheduleEntries().filter(x=>x.due===t).sort((a,b)=>String(a.record.scheduled_start||"99:99").localeCompare(String(b.record.scheduled_start||"99:99"))),overdue=scheduleEntries().filter(x=>x.due&&x.due<t),upcoming=scheduleEntries().filter(x=>x.due&&x.due>t).sort((a,b)=>a.due.localeCompare(b.due)||String(a.record.scheduled_start||"99:99").localeCompare(String(b.record.scheduled_start||"99:99"))).slice(0,4);
- const upcomingRows=upcoming.map(x=>'<button class="h-upcoming-row" data-act="desk-select" data-id="'+esc(x.key)+'"><span class="h-upcoming-date"><strong>'+esc(shortDate(x.due))+'</strong><small>'+esc(x.record.scheduled_start?timeLabel(x.record.scheduled_start):"Due date")+'</small></span><span class="h-upcoming-text"><strong>'+esc(x.title)+'</strong><small>'+esc(matterName(x.record.matter))+'</small></span>'+icon("chevron")+'</button>').join("");
- const quick='<div class="h-quick-actions"><h3>Create & capture</h3><div>'+btn("New inquiry","inquiry","",false,"inbox")+btn("Scan / Attach","scan","",false,"scan")+'</div></div>';
- const schedulePanel=hPanel("Today’s docket","",schedule.length?'<div class="h-schedule-labels"><span>TIME</span><span>WORK ITEM / MATTER</span><span>STATUS</span><span></span></div>'+schedule.map(hSchedule).join(""):'<p class="h-empty">No work scheduled for today.</p>','<button class="h-view-calendar" data-act="nav" data-id="calendar">Calendar '+icon("chevron")+'</button><button class="h-panel-add h-icon-button" data-act="add-work" aria-label="Add scheduled work">'+icon("plus")+'</button>',"h-schedule-panel");
- const decisionPanel=hPanel("Pending decisions","",decisions.length?decisions.map(hDecision).join(""):'<p class="h-empty">No pending attorney decisions.</p>','<span class="h-review-summary"><i></i>'+decisions.length+' pending</span><button class="h-icon-button" data-act="notifications" aria-label="Review all attention items">'+icon("chevron")+'</button>',"h-attention-panel");
- const matterPanel=hPanel("Assigned matters","",ms.length?'<div class="h-assigned-labels"><span>MATTER</span><span>NEXT ACTION</span><span>WORK</span><span></span></div>'+ms.slice(0,5).map(m=>hAssignedFile(m,work)).join(""):'<p class="h-empty">No matters assigned. Review intake to open a new matter.</p>','<button class="text-link" data-act="nav" data-id="matters">Matter register '+icon("chevron")+'</button>',"h-assigned-panel");
- const upcomingPanel=hPanel("Upcoming work","",upcomingRows||'<p class="h-empty">No upcoming work with recorded dates.</p>','<button class="text-link" data-act="nav" data-id="calendar">Full calendar '+icon("chevron")+'</button>',"h-upcoming-panel");
- return '<div class="h-dashboard"><section class="h-desk-heading"><div><p class="h-desk-date">'+esc(todayDate())+'</p><h1>Practice desk</h1><p class="h-desk-sub">R. S. Calibugan <span>·</span> Assigned legal work</p></div><div class="h-desk-head-actions"><button class="btn h-open-calendar" data-act="nav" data-id="calendar">'+icon("calendar")+' Calendar</button><button class="h-new-mobile h-icon-button" data-act="new-item" aria-label="Create new record">'+icon("plus")+'</button></div></section><div class="h-stats" aria-label="Practice overview">'+hStat("folder",ms.length,"Assigned matters","Matters","nav","matters")+hStat("calendar",due.length,"Due in 7 days","7 days","nav","calendar")+hStat("tasks",work.length,"Open actions","Actions","nav","tasks")+hStat("paper",decisions.length,"Pending review","Review","notifications","")+'</div>'+(overdue.length?'<button class="h-overdue" data-act="nav" data-id="tasks">'+icon("flag")+' '+overdue.length+' overdue work item'+(overdue.length===1?"":"s")+' '+icon("chevron")+'</button>':"")+'<div class="h-dashboard-grid"><div class="h-main-column">'+schedulePanel+'</div><div class="h-review-column">'+decisionPanel+quick+'</div>'+matterPanel+upcomingPanel+'</div><footer class="h-local-note">'+icon("lock")+' Do not enter confidential information in this local workspace.</footer></div>'
-}
-function hHeading(title,sub="",actions=""){return '<div class="h-page-head"><div><h1>'+esc(title)+'</h1>'+(sub?'<p>'+esc(sub)+'</p>':"")+'</div><div class="h-actions">'+actions+'</div></div>'}
-function hMatterRows(){
- const list=filteredMatters();return list.length?list.map(m=>'<button class="file-item h-matter-row" data-act="matter" data-id="'+esc(m.id)+'"><span class="h-folder-icon">'+icon("folder")+'</span><span><strong>'+esc(matterRef(m))+'</strong><small>'+esc(m.title)+'</small></span><span class="h-matter-category">'+esc(m.category||"Matter")+'</span><span class="h-matter-count">'+openWork().filter(w=>w.matter===m.id&&!["note","contact"].includes(w.kind)).length+' open</span>'+icon("chevron")+'</button>').join(""):empty(matterFilter?"No matters match your search.":"Review intake and approve engagement to open a matter.")
-}
-function heritageMatters(){return hHeading("Matter register","Assigned matters and case records.",btn("New matter","nav","intake",true,"plus"))+'<section class="h-panel h-directory"><div class="h-directory-top"><label class="h-input-search">'+icon("search")+'<input id="matter-filter" type="search" placeholder="Search matters…" aria-label="Filter assigned matters" value="'+esc(matterFilter)+'"></label><small id="matter-count">'+filteredMatters().length+' of '+matters().length+' matters</small></div><div id="matter-results">'+hMatterRows()+'</div></section>'}
-function hFact(label,value){return '<div class="h-fact"><span>'+esc(label)+'</span><strong>'+esc(value||"Not recorded")+'</strong></div>'}
-function hActivity(d,action="select-document"){return '<button class="h-activity" data-act="'+action+'" data-id="'+esc(d.id)+'">'+icon("paper")+'<span><strong>'+esc(d.name)+'</strong><small>'+esc(d.updated_at?dateLabel(d.updated_at):d.local?"Temporary local attachment":"Linked document")+'</small></span>'+icon("chevron")+'</button>'}
-function heritageMatter(){
- const m=matters().find(x=>x.id===selected);if(!m)return hHeading("Matter unavailable","This working file is not assigned to your account.",btn("Back to matters","nav","matters"));
- const w=(model.work||[]).filter(x=>x.matter===m.id),tasks=sortedWork(w.filter(x=>!["note","contact"].includes(x.kind))),notes=w.filter(x=>["note","contact"].includes(x.kind)),open=tasks.filter(x=>x.status!=="done"),next=open.find(x=>x.status==="in progress")||open[0],inquiry=(model.inquiries||[]).find(x=>x.id===m.inquiry),deadline=tasks.find(x=>x.kind==="deadline"&&x.status==="confirmed"),grants=(model.grants||[]).filter(x=>x.matter===m.id),files=authorizedFiles(m.id),checks=Array.isArray(next?.checklist)?next.checklist:[],tabs=[["overview","Overview"],["files","Documents"],["timeline","Timeline"],["work","Tasks"],["notes","Notes"],["updates","Client updates"]];
- if(!files.some(d=>d.id===documentId))documentId=files[0]?.id||"";
- const d=files.find(x=>x.id===documentId);
- let content="";
- if(matterTab==="overview"){
-  const summary='<p class="h-case-description">'+esc(inquiry?.summary||m.title)+'</p><div class="h-facts">'+hFact("Client",inquiry?.name)+hFact("Case type",m.category||"Matter")+hFact("Opened",dateLabel(m.created_at))+hFact("Next action",next?.label)+hFact("Deadline",deadline?dateLabel(deadline.due):"No confirmed deadline")+'</div>';
-  const steps=checks.length?checks.map((c,i)=>'<button class="checklist-item '+(c.checked?"checked":"")+'" data-act="work-check" data-id="'+esc(next.id+":"+i)+'" aria-pressed="'+!!c.checked+'"><span class="check-circle">'+(c.checked?icon("check"):"")+'</span><span>'+esc(c.label)+'</span></button>').join(""):open.length?open.slice(0,3).map(workRow).join(""):'<p class="h-empty">No open actions.</p>';
-  content='<div class="h-matter-actions h-matter-quick">'+btn("Add Document","create-document",m.id,true,"plus")+btn("New Task","add-work",m.id,false,"tasks")+btn("Record Note","add-note",m.id,false,"note")+'</div><div class="h-overview-grid">'+hPanel("Matter summary","",summary,"","h-summary")+'<div class="h-case-column">'+hPanel("Document register","",files.length?files.slice(0,4).map(x=>hActivity(x)).join(""):'<p class="h-empty">No documents recorded.</p>','<button class="text-link" data-act="matter-tab" data-id="timeline">View all</button>',"h-recent")+hPanel("Next Steps","",steps,'<button class="text-link" data-act="matter-tab" data-id="work">All tasks</button>',"h-nextsteps")+'</div></div>';
- }else if(matterTab==="files"){
-  const picker=files.length?'<div class="h-file-picker"><label>Document <select id="mobile-document" aria-label="Select attached document">'+files.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===documentId?" selected":"")+'>'+esc(x.name)+'</option>').join("")+'</select></label></div>':"";
-  content='<div class="h-file-view"><section class="h-file-preview">'+picker+documentPreview(m,d)+'</section><aside class="file-inspector h-file-list"><header class="h-panel-head"><h2>Documents</h2><button class="h-icon-button" data-act="create-document" data-id="'+esc(m.id)+'" aria-label="New working document">'+icon("plus")+'</button></header><div class="document-list">'+(files.length?files.map(x=>'<button class="document-list-row '+(x.id===documentId?"active":"")+'" data-act="select-document" data-id="'+esc(x.id)+'"><span class="document-type">'+esc(x.working?"TEXT":x.mime?.includes("pdf")?"PDF":x.mime?.startsWith("image/")?"IMG":"FILE")+'</span><span><strong>'+esc(x.name)+'</strong><small>'+esc(x.updated_at?shortDate(x.updated_at):"Working file")+'</small></span>'+icon("chevron")+'</button>').join(""):'<p class="h-empty">No documents yet.</p>')+'</div><div class="h-file-actions">'+btn("New working document","create-document",m.id,true,"plus")+btn("Attach a file","scan",m.id,false,"scan")+(d?.local?btn("Remove attachment","remove-document",d.id,false):"")+'</div><div class="h-review-note"><h3>Review notes</h3><p>'+esc(d?.review_note||"No review notes recorded.")+'</p></div></aside></div>';
- }else if(matterTab==="work")content=section("Next actions & deadlines",tasks.map(workRow).join("")||'<p class="quiet-row">No work items.</p>',btn("Add work item","add-work",m.id,true,"plus"));
- else if(matterTab==="notes")content=section("Notes & contacts",notes.map(workRow).join("")||'<p class="quiet-row">No notes recorded.</p>',btn("Record a note","add-note",m.id,true,"note"));
- else if(matterTab==="timeline")content=section("Timeline",'<div class="timeline-created">'+dateChip(m.created_at)+'<div><strong>Matter opened</strong><p>'+esc(dateLabel(m.created_at))+'</p></div></div>'+sortedWork(w.filter(x=>x.due)).map(workRow).join(""));
- else content=section("Client visibility",grants.map(g=>listRow("mail",g.recipient,g.audience+(g.revoked?" · Revoked":" · Active"),g.revoked?"":btn("Revoke","revoke",g.id),status(g.revoked?"Revoked":"Released",g.revoked?"closed":""))).join("")||'<p class="quiet-row">No client updates released for this matter.</p>',btn("Release client update","release",m.id,true,"mail"));
- return '<div class="h-matter"><div class="h-breadcrumb"><button class="text-link" data-act="nav" data-id="matters">'+icon("back")+' Matters</button><span>/</span><span>'+esc(matterRef(m))+'</span></div><header class="h-matter-head"><div><h1>'+esc(matterRef(m))+'</h1><p>'+esc(m.title)+(m.category?' · '+esc(m.category):"")+' '+status("Active")+'</p></div><button class="h-icon-button" data-act="matter-options" data-id="'+esc(m.id)+'" aria-label="Matter actions">'+icon("more")+'</button></header><nav class="matter-tabs h-tabs" aria-label="Matter sections">'+tabs.map(([k,n])=>'<button class="filter-tab '+(matterTab===k?"selected":"")+'" data-act="matter-tab" data-id="'+k+'" aria-pressed="'+(matterTab===k)+'">'+n+'</button>').join("")+'</nav>'+content+'</div>'
-}
-function hAllDocs(){return matters().flatMap(m=>authorizedFiles(m.id).map(x=>({...x,matter:m.id})))}
-function hDocRows(q){const term=q.trim().toLowerCase(),files=hAllDocs().filter(d=>[d.name,matterName(d.matter),d.body||""].join(" ").toLowerCase().includes(term));return files.length?files.map(d=>'<button class="h-doc-row" data-act="open-document" data-id="'+esc(d.id)+'"><span class="h-file-type '+(d.mime?.includes("pdf")?"pdf":"")+'">'+icon("paper")+'<small>'+esc(d.working?"TXT":d.mime?.includes("pdf")?"PDF":d.local?"IMG":"FILE")+'</small></span><span><strong>'+esc(d.name)+'</strong><small>'+esc(matterName(d.matter)+(d.updated_at?" · "+dateLabel(d.updated_at):d.local?" · Temporary local file":""))+'</small></span>'+icon("chevron")+'</button>').join(""):'<p class="h-empty">No matching documents.</p>'}
-function heritageDocs(){return hHeading("Documents","Find and work on your matter files.",btn("New document","create-document","",true,"plus")+btn("Scan / Attach","scan","",false,"scan"))+'<section class="h-panel h-library"><label class="h-input-search">'+icon("search")+'<input id="doc-search" aria-label="Search documents" type="search" placeholder="Search documents…" value="'+esc(documentSearch)+'"></label><div id="document-results">'+hDocRows(documentSearch)+'</div></section>'}
-function hWeekStart(day){const d=new Date(day+"T00:00:00Z");return addDays(day,-((d.getUTCDay()+6)%7))}
-function hMonth(day,delta){const d=new Date(day+"T00:00:00Z");return new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+delta,1)).toISOString().slice(0,10)}
-function heritageCalendar(){
- const chosen=calDate||manilaDay(),start=calMode==="day"?chosen:hWeekStart(chosen),days=calMode==="day"?[chosen]:Array.from({length:7},(_,i)=>addDays(start,i)),work=scheduleEntries(),month=new Intl.DateTimeFormat("en-GB",{month:"long",year:"numeric",timeZone:"UTC"}).format(new Date(chosen+"T00:00:00Z")),wd=new Intl.DateTimeFormat("en",{weekday:"short",timeZone:"UTC"});
- const toolbar='<div class="h-calendar-tools"><div class="h-calendar-range"><button class="h-icon-button" data-act="cal-shift" data-id="-1" aria-label="Previous period">'+icon("left")+'</button><strong>'+esc(month)+'</strong><button class="h-icon-button" data-act="cal-shift" data-id="1" aria-label="Next period">'+icon("chevron")+'</button><button class="btn" data-act="cal-today">Today</button></div><div class="h-calendar-switch" role="group" aria-label="Calendar view">'+["day","week","month"].map(v=>'<button class="'+(calMode===v?"active":"")+'" data-act="cal-view" data-id="'+v+'" aria-pressed="'+(calMode===v)+'">'+v[0].toUpperCase()+v.slice(1)+'</button>').join("")+'</div></div>';
- let calendar="";
- if(calMode==="month"){
-  const first=hMonth(chosen,0),from=hWeekStart(first),last=addDays(hMonth(chosen,1),-1),n=Math.ceil((new Date(last)-new Date(from))/86400000/7+1/7)*7;
-  calendar='<div class="h-month-days">'+["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(x=>'<span>'+x+'</span>').join("")+'</div><div class="h-month-grid">'+Array.from({length:Math.max(35,n)},(_,i)=>{const k=addDays(from,i),items=work.filter(x=>x.due===k);return '<button class="h-month-cell '+(k.slice(0,7)!==chosen.slice(0,7)?"outside":"")+' '+(k===manilaDay()?"current":"")+'" data-act="cal-date" data-id="'+k+'"><strong>'+new Date(k+"T00:00:00Z").getUTCDate()+'</strong>'+items.slice(0,2).map(x=>'<span>'+esc(x.title)+'</span>').join("")+(items.length>2?'<small>+'+(items.length-2)+' more</small>':"")+'</button>'}).join("")+'</div>';
- }else{
-  const mins=v=>{const [h,m]=String(v||"00:00").split(":").map(Number);return h*60+m},timed=work.filter(x=>days.includes(x.due)&&x.record.scheduled_start&&x.record.scheduled_end),lo=Math.min(8,...timed.map(x=>Math.floor(mins(x.record.scheduled_start)/60))),hi=Math.max(18,...timed.map(x=>Math.ceil(mins(x.record.scheduled_end)/60))),hours=hi-lo;
-  calendar='<div class="h-calendar-scroll"><div class="h-week-calendar" style="--days:'+days.length+';--hours:'+hours+'"><div class="h-week-head"><span></span>'+days.map(k=>'<button class="'+(k===manilaDay()?"current":"")+'" data-act="cal-date" data-id="'+k+'">'+wd.format(new Date(k+"T00:00:00Z"))+' <strong>'+new Date(k+"T00:00:00Z").getUTCDate()+'</strong></button>').join("")+'</div><div class="h-week-body"><div class="h-hour-labels">'+Array.from({length:hours},(_,i)=>'<span>'+timeLabel(String(lo+i).padStart(2,"0")+":00")+'</span>').join("")+'</div>'+days.map(k=>'<div class="h-day-column">'+timed.filter(x=>x.due===k).map((x,i)=>{const r=x.record,top=(mins(r.scheduled_start)-lo*60)*100/(hours*60),height=(mins(r.scheduled_end)-mins(r.scheduled_start))*100/(hours*60);return '<button class="h-calendar-event tone-'+i%3+'" data-act="desk-select" data-id="'+esc(x.key)+'" style="top:'+top+'%;height:'+height+'%"><strong>'+esc(x.title)+'</strong><small>'+esc(timeLabel(r.scheduled_start))+'</small></button>'}).join("")+'</div>').join("")+'</div></div></div>';
- }
- const other=sortedWork(openWork().filter(w=>w.due&&days.includes(dueKey(w.due))&&(!w.scheduled_start||w.status==="unconfirmed")&&!["note","contact"].includes(w.kind)));
- return hHeading("Calendar","Scheduled work and recorded due dates.",btn("Add work item","add-work","",true,"plus"))+'<section class="h-panel h-calendar-panel">'+toolbar+calendar+'</section>'+(other.length?section("Due dates and unscheduled work",other.map(workRow).join("")):"")
-}
-function heritageClients(){return hHeading("Clients","Contacts, inquiries and engaged matters.",btn("New inquiry","inquiry","",true,"plus"))+hPanel("Client register","users",(model.inquiries||[]).map(i=>{const m=matters().find(m=>m.inquiry===i.id),[label,cls]=stageLabel(i);return '<button class="h-activity h-client-row" data-act="'+(m?"matter":i.converted?"nav":"review")+'" data-id="'+esc(m?.id||(i.converted?"matters":i.id))+'">'+icon("users")+'<span><strong>'+esc(i.name)+'</strong><small>'+esc(i.email)+'</small></span>'+status(label,cls)+icon("chevron")+'</button>'}).join("")||'<p class="h-empty">No client records.</p>','<button class="text-link" data-act="nav" data-id="intake">Intake</button>')}
-function heritageTasks(){
- const t=manilaDay(),w=sortedWork((model.work||[]).filter(x=>!["note","contact"].includes(x.kind))),tabs=[["open","Open"],["today","Today"],["overdue","Overdue"],["completed","Completed"]],rows=w.filter(x=>calendarFilter==="completed"?x.status==="done":x.status!=="done"&&(calendarFilter==="today"?dueKey(x.due)===t:calendarFilter==="overdue"?dueKey(x.due)&&dueKey(x.due)<t:true));
- return hHeading("Tasks","Review and complete work items.",btn("Add work item","add-work","",true,"plus"))+'<div class="filter-bar h-tabs">'+tabs.map(([k,n])=>'<button class="filter-tab '+(calendarFilter===k?"selected":"")+'" data-act="calendar-filter" data-id="'+k+'" aria-pressed="'+(calendarFilter===k)+'">'+n+'</button>').join("")+'</div>'+section("Work items",rows.map(workRow).join("")||'<p class="h-empty">No tasks in this view.</p>')
-}
-function heritageBilling(){return hHeading("Billing","Engagement and financial records.")+'<section class="h-panel h-connection">'+icon("coins")+'<h2>Billing is not connected</h2><p>No invoice or payment records have been configured. Financial records require authorized access and storage.</p>'+btn("Settings","nav","settings",false,"settings")+'</section>'}
-function heritageResearch(){return hHeading("Research","Search and review authorized working documents.")+'<section class="h-panel h-library"><div class="h-research-status">'+icon("spark")+'<span><strong>Research workspace</strong><small>Search your authorized local working files. AI assistance is not connected.</small></span></div><label class="h-input-search">'+icon("search")+'<input id="research-search" aria-label="Search working documents" type="search" placeholder="Search document text…" value="'+esc(researchSearch)+'"></label><div id="research-results">'+hDocRows(researchSearch)+'</div><div class="h-actions h-research-actions">'+btn("New research note","create-document","",true,"note")+btn("Settings","nav","settings",false,"settings")+'</div></section>'}
-function hWorkDetails(key){
- const x=deskEntries().find(e=>e.key===key);if(!x){flash("This work item is no longer open.",true);return}
- deskSelection=key;
- if(x.type==="inquiry"){review(x.id);return}
- modal(x.record.kind==="deadline"?"Deadline":"Schedule item",'<div id="schedule-details">'+deskInspector(x)+'<div class="row">'+btn("Item options","item-options","",false,"more")+'</div></div>',"Working file")
-}
-
-function render(){
- if(route==="site"){document.title="Calibugan | Attorney-at-law";$("app").innerHTML=site();return}
- if(!context){$("app").innerHTML='<main class="loading" id="content"><div class="loading-brand">'+brand("Legal office")+'</div><div class="load-track"><i></i></div><p>Opening workspace…</p></main>';return}
- if(route==="client"){document.title="Calibugan | Client space";$("app").innerHTML=clientPage();return}
- if(context.role!=="lawyer"){go("client");return}
- const pages={today:heritageHome,intake:intakePage,matters:heritageMatters,matter:heritageMatter,calendar:heritageCalendar,documents:heritageDocs,releases:releasesPage,settings:settingsPage,notes:notesPage,clients:heritageClients,tasks:heritageTasks,billing:heritageBilling,research:heritageResearch};
- $("app").innerHTML=heritageShell((pages[route]||heritageHome)());document.title="Calibugan | Legal office"
-}
-function modal(title,body,kicker="Legal office"){returnFocus=document.activeElement;$("modal-content").innerHTML='<div class="modal-inner"><header class="modal-head"><div><p class="eyebrow">'+esc(kicker)+'</p><h2 id="modal-title">'+esc(title)+'</h2></div><button class="x" type="button" data-act="close" aria-label="Close dialog">×</button></header>'+body+'</div>';if(!$("modal").open)$("modal").showModal()}
-function closeModal(){if($("modal").open)$("modal").close()}
-$("modal").addEventListener("close",()=>{if(returnFocus?.isConnected)returnFocus.focus()});
-const field=(label,name,type="text",val="",required=true,options=null)=>{
- let control=options?'<select name="'+esc(name)+'" '+(required?"required":"")+'>'+options.map(([v,l])=>'<option value="'+esc(v)+'"'+(v===val?" selected":"")+'>'+esc(l)+'</option>').join("")+'</select>':type==="textarea"?'<textarea name="'+esc(name)+'" '+(required?"required":"")+' maxlength="1200">'+esc(val)+'</textarea>':'<input name="'+esc(name)+'" type="'+esc(type)+'" value="'+esc(val)+'" '+(required?"required":"")+' maxlength="180">';
- return '<label>'+esc(label)+control+'</label>'
+const action = (op, data) => demoCall("action", { ...data, op });
+const protectedPreviewHost = "";
+const localHost = () =>
+  ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) ||
+  (location.protocol === "https:" && location.hostname === protectedPreviewHost);
+const clearFiles = () => {
+  for (const list of s.files.values())
+    for (const f of list) URL.revokeObjectURL(f.url);
+  s.files.clear();
 };
-function form(title,fields,submit,handler,description=""){
- modal(title,(description?'<p class="notice" style="margin-bottom:16px">'+esc(description)+'</p>':"")+'<form class="form" id="entry">'+fields+'<output role="status"></output><div class="row"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn primary" type="submit">'+esc(submit)+'</button></div></form>');
- $("entry").onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('[type="submit"]');b.disabled=true;try{const result=await handler(Object.fromEntries(new FormData(f)));if(result!==false)closeModal()}catch(err){f.querySelector("output").textContent=err.message||"The request failed."}finally{b.disabled=false}}
+async function session(path) {
+  try {
+    return await demoCall(path);
+  } catch (e) {
+    if (e.status !== 401) throw e;
+    clearFiles();
+    await demoCall("start");
+    return await demoCall(path);
+  }
 }
-async function inquiry(){
- form("New inquiry",field("Contact name","name","text","Alex Sample")+field("Email address (.test only)","email","email","alex.sample@example.test")+field("Other party, if applicable","otherParty","text","Example Company",false)+field("Reason for consultation","summary","textarea","Request to review an agreement.")+'<label class="check"><input type="checkbox" name="consent" required> I confirm that these are sample records only, with no personal or confidential information.</label>',"Save inquiry",async b=>{if(!/^[^@\s]+@[^@\s]+\.test$/i.test(b.email))throw Error("Use an email ending in .test for this workspace.");await ready("lawyer");await demoCall("inquiry",{...b,summary:b.summary.slice(0,600),consent:b.consent==="on",notice:"demo-v1",request:crypto.randomUUID()});await refresh();intakeFilter="pending";flash("Inquiry saved to this workspace.");go("intake")},"This record is saved locally and is not sent to the attorney.")
+function render() {
+  if (surface === "public") el("app").innerHTML = publicPage(profile);
+  else if (surface === "client") el("app").innerHTML = clientPage(clientShared);
+  else if (surface === "office") {
+    const view =
+      s.route === "today"
+        ? desk(model)
+        : ["matters", "matter"].includes(s.route)
+          ? matterPage(model, s)
+          : s.route === "docket"
+            ? docket(model, s)
+            : s.route === "clients"
+              ? clients(model, s)
+              : ["documents", "notes", "releases"].includes(s.route)
+                ? collections(model, s)
+                : practicePage(model, s);
+    el("app").innerHTML = officeShell(view, s);
+    if (model.practice?.mode === "firm") {
+      const label = document.querySelector(".identity small");
+      if (label)
+        label.textContent = model.practice.firmName || "Partnership preview";
+    }
+  }
+  document.title = titleFor(s.route) + " · Calibugan Legal Practice";
 }
-function consultationInfo(){modal("Preparing for a consultation",'<div class="consult-info"><p>Start with a brief, factual description of what you need to discuss.</p><ol><li><strong>Summarize the matter.</strong><span>What happened, and what would you like to understand?</span></li><li><strong>Identify the parties.</strong><span>Record the names involved for a conflict review.</span></li><li><strong>Gather key documents and dates.</strong><span>Keep them available for the attorney to review.</span></li></ol><div class="availability-note">'+icon("shield")+'<p>Online appointments are not open. Do not send personal or confidential material through this website.</p></div></div>',"Consultations")}
-function review(id){const i=(model.inquiries||[]).find(x=>x.id===id);if(!i)throw Error("Inquiry unavailable.");
- const [label,cls]=stageLabel(i);
- const active=i.converted?"Opened matter":i.engagement==="approved"&&i.conflict==="clear"?"Open the matter":i.conflict==="clear"?"Decide engagement":"Review potential conflicts";
- modal("Review inquiry",'<div class="review-person"><p class="eyebrow">INQUIRY / '+esc(id.slice(0,8).toUpperCase())+'</p><h3>'+esc(i.name)+'</h3>'+status(label,cls)+'<p>'+esc(i.summary)+'</p><div class="intake-parties"><div><small>Contact</small><span>'+esc(i.email||"Not supplied")+'</span></div><div><small>Other party</small><span>'+esc(i.other_party||"Not supplied")+'</span></div></div></div><div class="review-steps"><div><span class="review-check">'+icon("check")+'</span><p><strong>Inquiry received</strong><small>Initial details recorded</small></p></div><div><span class="review-check '+(i.conflict==="clear"?"complete":"")+'">'+(i.conflict==="clear"?icon("check"):"2")+'</span><p><strong>Conflict decision</strong><small>'+esc(i.conflict||"Awaiting attorney review")+'</small></p></div><div><span class="review-check '+(i.engagement==="approved"?"complete":"")+'">'+(i.engagement==="approved"?icon("check"):"3")+'</span><p><strong>Engagement decision</strong><small>'+esc(i.engagement||"Awaiting approval")+'</small></p></div></div><div class="review-next"><p class="eyebrow">NEXT ACTION</p><h3>'+esc(active)+'</h3><p class="notice">Conflict decisions require attorney review.</p><div class="row wrap">'+(i.converted?btn("View matters","nav","matters",true,"arrow"):i.conflict==="clear"&&i.engagement==="approved"?btn("Create matter","convert",id,true,"plus")+btn("Engagement decision","engage",id)+btn("Record conflict decision","conflict",id):i.conflict==="clear"?btn("Engagement decision","engage",id,true,"arrow")+btn("Record conflict decision","conflict",id)+btn("Search parties","conflict-search",id):btn("Record conflict decision","conflict",id,true,"arrow")+btn("Search parties","conflict-search",id))+'</div></div>',"Intake review")
+async function load() {
+  const token = ++routeToken,
+    route = s.route;
+  try {
+    if (!localHost()) {
+      surface = "blocked";
+      el("app").innerHTML =
+        '<main id="content" class="loading" tabindex="-1"><strong>Private preview only</strong><p>Open the protected Calibugan review link.</p></main>';
+      return;
+    }
+    if (route === "site") {
+      surface = "public";
+      model = {};
+      ctx = null;
+      clientShared = [];
+      profile = {};
+      clearFiles();
+      render();
+      const p = await session("public-profile");
+      if (token !== routeToken) return;
+      profile = p;
+      render();
+      return;
+    }
+    // Get context, switch to the desired boundary, then load the projected model. Never fetch an office model for a public or client route.
+    const role = route === "client" ? "client" : "lawyer";
+    if (
+      (role === "client" && surface !== "client") ||
+      (role === "lawyer" && surface !== "office")
+    ) {
+      model = {};
+      clientShared = [];
+      surface = "loading";
+      el("app").innerHTML =
+        '<main class="loading" id="content" tabindex="-1"><span class="skeleton"></span>Opening ' +
+        (role === "client" ? "client portal" : "workspace") +
+        "…</main>";
+    }
+    const before = await session("context");
+    if (token !== routeToken) return;
+    if (before.role !== role) {
+      clearFiles();
+      await demoCall("switch", { role, firm: before.firm });
+    }
+    if (token !== routeToken) return;
+    const context = await demoCall("context");
+    if (context.role !== role)
+      throw Error("The requested workspace could not be opened.");
+    let data;
+    try {
+      data = await demoCall("model");
+    } catch (e) {
+      if (role === "client" && e.status === 403)
+        data = { roles: ["client"], shared: [] };
+      else throw e;
+    }
+    if (token !== routeToken) return;
+    ctx = context;
+    if (role === "client") {
+      model = {};
+      clientShared = Array.isArray(data.shared) ? data.shared : [];
+      surface = "client";
+    } else {
+      clientShared = [];
+      model = data;
+      surface = "office";
+    }
+    render();
+    if (
+      route === "matters" &&
+      s.listScroll &&
+      !matchMedia("(min-width:1024px)").matches
+    )
+      requestAnimationFrame(() => window.scrollTo(0, s.listScroll));
+  } catch (e) {
+    if (token !== routeToken) return;
+    surface = "error";
+    model = {};
+    clientShared = [];
+    el("app").innerHTML =
+      '<main class="loading" id="content" tabindex="-1"><strong>This view could not be opened.</strong><p>' +
+      esc(e.message) +
+      "</p>" +
+      btn("Try again", "retry") +
+      "</main>";
+  }
 }
-function addWork(id,kind="task"){
- if(!matters().length){flash("Create a matter through reviewed intake first.",true);return}
- form(kind==="note"?"Record a matter note":"Add work item",field("Matter","matter","text",id||matters()[0].id,true,matters().map(m=>[m.id,m.title]))+field("Type","kind","text",kind,true,[["task","Task"],["deadline","Deadline"],["callback","Callback"],["note","Internal note"],["folder","Physical folder"],["contact","Contact"]])+field("Description","label","text","")+field("Source or reference (required for deadline/folder)","source","text","",false)+field("Due date (required for deadline)","due","date","",false)+'<div class="time-field-grid">'+field("Start time (tasks / callbacks)","scheduled_start","time","",false)+field("End time","scheduled_end","time","",false)+'</div>'+field("Working checklist (one item per line)","checklist","textarea","",false)+field("Next step","next_step","textarea","",false),"Save work item",async b=>{await officeAction("work.add",b);await refresh();render();flash("Work item recorded.")},"Legal deadlines are recorded as unconfirmed until the attorney reviews them.")
+async function changed(msg) {
+  await load();
+  if (msg) flash(msg);
 }
-function release(id){const m=matters().find(x=>x.id===id);if(!m)throw Error("Choose a matter first.");
- form("Release a client update",field("Recipient (.test only)","email","email","client@example.test")+field("Approved update","body","textarea",""),"Release update",async b=>{if(!/^[^@\s]+@[^@\s]+\.test$/i.test(b.email))throw Error("Use a .test email in this workspace.");await officeAction("release.add",{matter:id,audience:"client",...b});await refresh();render();flash("Update shared with the selected recipient.")},"Only this approved text becomes visible to the selected client. Internal records remain private.")
+const mats = () => model.matters || [],
+  matOptions = () => mats().map((x) => [x.id, x.title]),
+  needMatter = () => {
+    if (!mats().length)
+      throw Error("Open a matter through reviewed intake first.");
+  };
+function pickMatter(id) {
+  needMatter();
+  return choice(
+    "Matter",
+    "matter",
+    matOptions(),
+    matOptions().some(([k]) => k === id) ? id : mats()[0].id,
+  );
 }
-function searchDialog(){modal("Find work",' <form class="form"><label>Search assigned matters and inquiries<input id="query" type="search" placeholder="Search by name or description" autocomplete="off"></label></form><div class="result-list" id="results"></div>');const q=$("query");const draw=()=>{const v=q.value.trim().toLowerCase(),found=[...matters().map(m=>({name:m.title,desc:"Matter "+matterRef(m),act:"matter",id:m.id})),...hAllDocs().map(d=>({name:d.name,desc:"Document · "+matterName(d.matter),act:"open-document",id:d.id})),...(model.inquiries||[]).map(i=>({name:i.name,desc:i.summary,act:"review",id:i.id}))].filter(x=>(x.name+" "+x.desc).toLowerCase().includes(v)).slice(0,15);$("results").innerHTML=found.length?found.map(x=>'<button data-act="'+x.act+'" data-id="'+esc(x.id)+'"><strong>'+esc(x.name)+'</strong><p class="small muted">'+esc(x.desc)+'</p></button>').join(""):'<p class="quiet-row">No matching records.</p>'};q.oninput=draw;draw();q.focus()}
-function moreDialog(){modal("Workspace options",'<div class="h-menu">'+navItems.map(n=>btn(n[2],"nav",n[0],false,n[1])).join("")+btn("Search records","search","",false,"search")+btn("Scan document","scan","",false,"scan")+btn("New item","new-item","",false,"plus")+btn("Client view","client","",false,"users")+btn("Attorney profile","site","",false,"globe")+'</div>')}
-function newItem(){modal("New item",'<div class="new-item-list">'+[["New inquiry","inquiry","inbox"],["Add work item","add-work","check"],["Record a note","add-note","note"],["New working document","create-document","files"],["Scan or attach a file","scan","scan"]].map(([label,a,i])=>'<button data-act="'+a+'" data-id="'+esc(route==="matter"?selected:"")+'">'+icon(i)+'<span>'+label+'</span>'+icon("chevron")+'</button>').join("")+'</div>')}
-
-function documentDialog(id,existing){
- const m=matters().find(x=>x.id===id);
- if(!m&&!matters().length){flash("Open a matter first.",true);return}
- const target=m?.id||matters()[0].id;
- const picker=existing?"":field("Matter","matter","text",target,true,matters().map(x=>[x.id,x.title]));
- form(existing?"Edit working document":"New working document",picker+field("Document title","name","text",existing?.name||"")+field("Working text","body","textarea",existing?.body||"")+field("Review notes","review_note","textarea",existing?.review_note||"",false),"Save document",async b=>{
-  const mid=existing?existing.matter:b.matter;
-  const r=await officeAction(existing?"document.edit":"document.add",{...b,matter:mid,...(existing?{id:existing.id,expected:new Date(existing.updated_at).toISOString()}: {})});
-  await refresh();go("matter",mid);matterTab="files";documentId=r.id;render();flash("Working document saved.")
- },"Local working text only. Use # for headings and ==text== for review highlights. Do not enter confidential information.")
+const forms = (title, body, submit, handler, extra = {}) =>
+  sheet(title, body, { form: true, submit, handler, ...extra });
+function requestInfo() {
+  const pub = surface === "public",
+    request = crypto.randomUUID();
+  const explanation =
+    "Use fictional details only. This saves a local record visible in the sample office on this browser. It does not contact the attorney, schedule a meeting, or create an attorney-client relationship. The session expires after 30 minutes; reset removes local entries.";
+  forms(
+    pub ? "Request a consultation" : "New inquiry",
+    note(explanation) +
+      field("Contact name", "name", {
+        max: 120,
+        placeholder: "Fictional full name",
+      }) +
+      field("Email address", "email", {
+        type: "email",
+        max: 160,
+        placeholder: "carlos@client.example",
+        hint: "Use a reserved .example or .test address.",
+      }) +
+      field("Other party", "otherParty", {
+        required: false,
+        max: 180,
+        placeholder: "Person or organization, if known",
+      }) +
+      field("Additional parties", "parties", {
+        required: false,
+        type: "textarea",
+        max: 800,
+        hint: "One fictional name per line, up to eight.",
+      }) +
+      choice("Matter category", "category", [
+        "Civil matter",
+        "Family matter",
+        "Property / land",
+        "Estate / succession",
+        "Contract / commercial",
+        "Other",
+      ]) +
+      choice("Preferred consultation mode", "mode", [
+        "In person",
+        "Video",
+        "Phone",
+        "No preference",
+      ]) +
+      choice("Preferred contact channel", "contactChannel", [
+        "Email",
+        "Phone",
+        "Video",
+      ]) +
+      field("Reason for consultation", "summary", {
+        type: "textarea",
+        max: 600,
+        placeholder: "What would you like to discuss?",
+      }) +
+      check(
+        "I have read the local sample notice. These are fictional details, not confidential information.",
+        "consent",
+        true,
+      ),
+    pub ? "Submit sample request" : "Save inquiry",
+    async (b) => {
+      if (!/^[^@\s]+@[^@\s]+\.(example|test)$/i.test(b.email))
+        throw Error("Use a fictional email ending in .example or .test.");
+      const r = await demoCall("inquiry", {
+        ...b,
+        parties: b.parties
+          .split(/\r?\n/)
+          .map((v) => v.trim())
+          .filter(Boolean),
+        consent: !!b.consent,
+        notice: "demo-v1",
+        request,
+      });
+      if (pub) {
+        sheet(
+          "Request recorded",
+          '<p class="receipt-marker">' +
+            icon("check") +
+            'Saved in this sample workspace</p><p>Your receipt reference:</p><code class="receipt" data-testid="consultation-receipt">' +
+            esc(r.receipt) +
+            "</code><p>No message was sent to the attorney. No appointment or representation has been arranged.</p>",
+          { eyebrow: "Consultation receipt" },
+        );
+        return false;
+      }
+      await changed("Inquiry saved to the local review queue.");
+      return true;
+    },
+    { eyebrow: pub ? "Private consultation preview" : "Inquiries & conflicts" },
+  );
 }
-function itemOptions(){
- const x=deskEntries().find(e=>e.key===deskSelection);
- if(!x)return;
- if(x.type==="inquiry"){review(x.id);return}
- const w=x.record,buttons=[btn("Open working file","matter",w.matter,false,"folder")];
- if(["task","callback"].includes(w.kind)&&w.status!=="done")buttons.push(btn("Edit schedule","reschedule",w.id,false,"calendar"));
- buttons.push(btn(w.status==="unconfirmed"?"Confirm deadline":"Update work status","update-work",w.id,false,"check"));
- modal("Item options",'<div class="stack">'+buttons.join("")+'</div>')
+function review(id) {
+  const i = (model.inquiries || []).find((x) => x.id === id);
+  if (!i) throw Error("Inquiry unavailable.");
+  const m = mats().find((x) => x.inquiry === id);
+  if (i.converted) {
+    sheet(
+      "Reviewed inquiry",
+      row(i.name, "Matter opened") +
+        note("Conflict rationale remains internal."),
+      {
+        footer: m
+          ? btn("Open matter", "matter", m.id, true)
+          : btn("Done", "close"),
+      },
+    );
+    return;
+  }
+  const approved = i.conflict === "clear" && i.engagement === "approved";
+  forms(
+    "Review inquiry",
+    '<div class="review-identity"><p class="eyebrow">Attorney review</p><h3>' +
+      esc(i.name) +
+      "</h3>" +
+      tag(intakeState(i), "warm") +
+      "<p>" +
+      esc(i.summary) +
+      "</p><small>" +
+      esc([i.email, i.category, i.mode].filter(Boolean).join(" · ")) +
+      '</small></div><section class="party-search"><h3>Check both sides</h3><p>' +
+      esc(
+        [i.name, i.other_party, ...(Array.isArray(i.parties) ? i.parties : [])]
+          .filter(Boolean)
+          .join(" · "),
+      ) +
+      "</p>" +
+      field("Party or name", "term", {
+        required: false,
+        val: i.other_party || i.name,
+      }) +
+      btn("Search parties", "conflict-search", id, false, "search") +
+      '<div id="conflict-results" role="status"></div></section>' +
+      choice(
+        "Conflict decision",
+        "outcome",
+        [
+          ["hold", "Hold for review"],
+          ["clear", "Clear after review"],
+          ["decline", "Decline"],
+        ],
+        i.conflict || "hold",
+      ) +
+      field("Attorney rationale", "rationale", {
+        type: "textarea",
+        max: 1200,
+        hint: "For the office record only. A search is not a clearance.",
+      }) +
+      check("Approve engagement after this clearance", "approve") +
+      field("Engagement rationale", "engagementRationale", {
+        type: "textarea",
+        required: false,
+        max: 1200,
+        hint: "Required when approving engagement.",
+      }),
+    "Save review",
+    async (b) => {
+      if (b.approve && (b.outcome !== "clear" || !b.engagementRationale.trim()))
+        throw Error(
+          "Record clearance and a separate engagement rationale before approving.",
+        );
+      await action("conflict.record", {
+        inquiry: id,
+        outcome: b.outcome,
+        rationale: b.rationale,
+      });
+      if (b.approve)
+        await action("engagement.record", {
+          inquiry: id,
+          outcome: "approved",
+          rationale: b.engagementRationale,
+        });
+      await changed("Attorney review saved.");
+      if (b.approve) {
+        review(id);
+        return false;
+      }
+    },
+    {
+      id: "review-form",
+      eyebrow: "Inquiries & conflicts",
+      footer:
+        (approved ? btn("Open matter", "convert", id, true, "folder") : "") +
+        btn("Cancel", "close") +
+        '<button class="btn ' +
+        (approved ? "" : "primary") +
+        '" type="submit">Save review</button>',
+    },
+  );
 }
-function matterOptions(id){if(!matters().some(m=>m.id===id))return;modal("Matter actions",'<div class="stack">'+btn("Add work item","add-work",id,false,"plus")+btn("New working document","create-document",id,false,"files")+btn("Record a note","add-note",id,false,"note")+btn("Attach a file","scan",id,false,"scan")+btn("Release client update","release",id,false,"mail")+'</div>')}
-function reschedule(id){
- const w=(model.work||[]).find(x=>x.id===id);if(!w)throw Error("Work item unavailable.");
- form("Edit schedule",field("Date","due","date",dueKey(w.due),false)+'<div class="time-field-grid">'+field("Start time","scheduled_start","time",String(w.scheduled_start||"").slice(0,5),false)+field("End time","scheduled_end","time",String(w.scheduled_end||"").slice(0,5),false)+'</div>',"Save schedule",async b=>mutate("work.schedule",{...b,matter:w.matter,id:w.id},"Schedule saved."),"Recorded legal deadlines must be confirmed against their sources and cannot be rescheduled here.")
+async function conflictSearch(id) {
+  const f = el("review-form");
+  if (!f) return;
+  const input = f.querySelector('[name="term"]'),
+    out = el("conflict-results");
+  const term = input.value.trim();
+  if (term.length < 2) {
+    out.textContent = "Enter at least two characters.";
+    input.focus();
+    return;
+  }
+  try {
+    const r = await action("conflict.search", { inquiry: id, term });
+    const values = r.candidates || [];
+    out.innerHTML = values.length
+      ? "<strong>Potential matches · " +
+        values.length +
+        "</strong>" +
+        values
+          .map(
+            (r) =>
+              "<p>" +
+              esc(r.name) +
+              (r.other_party ? " · " + esc(r.other_party) : "") +
+              "</p>",
+          )
+          .join("")
+      : "<p>No matching records. Attorney review is still required.</p>";
+  } catch (e) {
+    out.textContent = e.message;
+  }
 }
-function notifications(){const d=decisionEntries();modal("Requires attention",d.length?'<div class="apple-decisions">'+d.map(x=>'<button class="decision-line" data-act="'+(x.type==="inquiry"?"review":"update-work")+'" data-id="'+esc(x.id)+'"><span class="decision-icon">'+icon(x.type==="inquiry"?"inbox":"calendar")+'</span><span class="decision-text"><strong>'+esc(x.title)+'</strong><small>'+esc(deskState(x)[0])+'</small></span>'+icon("chevron")+'</button>').join("")+'</div>':'<p class="quiet-row">No pending decisions.</p>')}
-function scanDialog(id){
- if(context?.role!=="lawyer"||!matters().length){flash("Open an assigned matter before attaching a file.",true);return}
- const target=matters().some(m=>m.id===id)?id:matters()[0].id;
- modal("Scan or attach a document",'<p class="notice scan-boundary">Use a fictional or test document only. The selected file stays in this browser tab; it is not uploaded, shared or saved to the office database.</p><form class="form" id="scan-entry">'+field("Matter","matter","text",target,true,matters().map(m=>[m.id,m.title]))+'<div class="scan-choice"><label class="scan-tile">'+icon("scan")+'<strong>Scan / take a photo</strong><span>Use the rear camera on supported phones</span><input id="camera-file" type="file" accept="image/*" capture="environment" aria-label="Take a sample document photo"></label><label class="scan-tile">'+icon("files")+'<strong>Choose a file</strong><span>PDF, PNG, JPEG or WebP · up to 10 MB</span><input id="chosen-file" type="file" accept="application/pdf,image/png,image/jpeg,image/webp" aria-label="Choose a sample document"></label></div><div id="scan-preview" class="scan-preview">No file selected</div><label class="check"><input type="checkbox" required name="sample"> This file contains no personal, confidential or real client information.</label><output role="status"></output><div class="row"><button type="button" class="btn" data-act="close">Cancel</button><button class="btn primary" type="submit" disabled>Attach to matter</button></div></form>');
- const formEl=$("scan-entry");let picked=null,previewURL="";
- const releasePreview=()=>{if(previewURL){URL.revokeObjectURL(previewURL);previewURL=""}};
- const pick=el=>{releasePreview();picked=el.files?.[0]||null;const out=formEl.querySelector("output"),submit=formEl.querySelector('[type="submit"]');out.textContent="";if(!picked||!["application/pdf","image/png","image/jpeg","image/webp"].includes(picked.type)||picked.size>10*1024*1024||picked.size===0){picked=null;out.textContent="Choose a supported file under 10 MB.";submit.disabled=true;$("scan-preview").textContent="No valid file selected";return}previewURL=URL.createObjectURL(picked);$("scan-preview").innerHTML=(picked.type.startsWith("image/")?'<img src="'+esc(previewURL)+'" alt="Selected sample document">':icon("files"))+'<div><strong>'+esc(picked.name)+'</strong><p>'+Math.ceil(picked.size/1024)+' KB · ready to attach</p></div>';submit.disabled=false};
- $("camera-file").onchange=e=>pick(e.target);$("chosen-file").onchange=e=>pick(e.target);
- $("modal").addEventListener("close",releasePreview,{once:true});
- formEl.onsubmit=async e=>{e.preventDefault();const b=Object.fromEntries(new FormData(formEl)),out=formEl.querySelector("output");if(!picked||!b.sample||context?.role!=="lawyer"||!matters().some(m=>m.id===b.matter)){out.textContent="Choose an assigned matter and confirm this is a sample file.";return}try{await demoCall("context");const entries=stagedFiles.get(b.matter)||[];if(entries.length>=12)throw Error("Maximum 12 temporary attachments per matter.");const file={id:crypto.randomUUID(),name:picked.name.slice(0,160),mime:picked.type,size:picked.size,url:URL.createObjectURL(picked),matter:b.matter};stagedFiles.set(b.matter,[...entries,file]);closeModal();go("matter",b.matter);matterTab="files";documentId=file.id;render();flash("Temporary file attached.")}catch(err){out.textContent=err.message||"The file could not be attached."}};
+function convert(id) {
+  forms(
+    "Open a matter",
+    field("Matter title", "title", { max: 160 }) +
+      note("Requires the latest attorney clearance and engagement approval."),
+    "Create matter",
+    async (b) => {
+      const x = await action("matter.convert", { inquiry: id, title: b.title });
+      await move("matter", x.matter);
+      flash("Matter opened.");
+    },
+  );
 }
-async function mutate(op,b,message){await officeAction(op,b);await refresh();render();flash(message)}
-async function dispatch(act,id){
- switch(act){
- case "close":closeModal();return;
- case "site":closeModal();go("site");return;
- case "approach":$("approach")?.scrollIntoView({behavior:"smooth"});return;
- case "profile":$("profile")?.scrollIntoView({behavior:"smooth"});return;
- case "consult-info":consultationInfo();return;
- case "desk-filter":if(["all","today","intake","upcoming"].includes(id)){deskFilter=id;deskSelection="";render();document.querySelector('.desk-tab[data-id="'+id+'"]')?.focus()}return;
-case "desk-select":hWorkDetails(id);return;
- case "open-document":{const d=hAllDocs().find(x=>x.id===id);if(!d)throw Error("Document unavailable.");closeModal();go("matter",d.matter);matterTab="files";documentId=d.id;docZoom=100;render();return}
- case "cal-view":if(["day","week","month"].includes(id)){calMode=id;render()}return;
- case "cal-date":if(/^\d{4}-\d{2}-\d{2}$/.test(id)){calDate=id;calMode="day";render()}return;
- case "cal-today":calDate="";render();return;
- case "cal-shift":if(["-1","1"].includes(id)){const d=calDate||manilaDay();calDate=calMode==="month"?hMonth(d,Number(id)):addDays(d,Number(id)*(calMode==="week"?7:1));render()}return;
- case "detail-close":mobileDetail=false;render();document.querySelector('[data-act="desk-select"][data-id="'+deskSelection+'"]')?.focus();return;
- case "new-item":newItem();return;
- case "item-options":itemOptions();return;
- case "matter-options":matterOptions(id);return;
- case "reschedule":reschedule(id);return;
- case "create-document":documentDialog(id);return;
- case "edit-document":{const f=(model.workingDocuments||[]).find(d=>d.id===id&&d.matter===selected);if(!f)throw Error("Working document unavailable.");documentDialog(f.matter,f);return}
- case "work-check":{const [wid,indexText]=id.split(":"),index=Number(indexText),w=(model.work||[]).find(z=>z.id===wid),c=w?.checklist?.[index];if(!c)throw Error("Checklist item unavailable.");await mutate("work.check",{matter:w.matter,id:wid,index,checked:!c.checked,expected:c.checked},"Checklist updated.");if($("schedule-details")&&$("modal").open){const x=deskEntries().find(e=>e.id===wid);if(x)hWorkDetails(x.key)}document.querySelector('[data-act="work-check"][data-id="'+id+'"]')?.focus();return}
- case "notifications":notifications();return;
- case "scan":scanDialog(id);return;
- case "select-document":if(route==="matter"&&authorizedFiles(selected).some(f=>f.id===id)){documentId=id;matterTab="files";docZoom=100;render()}return;
- case "doc-zoom":docZoom=Math.max(60,Math.min(150,docZoom+Number(id||0)));render();return;
- case "remove-document":{const list=stagedFiles.get(selected)||[],file=list.find(f=>f.id===id);if(file){URL.revokeObjectURL(file.url);stagedFiles.set(selected,list.filter(f=>f.id!==id));documentId="";render();flash("Temporary attachment removed.")}return}
- case "agenda-mode":if(["day","week"].includes(id)){agendaMode=id;mobileDetail=false;render()}return;
- case "shift-week":if(["-1","1"].includes(id)){weekOffset+=Number(id);agendaDay=weekStart();mobileDetail=false;render()}return;
- case "desk-select-work":if(deskEntries().some(x=>x.key==="w:"+id)){deskFilter="all";deskSelection="w:"+id;render()}return;
- case "matter-tab":if(["overview","work","notes","files","updates","timeline"].includes(id)){matterTab=id;render();document.querySelector('.matter-tabs [data-id="'+id+'"]')?.focus()}return;
- case "agenda-day":if(/^\d{4}-\d{2}-\d{2}$/.test(id)){agendaDay=id;agendaMode="day";mobileDetail=false;render();document.querySelector('.week-day[data-id="'+agendaDay+'"]')?.focus()}return;
- case "calendar-filter":if(["open","today","overdue","completed"].includes(id)){calendarFilter=id;render();document.querySelector('[data-act="calendar-filter"][data-id="'+id+'"]')?.focus()}return;
- case "office":closeModal();agendaDay="";weekOffset=0;agendaMode="day";mobileDetail=false;if(!context){route="today";render()}await ready("lawyer");go("today");return;
- case "client":closeModal();disposeStaged();if(!context){route="client";render()}await ready("client");go("client");return;
- case "nav":closeModal();await ready("lawyer");if(id==="calendar"){calDate="";calMode=matchMedia("(max-width:760px)").matches?"day":"week"}if(id==="today"){agendaDay="";weekOffset=0;agendaMode="day";mobileDetail=false}go(id);return;
- case "matter":closeModal();await ready("lawyer");go("matter",id);return;
- case "inquiry":await inquiry();return;
- case "review":review(id);return;
- case "intake-filter":if(["pending","all","converted"].includes(id)){intakeFilter=id;render();document.querySelector('[data-act="intake-filter"][data-id="'+id+'"]')?.focus()}return;
- case "search":searchDialog();return;
- case "more":moreDialog();return;
- case "add-work":addWork(id);return;
- case "add-note":addWork(id,"note");return;
- case "release":release(id);return;
- case "conflict-search":{const i=(model.inquiries||[]).find(x=>x.id===id);form("Search for potential conflicts",field("Party or name","term","text",i?.other_party||i?.name||""),"Search",async b=>{const r=await officeAction("conflict.search",{inquiry:id,term:b.term});const rows=r.candidates.map(x=>'<div class="conflict-result"><strong>'+esc(x.name)+'</strong><p>'+esc(x.other_party||"No other party supplied")+'</p></div>').join("");modal("Potential conflict matches",'<div class="stack"><p class="notice">Search term: '+esc(b.term)+'</p><div>'+(rows||empty("No matching records."))+'</div><p>These are potential matches, not a conflict decision. Human review is still required.</p><div class="row wrap">'+btn("Back to review","review",id,true,"back")+btn("Search again","conflict-search",id)+'</div></div>',"Conflict review");return false;}, "Matching records require attorney review.");return}
- case "conflict":form("Record conflict decision",field("Decision","outcome","text","hold",true,[["hold","Hold for review"],["clear","Clear after review"],["decline","Decline"]])+field("Attorney rationale","rationale","textarea",""),"Record decision",async b=>{await mutate("conflict.record",{inquiry:id,...b},"Conflict decision recorded.")},"Record your decision and the reasons for it.");return;
- case "engage":form("Engagement decision",field("Outcome","outcome","text","hold",true,[["hold","Hold"],["approved","Approve engagement"],["declined","Decline"]])+field("Recorded rationale","rationale","textarea",""),"Save engagement decision",async b=>{await mutate("engagement.record",{inquiry:id,...b},"Engagement decision recorded.")});return;
- case "convert":form("Open a matter",field("Matter title","title","text","Sample consultation matter"),"Create matter",async b=>{const r=await officeAction("matter.convert",{inquiry:id,title:b.title});await refresh();go("matter",r.matter);flash("Matter created from reviewed intake.")},"Conflict clearance and engagement approval are required.");return;
- case "update-work":{const w=(model.work||[]).find(x=>x.id===id);if(!w)throw Error("Work item unavailable.");if(w.status==="unconfirmed"){form("Confirm this deadline",'<p class="notice">'+esc(w.label+" · "+dateLabel(w.due)+" · Source: "+w.source)+'</p><label class="check"><input name="confirmed" type="checkbox" required> I have reviewed the source and due date.</label>',"Confirm",async()=>mutate("work.update",{matter:w.matter,id:w.id,expected:w.status},"Deadline confirmed."));return}await mutate("work.update",{matter:w.matter,id:w.id,expected:w.status},"Work status updated.");closeModal();return}
- case "revoke":{const g=(model.grants||[]).find(x=>x.id===id);if(!g)throw Error("Release unavailable.");form("Revoke client release",'<p class="notice">This removes the update from the selected client view.</p><label class="check"><input type="checkbox" required> Revoke this release.</label>',"Revoke update",async()=>mutate("release.revoke",{matter:g.matter,id:g.id},"Release revoked."));return}
- case "export":{const x=await demoCall("export"),u=URL.createObjectURL(new Blob([JSON.stringify(x,null,2)],{type:"application/json"}));const el=document.createElement("a");el.href=u;el.download="calibugan-workspace-export.json";el.click();setTimeout(()=>URL.revokeObjectURL(u),1000);flash("Records exported.");return}
- case "reset":form("Reset workspace",'<label class="check"><input type="checkbox" required> Clear the local records and start over.</label>',"Reset workspace",async()=>{await demoCall("reset");disposeStaged();context=null;model={};deskSelection="";deskFilter="all";agendaDay="";await ready("lawyer");go("today");flash("Workspace reset.")});return;
- }
+const dateKinds = ["deadline", "hearing", "appointment"];
+function deadline(id, existing) {
+  const revise = !!existing;
+  const title = revise ? "Revise proposed date" : "Add Deadline";
+  const dates = (model.work || []).filter(
+    (w) =>
+      w.due &&
+      ["hearing", "deadline", "appointment"].includes(w.kind) &&
+      (!existing || w.matter === existing.matter),
+  );
+  const anchors = [["", "Enter an anchor manually"]];
+  forms(
+    title,
+    (revise
+      ? '<p class="matter-context">' + esc(existing.label) + "</p>"
+      : pickMatter(id) + field("Description", "label", { max: 400 })) +
+      field("Source or reference", "source", {
+        val: existing?.source || "",
+        max: 300,
+      }) +
+      '<details class="helper"><summary>Date helper</summary><p>Count calendar days from a specific order, hearing or pre-trial. This does not calculate a legal deadline.</p>' +
+      choice("Recorded anchor", "anchorRecord", anchors, "", false) +
+      choice("Anchor type", "anchorType", ["Order", "Hearing", "Pre-trial"]) +
+      field("Anchor date", "anchor", { type: "date", required: false }) +
+      field("Calendar-day offset", "offset", {
+        type: "number",
+        val: "0",
+        required: false,
+        step: "1",
+      }) +
+      btn("Use calculated date", "compute-date") +
+      "</details>" +
+      field("Proposed due date", "due", {
+        type: "date",
+        val: pdate(existing?.due),
+      }) +
+      (!revise
+        ? field("Working checklist (one item per line)", "checklist", {
+            type: "textarea",
+            required: false,
+            max: 1200,
+          }) +
+          field("Next step", "next_step", {
+            type: "textarea",
+            required: false,
+            max: 1000,
+          })
+        : "") +
+      note(
+        "Verify the date against the source and local holidays. A proposed date is not a confirmed milestone.",
+      ),
+    revise ? "Save revised proposal" : "Save proposed deadline",
+    async (b) => {
+      if (revise) {
+        await action("work.revise", {
+          matter: existing.matter,
+          id: existing.id,
+          expected: existing.status,
+          expectedDue: pdate(existing.due),
+          source: b.source,
+          due: b.due,
+          scheduled_start: existing.scheduled_start?.slice(0, 5),
+          scheduled_end: existing.scheduled_end?.slice(0, 5),
+        });
+      } else {
+        await action("work.add", {
+          kind: "deadline",
+          matter: b.matter,
+          label: b.label,
+          source: b.source,
+          due: b.due,
+          checklist: b.checklist,
+          next_step: b.next_step,
+        });
+      }
+      await changed("Proposed date saved for confirmation.");
+    },
+    {
+      onMount: (d) => {
+        const record = d.querySelector('[name="anchorRecord"]'),
+          selected = d.querySelector('[name="matter"]'),
+          anchor = d.querySelector('[name="anchor"]');
+        const eligible = () =>
+          dates.filter(
+            (w) => w.matter === (existing?.matter || selected?.value),
+          );
+        const update = () => {
+          anchor.value = "";
+          record.replaceChildren(
+            new Option("Enter an anchor manually", ""),
+            ...eligible().map(
+              (w) =>
+                new Option(
+                  w.label +
+                    " · " +
+                    shortDate(w.due) +
+                    (w.status === "unconfirmed" ? " · proposed" : ""),
+                  w.id,
+                ),
+            ),
+          );
+        };
+        update();
+        if (selected) selected.onchange = update;
+        record.onchange = () => {
+          const a = eligible().find((w) => w.id === record.value);
+          anchor.value = a ? pdate(a.due) : "";
+        };
+      },
+    },
+  );
 }
-document.addEventListener("click",async e=>{const el=e.target.closest("[data-act]");if(!el)return;e.preventDefault();if(busy)return;busy=true;try{await dispatch(el.dataset.act,el.dataset.id||"")}catch(err){flash(err.message||"Unable to complete the action.",true);if(err.status===401){disposeStaged();context=null;model={};go("site")}}finally{busy=false}});
-async function restore(){routeFromHash();if(route==="site"){render();return}if(!context)render();try{await ready(route==="client"?"client":"lawyer");render()}catch(e){go("site");flash(e.message||"Could not open the workspace.",true)}}
-document.addEventListener("input",e=>{if(e.target.id==="doc-search"){documentSearch=e.target.value;const r=$("document-results");if(r)r.innerHTML=hDocRows(documentSearch);return}if(e.target.id==="research-search"){researchSearch=e.target.value;const r=$("research-results");if(r)r.innerHTML=hDocRows(researchSearch);return}if(e.target.id==="matter-filter"){matterFilter=e.target.value;const r=$("matter-results"),c=$("matter-count");if(r)r.innerHTML=hMatterRows();if(c)c.textContent=filteredMatters().length+" of "+matters().length+" working files"}});
-document.addEventListener("change",e=>{if(e.target.id==="mobile-document"&&route==="matter"&&authorizedFiles(selected).some(f=>f.id===e.target.value)){documentId=e.target.value;docZoom=100;render();$("mobile-document")?.focus()}});
-document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"&&context?.role==="lawyer"&&route!=="site"&&route!=="client"){e.preventDefault();searchDialog()}});
-window.addEventListener("pagehide",disposeStaged);
-window.addEventListener("popstate",restore);
-restore();
+function workForm(id, k = "task") {
+  forms(
+    k === "note" ? "Record a matter note" : "Add work item",
+    pickMatter(id) +
+      choice(
+        "Type",
+        "kind",
+        [
+          "task",
+          "hearing",
+          "appointment",
+          "callback",
+          "note",
+          "contact",
+          "folder",
+        ].map((x) => [x, kindName(x)]),
+        k,
+      ) +
+      field("Description", "label", { max: 400 }) +
+      field("Source or reference", "source", {
+        required: false,
+        max: 300,
+        hint: "Required for hearings, appointments, deadlines and physical folders.",
+      }) +
+      field("Date", "due", { type: "date", required: false }) +
+      '<div class="field-pair">' +
+      field("Start time", "scheduled_start", {
+        type: "time",
+        required: false,
+      }) +
+      field("End time", "scheduled_end", { type: "time", required: false }) +
+      "</div>" +
+      field("Working checklist (one item per line)", "checklist", {
+        type: "textarea",
+        required: false,
+        max: 1200,
+      }) +
+      field("Next step", "next_step", {
+        type: "textarea",
+        required: false,
+        max: 1000,
+      }),
+    "Save work item",
+    async (b) => {
+      await action("work.add", b);
+      await changed("Work item saved.");
+    },
+  );
+}
+function workDetail(id, confirm = false) {
+  const w = (model.work || []).find((x) => x.id === id);
+  if (!w) throw Error("Work item unavailable.");
+  const info =
+    '<div class="review-identity"><p class="eyebrow">' +
+    esc(kindName(w.kind)) +
+    "</p><h3>" +
+    esc(w.label) +
+    "</h3>" +
+    tag(workState(w), w.status === "unconfirmed" ? "warm" : "") +
+    '</div><dl class="facts"><div><dt>Source</dt><dd>' +
+    esc(w.source || "Not recorded") +
+    "</dd></div><div><dt>Date</dt><dd>" +
+    esc(w.due ? dateText(w.due) : "Not dated") +
+    "</dd></div>" +
+    (w.scheduled_start
+      ? "<div><dt>Time</dt><dd>" +
+        esc(timeText(w.scheduled_start) + " – " + timeText(w.scheduled_end)) +
+        "</dd></div>"
+      : "") +
+    "</dl>";
+  if (w.status === "unconfirmed") {
+    forms(
+      "Confirm proposed date",
+      info +
+        btn("Revise proposal", "revise-date", id) +
+        check(
+          "I have reviewed the source and due date, including applicable local holidays.",
+          "confirmed",
+          true,
+        ),
+      "Confirm date",
+      async () => {
+        await action("work.update", {
+          matter: w.matter,
+          id,
+          expected: w.status,
+          expectedDue: pdate(w.due),
+          expectedSource: w.source,
+        });
+        await changed("Date confirmed by the attorney.");
+      },
+      { eyebrow: "Attorney review" },
+    );
+    return;
+  }
+  const checks = Array.isArray(w.checklist) ? w.checklist : [];
+  sheet(
+    "Work item details",
+    info +
+      (w.next_step ? "<p>" + esc(w.next_step) + "</p>" : "") +
+      (checks.length
+        ? "<h3>Working checklist</h3>" +
+          checks
+            .map(
+              (c, i) =>
+                '<button class="checkline" data-act="work-check" data-id="' +
+                esc(id + ":" + i) +
+                '" aria-pressed="' +
+                !!c.checked +
+                '" ' +
+                (w.status === "done" ? "disabled" : "") +
+                "><span>" +
+                (c.checked ? icon("check") : "") +
+                "</span>" +
+                esc(c.label) +
+                "</button>",
+            )
+            .join("")
+        : "") +
+      (dateKinds.includes(w.kind) && w.status === "confirmed"
+        ? btn("Revise proposal", "revise-date", id)
+        : "") +
+      (["task", "callback"].includes(w.kind) && w.status !== "done"
+        ? btn("Edit schedule", "reschedule", id)
+        : ""),
+    {
+      footer:
+        btn("Open matter", "matter", w.matter) +
+        (w.status !== "done" && !["note", "contact"].includes(w.kind)
+          ? btn(
+              w.kind === "folder"
+                ? w.status === "checked out"
+                  ? "Return folder"
+                  : "Check out folder"
+                : "Mark complete",
+              "complete-work",
+              id,
+              true,
+              "check",
+            )
+          : ""),
+    },
+  );
+}
+function release(id) {
+  needMatter();
+  const x = mats().find((v) => v.id === id) || mats()[0];
+  const staged = (s.files.get(x.id) || []).filter((d) => d.file);
+  const f = (model.workingDocuments || []).filter((d) => d.matter === x.id),
+    w = (model.work || []).filter(
+      (d) =>
+        d.matter === x.id &&
+        d.status === "confirmed" &&
+        pdate(d.due) &&
+        dateKinds.includes(d.kind),
+    );
+  forms(
+    "Release client update",
+    '<p class="matter-context">' +
+      esc(x.title) +
+      "</p>" +
+      field("Recipient email", "email", {
+        type: "email",
+        val: "client@example.test",
+        hint: "Use a synthetic .example or .test address.",
+      }) +
+      choice("Release type", "kind", [
+        ["update", "Update"],
+        ["document", "Document"],
+        ["milestone", "Confirmed milestone"],
+        ["fee", "Fee statement"],
+      ]) +
+      choice(
+        "Approved source",
+        "sourceId",
+        [["", "No source required"]],
+        "",
+        false,
+      ) +
+      field("Client-visible title", "title", { required: false, max: 160 }) +
+      field("Client-visible matter name", "matterLabel", {
+        required: false,
+        max: 120,
+        hint: "Optional. This is not taken from the private matter file.",
+      }) +
+      field("Client-visible stage", "stage", { required: false, max: 100 }) +
+      field("Client-visible text", "body", {
+        type: "textarea",
+        max: 1200,
+        hint: "Write only what this specific recipient may see. Internal records and payment proofs are not copied.",
+      }) +
+      "<div data-fee-options hidden>" +
+      check(
+        "Include a snapshot of approved and paid rows: category, amount and status only.",
+        "includeApprovedRows",
+      ) +
+      "</div>" +
+      check(
+        "I approve this text and any selected file or fee rows for this recipient.",
+        "approved",
+        true,
+      ),
+    "Release update",
+    async (b) => {
+      let attachment;
+      if (b.kind === "document" && b.sourceId?.startsWith("staged:")) {
+        const f = staged.find((d) => d.id === b.sourceId.slice(7));
+        if (!f?.file)
+          throw Error("Reattach this synthetic source and review it first.");
+        const data = await new Promise((ok, fail) => {
+          const reader = new FileReader();
+          reader.onload = () => ok(reader.result);
+          reader.onerror = () =>
+            fail(Error("Could not read the selected attachment."));
+          reader.readAsDataURL(f.file);
+        });
+        attachment = {
+          name: f.name,
+          mime: f.mime,
+          content: String(data).split(",").pop(),
+        };
+      }
+      await action("release.add", {
+        ...b,
+        attachment,
+        includeApprovedRows: b.kind === "fee" && !!b.includeApprovedRows,
+        matter: x.id,
+        audience: "client",
+        approved: !!b.approved,
+        sourceId: attachment ? undefined : b.sourceId || undefined,
+      });
+      await changed("Update released to the selected recipient.");
+    },
+    {
+      eyebrow: "Client visibility",
+      onMount: (d) => {
+        const k = d.querySelector('[name="kind"]'),
+          p = d.querySelector('[name="sourceId"]');
+        const change = () => {
+          const list =
+            k.value === "document"
+              ? [
+                  ...f.map((z) => [z.id, z.name + " · approved text"]),
+                  ...staged.map((z) => [
+                    "staged:" + z.id,
+                    z.name + " · entire sample file",
+                  ]),
+                ]
+              : k.value === "milestone"
+                ? w.map((z) => [z.id, z.label + " · " + shortDate(z.due)])
+                : [];
+          const req = ["document", "milestone"].includes(k.value);
+          const fee = d.querySelector("[data-fee-options]");
+          fee.hidden = k.value !== "fee";
+          fee.querySelector("input").disabled = fee.hidden;
+          p.required = req;
+          p.disabled = !req;
+          p.replaceChildren(
+            new Option(
+              req
+                ? list.length
+                  ? "Choose a reviewed source"
+                  : "No eligible source"
+                : "No source required",
+              "",
+            ),
+            ...list.map(([a, b]) => new Option(b, a)),
+          );
+        };
+        k.onchange = change;
+        change();
+      },
+    },
+  );
+}
+function docForm(id, existing) {
+  const target = existing?.matter || id;
+  forms(
+    existing ? "Edit working document" : "New working document",
+    (existing ? "" : pickMatter(target)) +
+      field("Document title", "name", { val: existing?.name, max: 180 }) +
+      editorTools() +
+      editField(existing?.body || "") +
+      field("Private review notes", "review_note", {
+        type: "textarea",
+        max: 2400,
+        required: false,
+        val: existing?.review_note,
+      }),
+    "Save document",
+    async (b) => {
+      if (!b.body?.trim() || b.body.length > 16000)
+        throw Error("Enter between 1 and 16,000 characters of working text.");
+      if (existing) {
+        await action("document.edit", {
+          ...b,
+          matter: target,
+          id: existing.id,
+          expected: new Date(existing.updated_at).toISOString(),
+        });
+      } else {
+        await action("document.add", b);
+      }
+      await move("matter", existing ? target : b.matter);
+      s.matterTab = "files";
+      render();
+      flash("Working document saved.");
+    },
+    { onMount: (d) => bindEditor(d.querySelector("form")) },
+  );
+}
+function docView(id) {
+  const f = findDoc(model, s, id);
+  if (!f) throw Error("File unavailable.");
+  const loc = f.type === "Temporary attachment";
+  const body =
+    f.type === "Working document"
+      ? '<article class="draft-paper">' +
+        renderDraft(f.body) +
+        "</article>" +
+        (f.review_note ? note("Internal review: " + f.review_note) : "")
+      : loc
+        ? (f.mime.startsWith("image/")
+            ? '<img alt="Selected sample attachment" class="attachment-image" src="' +
+              esc(f.url) +
+              '">'
+            : "<p>Local PDF attachment. Open it in the browser’s PDF viewer.</p>") +
+          '<a class="btn" href="' +
+          esc(f.url) +
+          '" target="_blank" rel="noopener noreferrer">Open local file</a>'
+        : note(
+            "Only the linked-file record is available. Google Workspace is not connected.",
+          );
+  sheet(f.name, body, {
+    eyebrow: "Private working file",
+    footer:
+      btn("Close", "close") +
+      (f.type === "Working document"
+        ? btn("Edit working document", "edit-document", id, true, "note")
+        : loc
+          ? btn("Remove attachment", "remove-file", id)
+          : ""),
+  });
+}
+function attach(id) {
+  needMatter();
+  forms(
+    "Attach a sample file",
+    pickMatter(id) +
+      note(
+        "Choose a fictional PDF or image. The file stays in this tab. It is not shared on attachment. An attorney can later release the entire file to a specific sample recipient.",
+      ) +
+      '<label class="field">Choose a file<input type="file" name="file" accept="application/pdf,image/png,image/jpeg,image/webp"></label><label class="field">Or scan a sample photo<input type="file" name="camera" capture="environment" accept="image/*"></label>' +
+      check(
+        "This file contains no personal or confidential information.",
+        "sample",
+        true,
+      ),
+    "Attach to matter",
+    async (b, f) => {
+      const picked = f.elements.file.files[0] || f.elements.camera.files[0];
+      if (
+        !picked ||
+        !["application/pdf", "image/png", "image/jpeg", "image/webp"].includes(
+          picked.type,
+        ) ||
+        picked.size > 10 * 1024 * 1024 ||
+        !picked.size
+      )
+        throw Error("Choose a supported file under 10 MB.");
+      const valid = await demoCall("context");
+      if (valid.role !== "lawyer" || !mats().some((x) => x.id === b.matter))
+        throw Error("Assigned matter unavailable.");
+      const list = s.files.get(b.matter) || [];
+      if (list.length >= 12)
+        throw Error("Maximum twelve temporary attachments per matter.");
+      list.push({
+        id: crypto.randomUUID(),
+        matter: b.matter,
+        name: picked.name,
+        mime: picked.type,
+        file: picked,
+        url: URL.createObjectURL(picked),
+      });
+      s.files.set(b.matter, list);
+      await move("matter", b.matter);
+      s.matterTab = "files";
+      render();
+      flash("File attached in this tab.");
+    },
+  );
+}
+function sampleInfo() {
+  sheet(
+    "Sample Workspace",
+    note(
+      "Fictional records on this browser only. This is a local preview, not a live account. Anyone with this session can switch sample surfaces; do not enter client information.",
+    ) +
+      '<dl class="facts"><div><dt>Storage</dt><dd>This browser session</dd></div><div><dt>Expiry</dt><dd>30 minutes from start</dd></div><div><dt>External delivery</dt><dd>Off</dd></div></dl><h3>Preview surfaces</h3><div class="menu-list">' +
+      [
+        ["today", "Attorney desk", "brief"],
+        ["site", "Attorney profile", "globe"],
+        ["client", "Client portal", "mail"],
+      ]
+        .map(([k, n, i]) => btn(n, "surface", k, false, i))
+        .join("") +
+      "</div>",
+    { eyebrow: "Private preview" },
+  );
+}
+function closePhoneNavigation(restoreFocus = false) {
+  const nav = el("phone-nav"),
+    trigger = el("phone-nav-trigger");
+  if (!nav || !nav.open) return;
+  nav.close();
+  nav.hidden = true;
+  document.documentElement.classList.remove("phone-menu-open");
+  trigger?.setAttribute("aria-expanded", "false");
+  if (restoreFocus) trigger?.focus({ preventScroll: true });
+}
+function phoneNavigation() {
+  const nav = el("phone-nav"),
+    trigger = el("phone-nav-trigger");
+  if (!nav || !trigger) return;
+  if (nav.open) {
+    closePhoneNavigation(true);
+    return;
+  }
+  nav.hidden = false;
+  nav.showModal();
+  document.documentElement.classList.add("phone-menu-open");
+  trigger.setAttribute("aria-expanded", "true");
+  nav.oncancel = (e) => {
+    e.preventDefault();
+    closePhoneNavigation(true);
+  };
+  nav.onclick = (e) => {
+    if (e.target !== nav) return;
+    const box = nav.getBoundingClientRect();
+    if (
+      e.clientX < box.left ||
+      e.clientX >= box.right ||
+      e.clientY < box.top ||
+      e.clientY >= box.bottom
+    )
+      closePhoneNavigation(true);
+  };
+  (
+    nav.querySelector('[aria-current="page"]') || nav.querySelector("button")
+  )?.focus({ preventScroll: true });
+}
+document.addEventListener("keydown", (e) => {
+  const nav = el("phone-nav");
+  if (!nav?.open) return;
+  if (e.key === "Escape") {
+    e.preventDefault();
+    closePhoneNavigation(true);
+    return;
+  }
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const buttons = [...nav.querySelectorAll("button")];
+    const i = buttons.indexOf(document.activeElement);
+    buttons[
+      (i + (e.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length
+    ]?.focus();
+  }
+});
+matchMedia("(min-width:1024px)").addEventListener("change", (e) => {
+  if (e.matches) closePhoneNavigation(false);
+});
+function newItem(id) {
+  sheet(
+    "New item",
+    '<div class="menu-list">' +
+      [
+        ["New inquiry", "inquiry", "inbox"],
+        ["Add Deadline", "add-deadline", "calendar"],
+        ["Add work item", "add-work", "tasks"],
+        ["Record a note", "add-note", "note"],
+        ["New working document", "document", "files"],
+        ["Attach a sample file", "attach", "scan"],
+      ]
+        .map(([n, a, i]) => btn(n, a, id, false, i))
+        .join("") +
+      "</div>",
+  );
+}
+function search() {
+  palette(
+    [...primaryNav, ...secondaryNav]
+      .map(([k, n]) => [n, "Go to", "nav", k])
+      .concat(
+        [
+          ["New inquiry", "Action", "inquiry"],
+          ["Add Deadline", "Action", "add-deadline"],
+          ["New working document", "Action", "document"],
+          ["Documents", "Collection", "nav", "documents"],
+          ["Client updates", "Collection", "nav", "releases"],
+          ["Internal notes", "Collection", "nav", "notes"],
+        ],
+        mats().map((m) => [
+          m.title,
+          "Matter · " + matterLabel(m),
+          "matter",
+          m.id,
+        ]),
+        (model.inquiries || []).map((i) => [
+          i.name,
+          "Inquiry · " + intakeState(i),
+          "review",
+          i.id,
+        ]),
+        (model.workingDocuments || []).map((d) => [
+          d.name,
+          "Working document",
+          "view-document",
+          d.id,
+        ]),
+      ),
+  );
+}
+async function dispatch(act, id) {
+  if (act === "close") {
+    close();
+    return;
+  }
+  if (act === "retry") {
+    await load();
+    return;
+  }
+  if (act === "phone-nav-close") {
+    closePhoneNavigation(true);
+    return;
+  }
+  if (act === "sample") {
+    closePhoneNavigation(false);
+    sampleInfo();
+    return;
+  }
+  if (act === "surface") {
+    await move(id);
+    return;
+  }
+  if (act === "inquiry" && (surface === "public" || surface === "office")) {
+    requestInfo();
+    return;
+  }
+  if (act === "download" && surface === "client") {
+    const result = await demoCall("download", { id });
+    const bytes =
+      result.encoding === "base64"
+        ? Uint8Array.from(atob(result.content), (c) => c.charCodeAt(0))
+        : result.text;
+    download(result.name, result.mime, bytes);
+    return;
+  }
+  if (surface !== "office") return;
+  if (act === "phone-nav") {
+    phoneNavigation();
+    return;
+  }
+  if (act === "nav") {
+    const usedPhone = el("phone-nav") && !el("phone-nav").hidden;
+    if (usedPhone) closePhoneNavigation();
+    await move(id);
+    if (usedPhone) el("phone-nav-trigger")?.focus({ preventScroll: true });
+    return;
+  }
+  if (act === "matter") {
+    await move("matter", id);
+    return;
+  }
+  if (act === "matter-back") {
+    await move("matters");
+    return;
+  }
+  if (act === "search") {
+    search();
+    return;
+  }
+  if (act === "new-item") {
+    newItem(s.selected);
+    return;
+  }
+  if (act === "matter-options") {
+    sheet(
+      "Matter actions",
+      '<div class="menu-list">' +
+        [
+          ["Add Deadline", "add-deadline", "calendar"],
+          ["Add work item", "add-work", "tasks"],
+          ["Record a note", "add-note", "note"],
+          ["New working document", "document", "files"],
+          ["Release update", "release", "mail"],
+        ]
+          .map(([n, a, i]) => btn(n, a, id, false, i))
+          .join("") +
+        "</div>",
+    );
+    return;
+  }
+  if (act === "review") {
+    review(id);
+    return;
+  }
+  if (act === "conflict-search") {
+    await conflictSearch(id);
+    return;
+  }
+  if (act === "convert") {
+    convert(id);
+    return;
+  }
+  if (act === "add-deadline") {
+    deadline(id);
+    return;
+  }
+  if (act === "compute-date") {
+    const f = el("entry"),
+      anchor = f.elements.anchor.value,
+      n = Number(f.elements.offset.value);
+    if (!anchor || !Number.isInteger(n) || Math.abs(n) > 3650)
+      throw Error(
+        "Choose an anchor and an offset between −3,650 and 3,650 days.",
+      );
+    f.elements.due.value = addDays(anchor, n);
+    f.elements.due.focus();
+    return;
+  }
+  if (act === "add-work" || act === "add-note") {
+    workForm(id, act === "add-note" ? "note" : "task");
+    return;
+  }
+  if (["work-details", "update-work"].includes(act)) {
+    workDetail(id, act === "update-work");
+    return;
+  }
+  if (act === "revise-date") {
+    const w = (model.work || []).find((x) => x.id === id);
+    if (!w) throw Error("Date unavailable.");
+    deadline(w.matter, w);
+    return;
+  }
+  if (act === "reschedule") {
+    const w = (model.work || []).find((x) => x.id === id);
+    if (!w) throw Error("Work unavailable.");
+    forms(
+      "Edit schedule",
+      field("Date", "due", {
+        type: "date",
+        val: pdate(w.due),
+        required: false,
+      }) +
+        field("Start time", "scheduled_start", {
+          type: "time",
+          val: (w.scheduled_start || "").slice(0, 5),
+          required: false,
+        }) +
+        field("End time", "scheduled_end", {
+          type: "time",
+          val: (w.scheduled_end || "").slice(0, 5),
+          required: false,
+        }),
+      "Save schedule",
+      async (b) => {
+        await action("work.schedule", { ...b, matter: w.matter, id });
+        await changed("Schedule saved.");
+      },
+    );
+    return;
+  }
+  if (act === "work-check") {
+    const [wid, k] = id.split(":"),
+      i = Number(k),
+      w = (model.work || []).find((x) => x.id === wid),
+      c = w?.checklist?.[i];
+    if (!c) throw Error("Checklist unavailable.");
+    await action("work.check", {
+      matter: w.matter,
+      id: wid,
+      index: i,
+      checked: !c.checked,
+      expected: c.checked,
+    });
+    await changed("Checklist updated.");
+    workDetail(wid);
+    return;
+  }
+  if (act === "complete-work") {
+    const w = (model.work || []).find((x) => x.id === id);
+    if (!w || w.status === "unconfirmed")
+      throw Error("Reopen the current record first.");
+    await action("work.update", { id, matter: w.matter, expected: w.status });
+    close();
+    await changed("Work status updated.");
+    return;
+  }
+  if (act === "release") {
+    release(id);
+    return;
+  }
+  if (act === "revoke") {
+    const g = (model.grants || []).find((a) => a.id === id);
+    if (!g) throw Error("Release unavailable.");
+    forms(
+      "Revoke client release",
+      note(
+        "This removes the release and any associated download from the recipient’s portal.",
+      ) + check("Revoke this release.", "revoke", true),
+      "Revoke update",
+      async () => {
+        await action("release.revoke", { id, matter: g.matter });
+        await changed("Client release revoked.");
+      },
+    );
+    return;
+  }
+  if (act === "document") {
+    docForm(id);
+    return;
+  }
+  if (act === "view-document") {
+    docView(id);
+    return;
+  }
+  if (act === "edit-document") {
+    const f = findDoc(model, s, id);
+    if (f?.type !== "Working document")
+      throw Error("Working document unavailable.");
+    docForm(f.matter, f);
+    return;
+  }
+  if (act === "attach") {
+    attach(id);
+    return;
+  }
+  if (act === "remove-file") {
+    const f = findDoc(model, s, id);
+    if (f?.type !== "Temporary attachment")
+      throw Error("Local file unavailable.");
+    URL.revokeObjectURL(f.url);
+    s.files.set(
+      f.matter,
+      (s.files.get(f.matter) || []).filter((d) => d.id !== id),
+    );
+    close();
+    render();
+    return;
+  }
+  if (
+    act === "matter-tab" &&
+    ["brief", "files", "activity", "updates"].includes(id)
+  ) {
+    s.matterTab = id;
+    render();
+    document
+      .querySelector('[data-act="matter-tab"][data-id="' + id + '"]')
+      ?.focus({ preventScroll: true });
+    return;
+  }
+  if (act === "clients-tab" && ["engaged", "inquiries", "all"].includes(id)) {
+    s.clientsTab = id;
+    render();
+    document
+      .querySelector('[data-act="clients-tab"][data-id="' + id + '"]')
+      ?.focus({ preventScroll: true });
+    return;
+  }
+  if (
+    act === "calendar-mode" &&
+    ["day", "week", "month", "tasks", "deadlines"].includes(id)
+  ) {
+    s.calendar = id;
+    render();
+    document
+      .querySelector('[data-act="calendar-mode"][data-id="' + id + '"]')
+      ?.focus({ preventScroll: true });
+    return;
+  }
+  if (act === "calendar-day") {
+    s.day = id;
+    s.calendar = "day";
+    render();
+    return;
+  }
+  if (act === "calendar-today") {
+    s.day = today();
+    render();
+    return;
+  }
+  if (act === "shift") {
+    const n = id === "-1" ? -1 : 1;
+    if (s.calendar === "month") {
+      const d = new Date(s.day + "T12:00:00Z");
+      s.day = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1, 12))
+        .toISOString()
+        .slice(0, 10);
+    } else {
+      s.day = addDays(s.day, n * (s.calendar === "week" ? 7 : 1));
+    }
+    render();
+    return;
+  }
+  if (act === "export") {
+    const result = await demoCall("export");
+    download(
+      "calibugan-workspace-export.json",
+      "application/json",
+      JSON.stringify(result, null, 2),
+    );
+    flash("Authorized records exported.");
+    return;
+  }
+  if (act === "reset") {
+    forms(
+      "Reset workspace",
+      note(
+        "This removes all entries created in this local sample session. It cannot be undone.",
+      ) +
+        check(
+          "Remove local entries and restore the original samples.",
+          "ack",
+          true,
+        ),
+      "Reset workspace",
+      async () => {
+        await demoCall("reset");
+        clearFiles();
+        ctx = null;
+        model = {};
+        clientShared = [];
+        profile = {};
+        Object.assign(s, {
+          filter: "",
+          researchFilter: "",
+          matterTab: "brief",
+          clientsTab: "inquiries",
+          calendar: "day",
+          day: today(),
+          kind: "",
+          docketStatus: "all",
+          listScroll: 0,
+        });
+        await move("today");
+        flash("Workspace reset.");
+      },
+    );
+    return;
+  }
+  await practiceAction(act, id, {
+    m: model,
+    s,
+    action,
+    call: demoCall,
+    changed,
+    flash,
+  });
+}
+document.addEventListener("click", async (e) => {
+  const target = e.target.closest("[data-act]");
+  if (!target) return;
+  e.preventDefault();
+  if (recording) return;
+  recording = true;
+  try {
+    await dispatch(target.dataset.act, target.dataset.id || "");
+  } catch (error) {
+    flash(error.message || "The action could not be completed.", true);
+    if (error.status === 401) {
+      close();
+      clearFiles();
+      await move("site");
+    }
+  } finally {
+    recording = false;
+  }
+});
+document.addEventListener("input", (e) => {
+  if (e.target.id === "matter-filter") {
+    s.filter = e.target.value;
+    el("matter-results").innerHTML = matterList(model, s);
+  }
+  if (e.target.id === "research-filter") {
+    s.researchFilter = e.target.value;
+    const at = e.target.selectionStart;
+    render();
+    const input = el("research-filter");
+    input?.focus({ preventScroll: true });
+    input?.setSelectionRange(at, at);
+  }
+});
+document.addEventListener("change", (e) => {
+  if (e.target.id === "event-filter") {
+    s.kind = e.target.value;
+    render();
+    el("event-filter").focus({ preventScroll: true });
+  }
+  if (e.target.id === "docket-status") {
+    s.docketStatus = e.target.value;
+    render();
+    el("docket-status").focus({ preventScroll: true });
+  }
+});
+document.addEventListener("keydown", (e) => {
+  if (
+    (e.metaKey || e.ctrlKey) &&
+    e.key.toLowerCase() === "k" &&
+    surface === "office"
+  ) {
+    e.preventDefault();
+    search();
+  }
+});
+document.querySelector(".skip").addEventListener("click", (e) => {
+  e.preventDefault();
+  el("content")?.focus();
+});
+let lastHistory = "";
+function historyChange() {
+  closePhoneNavigation();
+  if (lastHistory === location.href) return;
+  lastHistory = location.href;
+  queueMicrotask(() => {
+    lastHistory = "";
+  });
+  close();
+  readRoute();
+  void load();
+}
+window.addEventListener("popstate", historyChange);
+window.addEventListener("hashchange", historyChange);
+window.addEventListener("pagehide", clearFiles);
+readRoute();
+void load();
