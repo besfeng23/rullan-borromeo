@@ -1,15 +1,19 @@
-import {fileRows,linkRows,activityRows,workspaceTools,searchForm,size} from "./portal-resources.js?v=21";
+import {fileRows,linkRows,activityRows,workspaceTools,searchForm,size} from "./portal-resources.js?v=22";
 // Authenticated office UI. All records and mutations come from the scoped server API.
 export const officeRoutes = new Set(["office","intake","matters","matter","docket","documents","billing","workspace"]);
-export const officeTitles = {office:"Desk",intake:"Intake",matters:"Matters",matter:"Matter file",docket:"Docket",documents:"Documents & notes",billing:"Billing",workspace:"Google Workspace"};
+export const officeTitles = {office:"Desk",intake:"Intake",matters:"Matters",matter:"Matter file",docket:"Docket",documents:"Documents & notes",billing:"Billing",workspace:"Google links"};
 const e=v=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
 const date=v=>{if(!v)return "No date";const x=new Date(v.length===10?v+"T12:00:00Z":v);return Number.isFinite(+x)?new Intl.DateTimeFormat("en-PH",{month:"short",day:"numeric",year:"numeric",timeZone:"Asia/Manila"}).format(x):"No date";};
 const pesos=n=>new Intl.NumberFormat("en-PH",{style:"currency",currency:"PHP"}).format(Number(n||0)/100);
-const today=()=>new Intl.DateTimeFormat("en-CA",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:"Asia/Manila"}).format(new Date());
+const today=now=>{const parts=Object.fromEntries(new Intl.DateTimeFormat("en-CA",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:"Asia/Manila"}).formatToParts(now).map(p=>[p.type,p.value]));return parts.year+"-"+parts.month+"-"+parts.day;};
+const dayHeading=now=>new Intl.DateTimeFormat("en-PH",{weekday:"long",month:"long",day:"numeric",timeZone:"Asia/Manila"}).format(now);
 const label=s=>({pending_conflict:"Conflict review",conflict_cleared:"Engagement decision",declined:"Declined",engaged:"Active matter",closed:"Closed",proposed:"Proposed — verify",confirmed:"Confirmed",open:"Open",done:"Completed",task:"Task",deadline:"Deadline",hearing:"Hearing",appointment:"Appointment",note:"Internal note",draft:"Working draft",fee:"Professional fee",expense:"Expense"})[s]||s;
 const btn=(title,op,id="",primary=false)=>'<button type="button" class="'+(primary?'primary':'secondary')+'" data-office="'+e(op)+'" data-id="'+e(id)+'">'+e(title)+'</button>';
 const empty=msg=>'<div class="office-empty">'+e(msg)+'</div>';
-const section=(title,body,actions="")=>'<section class="office-section"><header class="office-section-head"><h2>'+e(title)+'</h2>'+actions+'</header>'+body+'</section>';
+const section=(title,body,actions="",caption="",className="")=>'<section class="office-section'+(className?' '+e(className):'')+'"><header class="office-section-head"><h2>'+e(title)+'</h2>'+actions+'</header>'+(caption?'<p class="office-section-caption">'+e(caption)+'</p>':'')+body+'</section>';
+const collectionEmpty=(title,copy,action="")=>'<div class="office-collection-empty"><h3>'+e(title)+'</h3><p>'+e(copy)+'</p>'+action+'</div>';
+const archive=(title,rows,body)=>rows.length?'<details class="office-archive"><summary>'+e(title)+' <span>'+rows.length+'</span></summary>'+body+'</details>':"";
+const shown=(total,limit,clipped=false)=>total>limit?'Showing '+limit+' of '+total+' loaded records.':clipped?'Counts and rows reflect loaded records.':"";
 const status=s=>'<span class="office-status" data-status="'+e(s)+'">'+e(label(s))+'</span>';
 const options=(rows,placeholder,chosen="")=>'<option value="">'+e(placeholder)+'</option>'+rows.map(x=>'<option value="'+e(x.id)+'"'+(x.id===chosen?' selected':'')+'>'+e(x.name||x.title)+'</option>').join("");
 const caseHref=id=>"#matter/"+encodeURIComponent(id);
@@ -23,24 +27,42 @@ const engaged=data=>data.cases.filter(x=>x.stage==="engaged");
 const ownerName=(data,id)=>data.recipients.find(x=>x.id===id)?.name||"Not enrolled";
 const matterLink=(data,id)=>{const c=find(data,id);return c?'<a href="'+e(caseHref(id))+'">'+e(c.title)+'</a>':"Matter record";};
 const caseRows=(data,rows)=>rows.length?rows.map(c=>'<article class="office-row"><div class="office-row-main"><p class="office-meta">'+e(c.file_ref)+' · '+e(c.category)+'</p><h3><a href="'+e(caseHref(c.id))+'">'+e(c.title)+'</a></h3><p class="office-meta">'+e(ownerName(data,c.recipient_id))+'</p></div><div class="office-row-actions">'+status(c.stage)+(c.stage==="pending_conflict"?btn("Review conflict","case.conflict",c.id):c.stage==="conflict_cleared"?btn("Review engagement","case.engage",c.id):"")+'</div></article>').join(""):empty("No records in this section.");
-const workRows=(data,rows)=>rows.length?rows.map(w=>'<article class="office-row work-row"><div class="office-date"><strong>'+e(w.due?date(w.due):"Undated")+'</strong><span>'+e(label(w.kind))+'</span></div><div class="office-row-main"><h3>'+e(w.label)+'</h3><p class="office-meta">'+matterLink(data,w.case_id)+'</p><p class="office-source">Source: '+e(w.source)+'</p></div><div class="office-row-actions">'+status(w.state)+(w.state==="proposed"?btn("Confirm date","work.confirm",w.id):["open","confirmed"].includes(w.state)?btn("Complete","work.complete",w.id):"")+((w.kind!=="task"&&["proposed","confirmed"].includes(w.state))?btn("Revise date","work.revise",w.id):"")+'</div></article>').join(""):empty("No docket items in this section.");
+const workRows=(data,rows,day=today(new Date()))=>rows.length?rows.map(w=>{
+  const timing=w.state==="done"?"done":w.state==="proposed"?"proposed":!w.due?"undated":w.due<day?"overdue":w.due===day?"today":"upcoming";
+  const relative=timing==="overdue"?"Overdue":timing==="today"?"Today":"";
+  return '<article class="office-row work-row" data-timing="'+timing+'"><div class="office-date">'+(w.due?'<time datetime="'+e(w.due)+'"><strong>'+e(date(w.due))+'</strong></time>':'<strong>Undated</strong>')+'<span>'+e(label(w.kind))+'</span>'+(relative?'<span class="work-timing">'+relative+'</span>':'')+'</div><div class="office-row-main"><h3>'+e(w.label)+'</h3><p class="office-meta">'+matterLink(data,w.case_id)+'</p><p class="office-source">Source: '+e(w.source)+'</p></div><div class="office-row-actions">'+status(w.state)+(w.state==="proposed"?btn("Confirm date","work.confirm",w.id):["open","confirmed"].includes(w.state)?btn("Complete","work.complete",w.id):"")+((w.kind!=="task"&&["proposed","confirmed"].includes(w.state))?btn("Revise date","work.revise",w.id):"")+'</div></article>';
+}).join(""):empty("No docket items in this section.");
 const entries=(data,rows)=>rows.length?rows.map(x=>'<article class="office-row"><div class="office-row-main"><p class="office-meta">'+e(label(x.kind))+' · '+matterLink(data,x.case_id)+'</p><h3>'+e(x.title)+'</h3><p class="office-entry-body">'+e(x.body)+'</p><small class="office-meta">'+e(date(x.created_at))+'</small></div>'+(x.amount!=null?'<strong class="office-amount">'+e(pesos(x.amount))+'</strong>':"")+'</article>').join(""):empty("No internal entries yet.");
 export function normalizeOffice(raw){if(!raw||!["cases","work","entries","recipients"].every(k=>Array.isArray(raw[k])))throw Error("The office records response was incomplete.");return {...raw,files:Array.isArray(raw.files)?raw.files:[],links:Array.isArray(raw.links)?raw.links:[],activity:Array.isArray(raw.activity)?raw.activity:[]};}
-export function renderOffice(data,route,selected,notice){
+export function renderOffice(data,route,selected,notice,now=new Date()){
   const active=engaged(data),queue=data.cases.filter(c=>["pending_conflict","conflict_cleared"].includes(c.stage));
-  const work=data.work.filter(w=>w.state!=="done"),d=today(),overdue=work.filter(w=>w.due&&w.due<d&&w.state!=="proposed"),upcoming=work.filter(w=>w.due&&w.due>=d&&w.state!=="proposed");
-  let title=officeTitles[route]||"Desk",intro="Persistent practice records · Manila time",body="",actions="";
+  const work=data.work.filter(w=>w.state!=="done").sort((a,b)=>String(a.due||"9999").localeCompare(String(b.due||"9999"))),d=today(now),overdue=work.filter(w=>w.due&&w.due<d&&w.state!=="proposed"),upcoming=work.filter(w=>w.due&&w.due>=d&&w.state!=="proposed"),proposed=work.filter(w=>w.state==="proposed"),undated=work.filter(w=>!w.due&&w.state!=="proposed");
+  const casesClipped=Number(data.case_count)>data.cases.length,workClipped=Number(data.work_count)>data.work.length,entriesClipped=Number(data.entry_count)>data.entries.length,clipped=casesClipped||workClipped||entriesClipped;
+  let title=officeTitles[route]||"Desk",intro="",body="",actions="",kicker="";
   if(route==="office"){
-    actions=btn("New inquiry","case.create","",true);
-    body='<div class="office-columns">'+section("Needs a decision",caseRows(data,queue.slice(0,6)), '<a class="office-link" href="#intake">All intake</a>')+section("Deadline watch",workRows(data,[...overdue,...upcoming].slice(0,7)),'<a class="office-link" href="#docket">Full docket</a>')+'</div>'+
-      section("Proposed dates",workRows(data,work.filter(w=>w.state==="proposed").slice(0,6)))+
-      section("Active matters",caseRows(data,active.slice(0,8)),'<a class="office-link" href="#matters">All matters</a>');
+    title="Your desk";kicker=dayHeading(now)+" · Manila";
+    const hasOpenRecords=queue.length||work.length||active.length;
+    intro=hasOpenRecords?"A clear view of your practice today.":"Every matter starts with a careful first step.";
+    actions=hasOpenRecords?btn("New inquiry","case.create","",true):"";
+    const metric=(href,count,name,context)=>'<a class="desk-metric" href="'+href+'"><strong>'+count+'</strong><span>'+e(name)+'</span><small>'+e(context)+'</small></a>';
+    const metrics='<nav class="desk-metrics" aria-label="Practice overview">'+metric("#intake",queue.length,"Awaiting review",casesClipped?"Loaded inquiries":"Conflict & engagement")+metric("#docket",work.length,"Open work",workClipped?"Loaded docket items":overdue.length?overdue.length+" overdue":proposed.length?proposed.length+" to confirm":"Dates & tasks")+metric("#matters",active.length,"Active matters",casesClipped?"Loaded matters":"Open matter files")+'</nav>';
+    if(!hasOpenRecords){
+      const isNew=!data.cases.length&&!data.work.length&&!clipped;
+      body='<div class="desk-overview">'+metrics+'<section class="desk-empty" aria-labelledby="desk-empty-title"><div class="desk-empty-mark" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M10 14h11l4 5h13v20H10V14Z" stroke="currentColor" stroke-width="1.4"/><path d="M15 9h22v10M17 26h14M17 31h9" stroke="currentColor" stroke-width="1.4"/></svg></div><div class="desk-empty-copy"><p class="eyebrow">'+(isNew?'A considered beginning':'Your daily overview')+'</p><h2 id="desk-empty-title">'+(isNew?'Start with an inquiry.':'No open work in this view.')+'</h2><p>'+(isNew?'Record the parties and initial facts. Conflict and engagement review will guide the next step.':clipped?'No open items appear in the loaded records. Search the matter register for older files.':'Return to your matter register, or record a new inquiry when it arrives.')+'</p><div class="desk-empty-actions">'+btn("New inquiry","case.create","",true)+(isNew?'':'<a class="office-link" href="#matters">Open matter register</a>')+'</div></div></section></div>';
+    }else{
+      const attention=(overdue.length?section("Needs attention",workRows(data,overdue.slice(0,3),d),'<a class="office-link" href="#docket">View docket</a>',shown(overdue.length,3,workClipped),"desk-attention"):"")+(queue.length?section("Awaiting your decision",caseRows(data,queue.slice(0,4)),'<a class="office-link" href="#intake">View intake</a>',shown(queue.length,4,casesClipped)):"")+(proposed.length?section("Dates to confirm",workRows(data,proposed.slice(0,3),d),'',shown(proposed.length,3,workClipped)):"");
+      const matters=active.length?section("Active matters",caseRows(data,active.slice(0,5)),'<a class="office-link" href="#matters">All matters</a>',shown(active.length,5,casesClipped)):"";
+      const agenda=section("On the horizon",upcoming.length?workRows(data,upcoming.slice(0,4),d):'<p class="desk-quiet">No upcoming dates'+(workClipped?' in the loaded records':' in this view')+'.</p>','<a class="office-link" href="#docket">Full docket</a>',shown(upcoming.length,4,workClipped))+(undated.length?section("Without a date",workRows(data,undated.slice(0,3),d),'',shown(undated.length,3,workClipped)):"");
+      body='<div class="desk-overview">'+metrics+'<div class="desk-layout'+(!attention&&!matters?' desk-layout-single':'')+'">'+(attention||matters?'<div class="desk-priority">'+attention+matters+'</div>':'')+'<aside class="desk-agenda" aria-label="Upcoming work">'+agenda+'</aside></div></div>';
+    }
   }else if(route==="intake"){
-    intro="Conflict review and engagement are distinct decisions.";actions=btn("New inquiry","case.create","",true);
-    body=searchForm()+section("Awaiting review",caseRows(data,queue))+section("Declined inquiries",caseRows(data,data.cases.filter(c=>c.stage==="declined")));
+    intro="A careful beginning for every matter.";actions=btn("New inquiry","case.create","",true);
+    const declined=data.cases.filter(c=>c.stage==="declined");
+    body=searchForm()+section("Awaiting review",queue.length?caseRows(data,queue):collectionEmpty("No inquiries awaiting review.",casesClipped?"No pending inquiries appear in the loaded records. Use search to find older files.":"New inquiries begin here, with separate conflict and engagement decisions."),'',casesClipped?'Counts and rows reflect loaded records.':queue.length?queue.length+" "+(queue.length===1?'inquiry needs':'inquiries need')+" a decision.":"")+archive("Declined inquiries",declined,caseRows(data,declined));
   }else if(route==="matters"){
-    actions='<a class="office-link" href="#intake">Open intake</a>';
-    body=searchForm()+section("Active matters",caseRows(data,active))+section("Closed matters",caseRows(data,data.cases.filter(c=>c.stage==="closed")));
+    intro="The file, the next step, and the record behind it.";actions='<a class="office-link" href="#intake">Open intake</a>';
+    const closed=data.cases.filter(c=>c.stage==="closed");
+    body=searchForm()+section("Active matters",active.length?caseRows(data,active):collectionEmpty("No active matters in this view.",casesClipped?"Search the register to find older matters.":"An inquiry becomes an active matter after conflict and engagement review."),'',casesClipped?'Counts and rows reflect loaded records.':active.length?active.length+" "+(active.length===1?'open matter':'open matters')+".":"")+archive("Closed matters",closed,caseRows(data,closed));
   }else if(route==="matter"){
     const c=find(data,selected);
     if(!c){title="Matter unavailable";body=empty("This matter is not available to your account. Select a matter from the list.");}
@@ -60,25 +82,25 @@ export function renderOffice(data,route,selected,notice){
        section("Matter activity",activityRows(data.activity.filter(x=>x.case_id===c.id)));
     }
   }else if(route==="docket"){
-    intro="Verify legal dates against their original source before relying on them.";actions=active.length?btn("Add work","work.create","",true):"";
-    body=section("Dates awaiting confirmation",workRows(data,work.filter(w=>w.state==="proposed")))+section("Overdue",workRows(data,overdue))+section("Upcoming and today",workRows(data,upcoming))+section("Undated tasks",workRows(data,work.filter(w=>!w.due)))+section("Completed",workRows(data,data.work.filter(w=>w.state==="done")))+'<div class="context-tools"><a href="https://calendar.google.com/" target="_blank" rel="noopener noreferrer">Open Google Calendar ↗</a></div>';
+    intro="Dates in Manila time. Confirm proposed dates against their source.";actions=active.length?btn("Add work","work.create","",true):"";
+    const completed=data.work.filter(w=>w.state==="done");
+    body=(overdue.length?section("Overdue",workRows(data,overdue,d),'',"Confirmed dates and open tasks requiring attention."):"")+(proposed.length?section("Awaiting confirmation",workRows(data,proposed,d),'',"Check the original source before confirming a legal date."):"")+(upcoming.length?section("Today & upcoming",workRows(data,upcoming,d)):"")+(undated.length?section("Without a date",workRows(data,undated,d)):"")+
+      (!work.length?collectionEmpty("No open docket items in this view.",workClipped?"Older records are retained outside the loaded set.":active.length?"Add a task, deadline, hearing or appointment to an active matter.":"Open a matter through intake before adding dates and tasks.",!active.length?'<a class="office-link" href="#intake">Open intake</a>':""):"")+archive("Completed work",completed,workRows(data,completed,d))+'<div class="context-tools"><a href="https://calendar.google.com/" target="_blank" rel="noopener noreferrer">Open Google Calendar ↗</a></div>';
   }else if(route==="documents"){
     intro="Working drafts and notes remain internal unless counsel expressly releases a separate snapshot.";actions=active.length?btn("Add note or draft","entry.document","",true):"";
     body=section("Document register",'<p class="office-form-note">PDF, PNG and JPEG · 2 MiB per file. '+e(size(data.file_bytes||0))+' of 20 MiB allocated. Files are downloadable, not rendered inline.</p>'+fileRows(data,data.files),active.length?btn("Upload document","file.add","",true):"")+
       section("Private working records",entries(data,data.entries.filter(x=>["note","draft"].includes(x.kind))))+
       section("Google files & folders",linkRows(data,data.links)+'<div class="context-tools"><a href="https://drive.google.com/" target="_blank" rel="noopener noreferrer">Open Drive ↗</a><a href="https://docs.google.com/document/" target="_blank" rel="noopener noreferrer">Open Docs ↗</a></div>',active.length?btn("Add Google reference","google.add","",true):"");
   }else if(route==="workspace"){
-    intro="Working files and folders, organized by matter.";
-    actions=active.length?btn("Link Google file","google.add","",true):"";
-    body=section("Matter-linked files",linkRows(data,data.links))+
-      workspaceTools();
+    intro="Your working files, kept close to the matter.";
+    actions=active.length&&data.links.length?btn("Link Google file","google.add","",true):"";
+    body='<p class="google-reference-note">Saved links open in Google with their existing sharing permissions. Files, email and calendars are not synced here.</p>'+section("Matter links",data.links.length?linkRows(data,data.links):collectionEmpty("Keep the working file with its matter.",active.length?"Save a link to a Google document, spreadsheet, presentation or Drive folder.":"After opening a matter, add its Google files and folders here.",active.length?btn("Link Google file","google.add","",true):'<a class="office-link" href="#intake">Open intake</a>'))+workspaceTools();
   }else if(route==="billing"){
     const fees=data.entries.filter(x=>x.kind==="fee"),expenses=data.entries.filter(x=>x.kind==="expense");
     intro="Recorded fees and expenses are internal; this is not a payment collection service.";actions=active.length?btn("Record fee or expense","entry.ledger","",true):"";
     body='<dl class="ledger-summary"><div><dt>Recorded fees</dt><dd>'+e(pesos(fees.reduce((sum,x)=>sum+Number(x.amount||0),0)))+'</dd></div><div><dt>Recorded expenses</dt><dd>'+e(pesos(expenses.reduce((sum,x)=>sum+Number(x.amount||0),0)))+'</dd></div></dl><p class="office-form-note">Totals reflect loaded entries, not balances paid or outstanding.</p>'+section("Recorded professional fees",entries(data,fees))+section("Recorded expenses",entries(data,expenses));
   }
-  const clipped=Number(data.case_count)>data.cases.length||Number(data.work_count)>data.work.length||Number(data.entry_count)>data.entries.length;
-  return '<header class="office-page-head"><div><h1>'+e(title)+'</h1><p>'+e(intro)+'</p></div><div class="office-button-row">'+actions+'<button type="button" class="text-button" data-op="refresh">Refresh</button></div></header>'+notice+(clipped?'<p class="review-notice">Showing the latest bounded set of records. Older records are retained.</p>':"")+body+'<output id="portal-message" role="status"></output>';
+  return '<header class="office-page-head'+(route==="office"?' desk-page-head':'')+'"><div class="office-heading-copy">'+(kicker?'<p class="office-kicker">'+e(kicker)+'</p>':'')+'<h1>'+e(title)+'</h1>'+(intro?'<p>'+e(intro)+'</p>':'')+'</div><div class="office-button-row">'+actions+'<button type="button" class="text-button refresh-button" data-op="refresh" aria-label="Refresh records"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true"><path d="M19.2 8a8 8 0 1 0 .6 6M19 3v5h-5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Refresh</span></button></div></header>'+notice+(clipped?'<p class="review-notice">Showing a limited set of records. Counts reflect loaded records; older records are retained. Search the matter register to find older files.</p>':"")+body+'<output id="portal-message" role="status"></output>';
 }
 export function formFor(data,op,id){
  const c=find(data,id),w=data.work.find(x=>x.id===id);
