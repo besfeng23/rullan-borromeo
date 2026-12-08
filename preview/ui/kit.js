@@ -307,7 +307,8 @@ export const secondaryNav = [
   ["settings", "Settings", "settings"],
 ];
 export const sampleNav = () =>
-  '<button class="sample-control" type="button" data-act="sample"><i aria-hidden="true"></i>Workspace status' +
+  '<button class="sample-control" type="button" data-act="sample"><i aria-hidden="true"></i>' +
+  (globalThis.document?.documentElement?.dataset.workspaceStorage === "temporary" ? "Temporary workspace" : "Workspace status") +
   icon("chevron") +
   "</button>";
 export const brand = (sub = "LEGAL PRACTICE") =>

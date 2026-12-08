@@ -24,23 +24,24 @@ import {
 import { publicPage } from "../app/views.mjs";
 import { providerCredit } from "../src/tenant-registry.mjs";
 import { requireThat } from "../app/common.mjs";
-let pg, store, instanceKey;
-async function open(key) {
+let pg, store, instanceKey, instanceTemporary;
+async function open(key, temporary) {
   requireThat(
     /^[a-f\d-]{36}$/.test(key || ""),
     401,
     "Start a fresh demonstration.",
   );
-  if (instanceKey !== key) {
+  if (instanceKey !== key || instanceTemporary !== temporary) {
     if (pg) await pg.close();
-    pg = new PGlite("idb://lp-demo-" + key);
+    pg = temporary ? new PGlite() : new PGlite("idb://lp-demo-" + key);
     instanceKey = key;
+    instanceTemporary = temporary;
     store = { transaction: (fn) => pg.transaction(fn) };
   }
   return pg;
 }
-async function run({ key, path, body }) {
-  await open(key);
+async function run({ key, path, body, temporary = false }) {
+  await open(key, temporary === true);
   const exists = (
     await pg.query("SELECT to_regclass('public.demo_session') AS t")
   ).rows[0]?.t;
@@ -88,7 +89,7 @@ async function run({ key, path, body }) {
   ) {
     await pg.exec(practiceSchema);
     await pg.exec("CHECKPOINT");
-    await pg.syncToFs();
+    if (!instanceTemporary) await pg.syncToFs();
   }
   if (
     !(
@@ -99,7 +100,7 @@ async function run({ key, path, body }) {
   ) {
     await pg.exec(intakeWorkflow);
     await pg.exec("CHECKPOINT");
-    await pg.syncToFs();
+    if (!instanceTemporary) await pg.syncToFs();
   }
   if (
     !(
@@ -110,7 +111,7 @@ async function run({ key, path, body }) {
   ) {
     await pg.exec(googleReferences);
     await pg.exec("CHECKPOINT");
-    await pg.syncToFs();
+    if (!instanceTemporary) await pg.syncToFs();
   }
   const s = (
     await pg.query("SELECT * FROM public.demo_session WHERE expires>now()")
@@ -263,6 +264,16 @@ async function run({ key, path, body }) {
       : officeAction(db, ctx, body.op, body);
   });
 }
+// Initialization can reject asynchronously before a query returns.
+self.addEventListener("unhandledrejection", (event) => {
+  event.preventDefault();
+  self.postMessage({ fatal: true, code: storageFailure(event.reason) ? "storage_unavailable" : "engine_failed" });
+});
+function storageFailure(error) {
+  return /indexeddb|\bidb\b|quotaexceeded|invalidstateerror|securityerror|notallowederror/i.test(
+    String(error?.name || "") + " " + String(error?.message || "")
+  );
+}
 let chain = Promise.resolve();
 self.onmessage = (ev) => {
   const m = ev.data;
@@ -271,7 +282,7 @@ self.onmessage = (ev) => {
       const result = await run(m);
       if (pg && ["start", "action", "switch", "inquiry"].includes(m.path)) {
         await pg.exec("CHECKPOINT");
-        await pg.syncToFs();
+        if (!instanceTemporary) await pg.syncToFs();
       }
       self.postMessage({ id: m.id, result });
     } catch (err) {
@@ -283,6 +294,7 @@ self.onmessage = (ev) => {
             ? "A matching record already exists."
             : "The demonstration could not complete this request.",
         status: err.status || 400,
+        code: !m.temporary && storageFailure(err) ? "storage_unavailable" : "request_failed",
       });
     }
   });

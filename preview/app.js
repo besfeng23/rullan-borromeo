@@ -1,4 +1,4 @@
-import { demoCall } from "/assets/demo-transport.js";
+import { demoCall, useTemporaryWorkspace, workspaceStorageMode } from "/assets/demo-transport.js?v=practice-12";
 import {
   el,
   esc,
@@ -159,11 +159,19 @@ async function session(path) {
   } catch (e) {
     if (e.status !== 401) throw e;
     clearFiles();
-    await demoCall("start");
+    try {
+      await demoCall("start");
+    } catch (startError) {
+      // A fresh session has no user-created records. Never replay writes or replace an existing session.
+      if (startError.code !== "storage_unavailable" || workspaceStorageMode() === "temporary") throw startError;
+      useTemporaryWorkspace();
+      await demoCall("start");
+    }
     return await demoCall(path);
   }
 }
 function render() {
+  document.documentElement.dataset.workspaceStorage = workspaceStorageMode();
   if (surface === "public") el("app").innerHTML = publicPage(profile);
   else if (surface === "client") el("app").innerHTML = clientPage(clientShared);
   else if (surface === "office") {
@@ -225,9 +233,17 @@ async function load() {
       clientShared = [];
       surface = "loading";
       el("app").innerHTML =
-        '<main class="loading" id="content" tabindex="-1"><span class="skeleton"></span>Opening ' +
+        '<main class="loading startup-panel" id="content" tabindex="-1"><span class="skeleton" aria-hidden="true"></span><strong>Opening ' +
         (role === "client" ? "client portal" : "workspace") +
-        "…</main>";
+        '…</strong><p>Preparing the case workspace on this device.</p><div id="workspace-recovery" hidden><p>If browser storage is slow or unavailable, use a separate temporary workspace. Saved records will not be erased.</p>' +
+        btn("Open temporary workspace", "temporary-workspace", "", true) +
+        '</div></main>';
+      setTimeout(() => {
+        if (token === routeToken && surface === "loading") {
+          const recovery = el("workspace-recovery");
+          if (recovery) recovery.hidden = false;
+        }
+      }, 4500);
     }
     const before = await session("context");
     if (token !== routeToken) return;
@@ -290,7 +306,8 @@ async function load() {
       esc(e.message) +
       "</p>" +
       btn("Try again", "retry") +
-      "</main>";
+      btn("Open temporary workspace", "temporary-workspace", "", true) +
+      '<p>Temporary records are not saved after closing or reloading. Existing saved records are untouched.</p></main>';
   }
 }
 async function changed(msg) {
@@ -1235,7 +1252,9 @@ function sampleInfo() {
     note(
       "Records stay in this browser. Live accounts and external delivery are not active. Anyone using this browser session can switch views. Do not enter real client information.",
     ) +
-      '<dl class="facts"><div><dt>Storage</dt><dd>This browser session</dd></div><div><dt>Expiry</dt><dd>30 minutes from start</dd></div><div><dt>External delivery</dt><dd>Off</dd></div></dl><h3>Switch view</h3><div class="menu-list">' +
+      '<dl class="facts"><div><dt>Storage</dt><dd>' +
+      (workspaceStorageMode() === "temporary" ? "Temporary memory only · lost on reload" : "This browser session") +
+      '</dd></div><div><dt>Expiry</dt><dd>30 minutes from start</dd></div><div><dt>External delivery</dt><dd>Off</dd></div></dl><h3>Switch view</h3><div class="menu-list">' +
       [
         ["today", "Attorney desk", "brief"],
         ["site", "Attorney profile", "globe"],
@@ -1365,6 +1384,14 @@ async function dispatch(act, id) {
     return;
   }
   if (act === "retry") {
+    await load();
+    return;
+  }
+  if (act === "temporary-workspace" && ["loading", "error"].includes(surface)) {
+    ++routeToken;
+    clearFiles();
+    useTemporaryWorkspace();
+    surface = "loading";
     await load();
     return;
   }

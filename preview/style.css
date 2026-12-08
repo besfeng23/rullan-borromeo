@@ -964,3 +964,9 @@ html.drawer-open body {
   color: var(--navy);
   border-color: #9eadbc;
 }
+
+/* Startup is recoverable on small screens without a Vercel login. */
+.startup-panel { min-height: 72vh; min-height: 72dvh; }
+.startup-panel p, .loading > p { max-width: 340px; line-height: 1.5; }
+#workspace-recovery { max-width: 340px; margin-top: 14px; }
+#workspace-recovery p { margin-bottom: 16px; }

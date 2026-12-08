@@ -341,6 +341,33 @@ try {
  assert.equal(await p.getByText("Synthetic Browser Reviewer",{exact:true}).count(),0,"Reset must remove user-created fixtures");
  await openPrimary(p,"site",/Atty\. Rudeza Sheena A\. Calibugan/i);
  assert.equal(await heading(p,"Attorney credentials").count(),0,"Reset must restore explicit credential opt-in to OFF");
+ stage="mobile startup recovery";
+ const recoveryContext = await browser.newContext({ viewport:{width:390,height:844}, isMobile:true, hasTouch:true });
+ const recoveryPage = await recoveryContext.newPage();
+ let workerLoads = 0;
+ await recoveryPage.route("**/assets/demo/worker.js*", async route => {
+   if (++workerLoads === 1) await route.fulfill({ contentType:"application/javascript", body:"self.onmessage=()=>{};" });
+   else await route.continue();
+ });
+ await recoveryPage.goto(origin + "/#today");
+ await recoveryPage.getByRole("button",{name:"Open temporary workspace",exact:true}).click({timeout:15000});
+ await recoveryPage.getByRole("heading",{name:"Desk",exact:true}).waitFor({timeout:45000});
+ assert.equal(await recoveryPage.locator("html").getAttribute("data-workspace-storage"),"temporary");
+ await recoveryContext.close();
+ const blockedContext = await browser.newContext({ viewport:{width:390,height:844}, isMobile:true, hasTouch:true });
+ const blockedPage = await blockedContext.newPage();
+ await blockedPage.addInitScript(() => {
+   const get = Storage.prototype.getItem;
+   Storage.prototype.getItem = function(k) {
+     if (k === "lp-demo-browser-v1" || k === "lp-calibugan-reference-v1") throw new DOMException("Blocked","SecurityError");
+     return get.call(this,k);
+   };
+ });
+ await blockedPage.goto(origin + "/#today");
+ await blockedPage.getByRole("heading",{name:"Desk",exact:true}).waitFor({timeout:45000});
+ assert.equal(await blockedPage.locator("html").getAttribute("data-workspace-storage"),"temporary");
+ await blockedContext.close();
+ receipts.push({flow:"mobile silent-worker and blocked-storage recovery",passed:true});
  assert.deepEqual(errors,[],"No browser console or page errors");
  console.log("Calibugan browser acceptance passed on desktop, iPad, and iPhone sizes, including the sample legal release workflow.");
 } catch(e) {
