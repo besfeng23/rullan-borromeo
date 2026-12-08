@@ -87,6 +87,15 @@ try {
    receipts.push({device,route,...dims});
    if(["today","matters","calendar","clients","site","client"].includes(route)) await capture(p,device+"-"+route);
   }
+  stage=device+" public homepage default";
+  await p.goto(origin + "/");
+  await pageHeading(p,/Atty\. Rudeza Sheena A\. Calibugan/i).waitFor();
+  assert.equal(await p.locator('[data-surface="office"]').count(),0);
+  await widthCheck(p,"public homepage",device);
+  await capture(p,device+"-homepage");
+  await btn(p,"Attorney workspace").click();
+  await pageHeading(p,"Desk").waitFor();
+  await p.locator('html[data-workspace-connection="ready"]').waitFor({timeout:45000});
   stage=device+" decision order";
   await openPrimary(p,"today",/^Desk$/i);
   const review=p.getByTestId("first-decision");

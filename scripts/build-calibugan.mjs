@@ -1,6 +1,7 @@
 import { mkdir, copyFile, cp, readdir, readFile, writeFile } from "node:fs/promises";
 import { buildDemo } from "./build-demo.mjs";
 import { buildSample } from "./build-sample.mjs";
+import { publicPage } from "../preview/ui/pages.js";
 await mkdir("dist/assets", { recursive: true });
 await buildDemo();
 await buildSample();
@@ -12,6 +13,13 @@ for (const entry of await readdir("preview", { withFileTypes: true })) {
   if (entry.isFile() && /\.(html|js|css)$/.test(entry.name))
     await copyFile("preview/" + entry.name, "dist/" + entry.name);
 }
+// Render the public identity at build time: no database or JS startup gate.
+// Convert the three access actions to ordinary links for the initial HTML.
+const index = await readFile("dist/index.html", "utf8");
+const initialLanding = publicPage().replace(/<button type="button" data-act="surface" data-id="(client|today)"([^>]*)>([\s\S]*?)<\/button>/g, '<a href="/#$1" data-act="surface" data-id="$1"$2>$3</a>');
+const placeholder = /<main class="loading" id="content" tabindex="-1">[\s\S]*?<\/main>/;
+if (!placeholder.test(index)) throw Error("Missing landing build marker");
+await writeFile("dist/index.html", index.replace(placeholder, () => initialLanding));
 await copyFile("web/demo-transport.js", "dist/assets/demo-transport.js");
 await cp("notices", "dist/notices", { recursive: true });
 await copyFile(

@@ -1,0 +1,92 @@
+/* Dedicated public-facing identity. Office and client styles are untouched. */
+.counsel-home { --paper:#f6f4ef; --ink:#182c30; --green:#203b36; --rule:#d5d4c9; --accent:#ac7950; min-height:100vh; background:var(--paper); color:var(--ink); font-family:var(--sans); }
+.counsel-home * { box-sizing:border-box; }
+.counsel-wrap { width:min(1180px,calc(100% - 112px)); margin-inline:auto; }
+.counsel-header { border-bottom:1px solid var(--rule); }
+.counsel-nav { min-height:88px; display:flex; justify-content:space-between; align-items:center; gap:26px; }
+.counsel-wordmark { color:var(--ink); text-decoration:none; display:flex; flex-direction:column; flex:none; gap:6px; }
+.counsel-wordmark strong { font:700 22px/1 var(--sans); letter-spacing:.115em; }
+.counsel-wordmark strong span { color:#a56d42; }
+.counsel-wordmark small { font:600 9px/1.2 var(--sans); letter-spacing:.2em; }
+.counsel-nav-main,.counsel-nav-access { display:flex; align-items:center; gap:24px; }
+.counsel-home .link-btn { color:inherit; font-size:13px; font-weight:600; min-height:44px; }
+.counsel-nav-access .link-btn:last-child { border:1px solid #73817b; padding:0 13px; }
+.counsel-hero { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(310px,1fr); gap:clamp(48px,8vw,116px); padding-block:clamp(60px,8vw,120px) clamp(62px,8vw,104px); align-items:center; }
+.counsel-intro { min-width:0; }
+.counsel-eyebrow { display:flex; align-items:center; gap:9px; font:650 10px/1.5 var(--sans); letter-spacing:.15em; color:#52635b; margin:0; text-transform:uppercase; }
+.counsel-eyebrow>span { width:23px; height:1px; background:#a56d42; flex:none; }
+.counsel-home .counsel-hero h1 { color:var(--ink); font:450 clamp(48px,5.9vw,85px)/.99 var(--serif); letter-spacing:-.052em; margin:25px 0 18px; max-width:12ch; overflow-wrap:normal; }
+.counsel-hero h1 span { display:block; color:#365249; }
+.counsel-profession { font:600 13px/1.45 var(--sans); color:#52635b; margin:0; }
+.counsel-intro-rule { width:54px; height:2px; background:#b07f52; margin:29px 0 22px; }
+.counsel-lede { color:#384944; font:420 clamp(17px,1.6vw,21px)/1.55 var(--sans); max-width:39ch; margin:0 0 26px; }
+.counsel-actions { display:flex; flex-wrap:wrap; align-items:center; gap:9px 20px; }
+.counsel-home .btn.primary { background:#203b36; border:1px solid #203b36; border-radius:2px; color:#fffdf4; min-height:51px; padding-inline:19px; }
+.counsel-home .btn.primary:hover { background:#34564d; }
+.counsel-disclaimer { display:flex; align-items:flex-start; gap:8px; color:#56635d; font:450 12px/1.5 var(--sans); margin:15px 0 0; max-width:43ch; }
+.counsel-disclaimer svg { width:14px; height:14px; flex:none; margin-top:2px; }
+.counsel-entry { background:#203b36; color:#f9f6ea; padding:clamp(23px,3vw,40px); min-width:0; position:relative; }
+.counsel-entry-kicker { display:flex; justify-content:space-between; gap:8px; font:600 10px/1.5 var(--sans); letter-spacing:.15em; color:#c9d0c0; margin:0; border-bottom:1px solid #687d70; padding-bottom:18px; }
+.counsel-entry-kicker span { color:#c9aa80; }
+.counsel-home .counsel-entry h2 { font:450 clamp(36px,3.5vw,52px)/1.02 var(--serif); letter-spacing:-.035em; color:#f9f6ea; margin:27px 0 30px; }
+.counsel-entry-links { border-top:1px solid #687d70; }
+.counsel-entry-links button,.counsel-entry-links a { display:grid; grid-template-columns:23px minmax(0,1fr) 17px; align-items:center; gap:12px; color:inherit; background:transparent; border:0; border-bottom:1px solid #687d70; width:100%; text-align:left; text-decoration:none; min-height:80px; padding:14px 0; }
+.counsel-entry-links button:hover,.counsel-entry-links a:hover { background:#294740; }
+.counsel-entry-number { align-self:start; padding-top:4px; color:#c8ac86; font-size:11px; font-variant-numeric:tabular-nums; }
+.counsel-entry-links strong { display:block; font:650 15px/1.35 var(--sans); }
+.counsel-entry-links small { display:block; color:#ced8cd; font:400 12px/1.5 var(--sans); margin-top:4px; }
+.counsel-entry-links svg { width:16px; height:16px; color:#d6b88c; }
+.counsel-entry-foot { margin:23px 0 0; color:#d0d9ce; font:600 9px/1.5 var(--sans); letter-spacing:.12em; display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.counsel-entry-foot span { width:12px; height:1px; background:#c9aa80; }
+.counsel-process { background:#eaece4; border-block:1px solid #d6dbcf; padding:70px 0; scroll-margin-top:20px; }
+.counsel-process-grid,.counsel-prep { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:clamp(32px,8vw,105px); }
+.counsel-home .counsel-process h2,.counsel-home .counsel-prep h2 { font:450 clamp(34px,4.3vw,58px)/1.04 var(--serif); letter-spacing:-.04em; color:var(--ink); margin:15px 0 14px; }
+.counsel-section-lede { max-width:35ch; font-size:15px; line-height:1.6; color:#4d5c54; }
+.counsel-steps { padding:0; margin:0; list-style:none; border-top:1px solid #bcc6b7; }
+.counsel-steps li { display:grid; grid-template-columns:30px minmax(0,1fr); gap:14px; padding:19px 0; border-bottom:1px solid #bcc6b7; }
+.counsel-index { font:600 12px/1.5 var(--sans); color:#79583c; }
+.counsel-steps h3 { font:650 16px/1.35 var(--sans); margin:0 0 5px; }
+.counsel-steps p,.counsel-faq p,.counsel-checklist { font:420 14px/1.6 var(--sans); color:#45564e; margin:0; }
+.counsel-prep { padding-block:68px; scroll-margin-top:20px; }
+.counsel-checklist { padding-left:18px; margin-top:20px; }
+.counsel-checklist li+li { margin-top:7px; }
+.counsel-faq>.counsel-eyebrow { margin-bottom:16px; }
+.counsel-faq details { border-top:1px solid var(--rule); }
+.counsel-faq details:last-child { border-bottom:1px solid var(--rule); }
+.counsel-faq summary { display:flex; align-items:center; justify-content:space-between; min-height:59px; cursor:pointer; list-style:none; font-size:14px; font-weight:600; gap:14px; padding:12px 0; }
+.counsel-faq summary::-webkit-details-marker { display:none; }
+.counsel-faq summary svg { width:15px; height:15px; flex:none; }
+.counsel-faq details[open] summary svg { transform:rotate(45deg); }
+.counsel-faq details p { padding-bottom:18px; }
+.counsel-credentials { padding-bottom:40px; }
+.counsel-footer { border-top:1px solid var(--rule); padding:29px 0; }
+.counsel-footer .counsel-wrap { display:flex; align-items:center; justify-content:space-between; gap:18px; }
+.counsel-footer strong { font-size:16px; letter-spacing:.13em; }
+.counsel-footer p { font-size:12px; margin:7px 0 0; color:#52635b; }
+.counsel-footer-access { display:flex; gap:17px; }
+@media(max-width:1000px) { .counsel-wrap { width:calc(100% - 64px); } .counsel-nav-main { display:none; } .counsel-hero { gap:32px; } }
+@media(max-width:700px) {
+ .counsel-wrap { width:calc(100% - 40px); }
+ .counsel-nav { min-height:86px; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; }
+ .counsel-wordmark strong { font-size:17px; letter-spacing:.08em; }
+ .counsel-wordmark small { font-size:7px; letter-spacing:.10em; }
+ .counsel-nav-access { flex-direction:column; align-items:flex-end; gap:0; }
+ .counsel-nav-access .link-btn { font-size:11px; min-height:36px; }
+ .counsel-nav-access .link-btn:last-child { border:0; padding:0; }
+ .counsel-hero { grid-template-columns:minmax(0,1fr); padding-block:35px 42px; gap:32px; }
+ .counsel-home .counsel-hero h1 { font-size:clamp(43px,11vw,65px); margin:19px 0 12px; }
+ .counsel-eyebrow { font-size:9px; letter-spacing:.10em; }
+ .counsel-intro-rule { margin:19px 0 15px; }
+ .counsel-lede { font-size:16px; margin-bottom:18px; }
+ .counsel-actions { align-items:flex-start; gap:2px 12px; }
+ .counsel-actions .link-btn { font-size:12px; }
+ .counsel-disclaimer { margin-top:10px; }
+ .counsel-entry { padding:23px; }
+ .counsel-entry h2 { margin:20px 0 22px; }
+ .counsel-entry-links button,.counsel-entry-links a { min-height:72px; }
+ .counsel-process,.counsel-prep { padding-block:38px; }
+ .counsel-process-grid,.counsel-prep { grid-template-columns:minmax(0,1fr); gap:24px; }
+ .counsel-footer .counsel-wrap { display:block; }
+ .counsel-footer-access { flex-wrap:wrap; margin-top:14px; }
+}
+@media(max-width:350px) { .counsel-wrap { width:calc(100% - 32px); } .counsel-home .counsel-hero h1 { font-size:40px; } }

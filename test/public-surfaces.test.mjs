@@ -10,6 +10,9 @@ test("landing explains inquiry-review steps without inventing practice claims or
   assert.match(page,/data-id="intake-process"/);
   assert.match(page,/data-id="intake-preparation"/);
   assert.match(page,/data-act="surface" data-id="client"/);
+  assert.match(page,/data-act="surface" data-id="today"/);
+  assert.match(page,/counsel-home/);
+  assert.doesNotMatch(page,/landing-emblem|landing-mast/);
   assert.doesNotMatch(page,/Do not display|Practice focus|Firm name pending approval/);
   const verified = publicPage({mode:"firm",displayName:"Approved Practice Name",
     credentialsOptIn:true, credentials:[{label:"Credential",value:"Approved credential"}]});

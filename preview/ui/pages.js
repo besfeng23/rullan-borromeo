@@ -1071,124 +1071,68 @@ export function collections(m, s) {
 }
 export function publicPage(profile = {}) {
   const pub = profile || {};
-  const credentials =
-    pub.credentialsOptIn && Array.isArray(pub.credentials)
-      ? pub.credentials.filter((x) => x?.label && x?.value)
-      : [];
-  const approvedFirm =
-    pub.mode === "firm" && pub.displayName && pub.displayName !== fullName
-      ? pub.displayName
-      : "";
-  const space = fullName.lastIndexOf(" ");
-  const given = fullName.slice(0, space);
-  const join = given.lastIndexOf(" ", given.lastIndexOf(" ") - 1);
+  const credentials = pub.credentialsOptIn && Array.isArray(pub.credentials)
+    ? pub.credentials.filter(x => x?.label && x?.value) : [];
+  const approvedFirm = pub.mode === "firm" && pub.displayName && pub.displayName !== fullName ? pub.displayName : "";
+  const jump = (name, id) => link(name, "public-jump", id);
   const steps = [
-    [
-      "Describe the inquiry",
-      "Start with a short description and the names of the people or organizations involved.",
-    ],
-    [
-      "Check for conflicts",
-      "The attorney reviews the parties before deciding whether to take the matter forward.",
-    ],
-    [
-      "Agree on the next step",
-      "A consultation or engagement is arranged separately. Sending an inquiry alone does not establish representation.",
-    ],
+    ["01", "Tell us what brings you here.", "Identify the parties, the circumstances and any important dates."],
+    ["02", "Allow time for review.", "Counsel reviews the information for potential conflicts before any engagement."],
+    ["03", "Establish the next step.", "A consultation and the terms of representation are arranged separately."],
   ];
   const questions = [
-    [
-      "Can I book an appointment here?",
-      "No. This page is not accepting live inquiries or bookings. The form saves only in your browser and does not contact the attorney.",
-    ],
-    [
-      "Should I upload my documents?",
-      "No. Prepare a list of what you have, but keep the documents and confidential details with you until the office asks for them through an agreed channel.",
-    ],
-    [
-      "Where do clients see an update?",
-      "The client portal shows only updates, dates, and documents an attorney specifically releases to the intended recipient. Live client accounts are not active here.",
-    ],
+    ["Can I book an appointment here?", "This page is not accepting live inquiries or bookings. The form saves only in your browser and does not contact the attorney."],
+    ["Should I upload my documents?", "No. Prepare a list of your documents and keep them confidential until an agreed channel is established."],
+    ["How do I access case updates?", "The client portal contains only records expressly released by the attorney to the intended recipient. Live client accounts are not active here."],
   ];
-  const jump = (name, id) => link(name, "public-jump", id);
   return `
-    <div data-surface="public" class="public-site calibugan-landing">
-      <header class="landing-header">
-        <div class="landing-frame landing-top">
-          ${brand("ATTORNEY AT LAW")}
-          <nav aria-label="Attorney profile" class="landing-nav">
-            ${jump("How it works", "intake-process")}
-            ${jump("What to prepare", "intake-preparation")}
-          </nav>
+    <div data-surface="public" class="public-site counsel-home">
+      <header class="counsel-header"><div class="counsel-wrap counsel-nav">
+        <a class="counsel-wordmark" href="/#site" aria-label="Calibugan legal practice home"><strong>CALIBUGAN<span>.</span></strong><small>LEGAL PRACTICE · BOHOL</small></a>
+        <nav class="counsel-nav-main" aria-label="Public navigation">
+          ${jump("Consultations", "intake-process")}
+          ${jump("Preparation", "intake-preparation")}
+        </nav>
+        <div class="counsel-nav-access">
           ${link("Client portal", "surface", "client", "chevron")}
+          ${link("Attorney workspace", "surface", "today", "chevron")}
         </div>
-      </header>
+      </div></header>
       <main id="content" tabindex="-1">
-        <div class="landing-frame">
-          <section class="landing-hero" aria-labelledby="landing-title">
-            <div class="landing-intro">
-              <p class="landing-kicker"><span aria-hidden="true"></span>Tagbilaran City, Bohol</p>
-              <h1 id="landing-title">${esc(given.slice(0, join))} <span class="landing-name-tail"><span class="landing-name-unit">${esc(given.slice(join + 1))}</span> ${esc(fullName.slice(space + 1))}</span></h1>
-              <p class="landing-profession">Member of the Philippine Bar${approvedFirm ? " · " + esc(approvedFirm) : ""}</p>
-              <p class="landing-lede">If you have a legal concern, start with who’s involved and what needs attention. The attorney reviews that information before any consultation is arranged.</p>
-              <div class="landing-actions">
-                ${btn("Open inquiry form", "inquiry", "", true, "arrow")}
-                ${jump("How inquiries are reviewed", "intake-process")}
-              </div>
-              <p class="landing-status">${icon("lock")} Not accepting live inquiries. Do not enter confidential information.</p>
+        <section class="counsel-hero counsel-wrap" aria-labelledby="landing-title">
+          <div class="counsel-intro">
+            <p class="counsel-eyebrow"><span></span> INDEPENDENT COUNSEL / TAGBILARAN CITY</p>
+            <h1 id="landing-title">Atty. Rudeza Sheena A. <span>Calibugan</span></h1>
+            <p class="counsel-profession">Member of the Philippine Bar${approvedFirm ? " · " + esc(approvedFirm) : ""}</p>
+            <div class="counsel-intro-rule"></div>
+            <p class="counsel-lede">Every legal matter begins with understanding the circumstances, the people involved, and the next steps available.</p>
+            <div class="counsel-actions">${btn("Open inquiry form", "inquiry", "", true, "arrow")} ${jump("How inquiries are reviewed", "intake-process")}</div>
+            <p class="counsel-disclaimer">${icon("lock")} <span>Not accepting live inquiries. Please do not enter confidential information.</span></p>
+          </div>
+          <aside class="counsel-entry" aria-label="Legal practice access">
+            <p class="counsel-entry-kicker">CALIBUGAN / LEGAL DESK <span>01</span></p>
+            <h2>A clear point<br>of contact.</h2>
+            <div class="counsel-entry-links">
+              <button type="button" data-act="public-jump" data-id="intake-preparation"><span class="counsel-entry-number">01</span><span><strong>New to the practice</strong><small>Prepare for a first consultation</small></span>${icon("chevron")}</button>
+              <button type="button" data-act="surface" data-id="client"><span class="counsel-entry-number">02</span><span><strong>Existing client</strong><small>Review released case updates</small></span>${icon("chevron")}</button>
+              <button type="button" data-act="surface" data-id="today"><span class="counsel-entry-number">03</span><span><strong>Attorney workspace</strong><small>Matters, docket and office records</small></span>${icon("chevron")}</button>
             </div>
-            <aside class="landing-mast" aria-label="Initial inquiry">
-              <div class="landing-mast-border" aria-hidden="true"></div>
-              <div class="landing-mast-top">CALIBUGAN <span>BOHOL</span></div>
-              <svg class="landing-emblem" viewBox="0 0 320 214" aria-hidden="true" fill="none">
-                <g stroke="currentColor" opacity=".4"><path d="M25 107h270M160 21v172M56 41h208v132H56z"/><circle cx="160" cy="107" r="75"/><circle cx="160" cy="107" r="92" stroke-dasharray="2 8"/><path d="M65 45l190 124m0-124L65 169"/></g>
-                <text x="159" y="148" text-anchor="middle" class="landing-emblem-letter" fill="currentColor">C</text>
-                <circle cx="211" cy="148" r="3.5" fill="currentColor"/>
-              </svg>
-              <div class="landing-mast-copy"><p>BEFORE THE FIRST CONSULTATION</p><h2>What happened?<br> Who is involved?</h2></div>
-            </aside>
-          </section>
-          <section id="intake-process" tabindex="-1" class="landing-section" aria-labelledby="landing-process-title">
-            <div class="landing-section-title">
-              <p class="landing-kicker"><span aria-hidden="true"></span>Consultation process</p>
-              <h2 id="landing-process-title">From inquiry to a decision.</h2>
-            </div>
-            <ol class="landing-steps">
-              ${steps.map(([title, copy], i) => `<li><span class="landing-step-index" aria-hidden="true">0${i + 1}</span><h3>${title}</h3><p>${copy}</p></li>`).join("")}
-            </ol>
-          </section>
-          <section id="intake-preparation" tabindex="-1" class="landing-prep" aria-labelledby="landing-prep-title">
-            <div class="landing-prep-copy">
-              <p class="landing-kicker"><span aria-hidden="true"></span>Before you begin</p>
-              <h2 id="landing-prep-title">What to prepare.</h2>
-              <ul><li>Names of the people or organizations involved</li><li>A short timeline, including any dates that matter</li><li>A list of relevant documents, without attaching them</li></ul>
-            </div>
-            <div class="landing-faq" aria-label="Common questions">
-              ${questions.map(([title, copy]) => `<details><summary>${title}${icon("plus")}</summary><p>${copy}</p></details>`).join("")}
-            </div>
-          </section>
-          ${
-            credentials.length
-              ? group(
-                  "Attorney credentials",
-                  '<dl class="facts">' +
-                    credentials
-                      .map(
-                        (x) =>
-                          "<div><dt>" +
-                          esc(x.label) +
-                          "</dt><dd>" +
-                          esc(x.value) +
-                          "</dd></div>",
-                      )
-                      .join("") +
-                    "</dl>",
-                )
-              : ""
-          }
-        </div>
+            <p class="counsel-entry-foot">TAGBILARAN CITY <span></span> BOHOL, PHILIPPINES</p>
+          </aside>
+        </section>
+        <section class="counsel-process" id="intake-process" tabindex="-1" aria-labelledby="landing-process-title">
+          <div class="counsel-wrap counsel-process-grid">
+            <div><p class="counsel-eyebrow"><span></span> THE FIRST CONVERSATION</p><h2 id="landing-process-title">An informed<br>beginning.</h2><p class="counsel-section-lede">Before representation, counsel must understand the matter and check for conflicts.</p></div>
+            <ol class="counsel-steps">${steps.map(([n,title,copy]) => `<li><span class="counsel-index">${n}</span><div><h3>${title}</h3><p>${copy}</p></div></li>`).join("")}</ol>
+          </div>
+        </section>
+        <section class="counsel-wrap counsel-prep" id="intake-preparation" tabindex="-1" aria-labelledby="landing-prep-title">
+          <div><p class="counsel-eyebrow"><span></span> PREPARATION</p><h2 id="landing-prep-title">Bring the facts.<br>Keep the details private.</h2><ul class="counsel-checklist"><li>Names of the people and organizations involved</li><li>A brief timeline and relevant dates</li><li>A list of supporting records, without attachments</li></ul></div>
+          <div class="counsel-faq"><p class="counsel-eyebrow">FREQUENTLY ASKED</p>${questions.map(([title,copy])=>`<details><summary>${title}${icon("plus")}</summary><p>${copy}</p></details>`).join("")}</div>
+        </section>
+        ${credentials.length ? `<div class="counsel-wrap counsel-credentials">${group("Attorney credentials", '<dl class="facts">' + credentials.map(x => "<div><dt>"+esc(x.label)+"</dt><dd>"+esc(x.value)+"</dd></div>").join("") + "</dl>")}</div>` : ""}
       </main>
-      <footer class="landing-footer"><div class="landing-frame"><span>Calibugan · Tagbilaran City, Bohol</span>${sampleNav()}</div></footer>
+      <footer class="counsel-footer"><div class="counsel-wrap"><div><strong>CALIBUGAN.</strong><p>Tagbilaran City, Bohol, Philippines</p></div><div class="counsel-footer-access">${link("Client portal", "surface", "client")} ${link("Attorney workspace", "surface", "today")}</div></div></footer>
     </div>`;
 }
 

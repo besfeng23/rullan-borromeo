@@ -1,5 +1,5 @@
-import { demoCall, useTemporaryWorkspace, workspaceStorageMode } from "/assets/demo-transport.js?v=practice-13";
-import startupModel from "/assets/demo/startup-model.js?v=practice-13";
+import { demoCall, useTemporaryWorkspace, workspaceStorageMode } from "/assets/demo-transport.js?v=practice-14";
+import startupModel from "/assets/demo/startup-model.js?v=practice-14";
 import {
   el,
   esc,
@@ -114,7 +114,7 @@ const activeRoutes = [
 ];
 function readRoute() {
   const [original, raw = ""] = location.hash.slice(1).split("/");
-  let r = original || "today",
+  let r = original || "site",
     id = raw;
   if (r === "calendar") {
     r = "docket";
@@ -257,12 +257,18 @@ async function load({ retry = false } = {}) {
       profile = {};
       clearFiles();
       render();
-      await initialContext();
-      if (token !== routeToken) return;
-      const p = await demoCall("public-profile");
-      if (token !== routeToken) return;
-      profile = p;
-      render();
+      // The landing page remains usable even if the local sample engine fails.
+      // Preserve explicitly published credential settings when available.
+      void (async () => {
+        try {
+          await initialContext();
+          if (token !== routeToken) return;
+          const p = await demoCall("public-profile");
+          if (token !== routeToken || surface !== "public") return;
+          profile = p;
+          render();
+        } catch { /* public identity is already rendered; no private fallback data */ }
+      })();
       return;
     }
     // Get context, switch to the desired boundary, then load the projected model. Never fetch an office model for a public or client route.
@@ -457,6 +463,7 @@ function requestInfo() {
     async (b) => {
       if (!/^[^@\s]+@[^@\s]+\.(example|test)$/i.test(b.email))
         throw Error("Use a fictional email ending in .example or .test.");
+      if (pub) await initialContext();
       const r = await demoCall("inquiry", {
         ...b,
         parties: b.parties
