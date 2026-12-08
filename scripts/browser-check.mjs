@@ -411,13 +411,19 @@ try {
  stage="independent authenticated portal UI";
  const secureContext=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
  const securePage=await secureContext.newPage(); current=securePage;
- let authenticated=false,releaseRows=[],caseRows=[],workRows=[],entryRows=[],fileRows=[],linkRows=[],officeFailure=false;
+ let authenticated=false,releaseRows=[],caseRows=[],workRows=[],entryRows=[],fileRows=[],linkRows=[],officeFailure=false,delayedOfficeFailure=null;
  
  const reviewId="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
  let workerRequests=0;
  await securePage.route("**/assets/demo/worker.js*",route=>{workerRequests++;return route.abort();});
  await securePage.route("**/api/client-portal",async route=>{
    const b=route.request().postDataJSON();let data={};
+   if(delayedOfficeFailure&&["office","office.detail"].includes(b.op)){
+     const delayed=delayedOfficeFailure;delayedOfficeFailure=null;
+     delayed.started();await delayed.release;
+     await route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({error:"Superseded matters request failed."})});
+     return;
+   }
    if(officeFailure&&["office","office.detail"].includes(b.op)){
      officeFailure=false;
      await route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({error:"Records are temporarily unavailable."})});
@@ -503,6 +509,29 @@ try {
    await widthCheck(securePage,"empty "+destination,"mobile");
    await capture(securePage,"mobile-empty-"+destination.toLowerCase());
  }
+ stage="authenticated navigation ignores a superseded request failure (mock transport)";
+ let signalDelayedStart,releaseDelayedFailure;
+ const delayedStarted=new Promise(resolve=>{signalDelayedStart=resolve;});
+ const delayedRelease=new Promise(resolve=>{releaseDelayedFailure=resolve;});
+ delayedOfficeFailure={started:signalDelayedStart,release:delayedRelease};
+ await goPractice("Matters");
+ await delayedStarted;
+ const delayedResponse=securePage.waitForResponse(response=>response.url().endsWith("/api/client-portal")&&response.status()===503);
+ try{
+   const destinationResponse=securePage.waitForResponse(response=>response.url().endsWith("/api/client-portal")&&response.status()===200&&response.request().postDataJSON()?.op==="office");
+   await goPractice("Docket");
+   await (await destinationResponse).finished();
+   await securePage.getByRole("heading",{name:"No open docket items in this view.",exact:true}).waitFor();
+   await securePage.waitForFunction(()=>location.hash==="#docket"&&document.activeElement?.id==="portal-main");
+ }finally{releaseDelayedFailure();}
+ await (await delayedResponse).finished();
+ await securePage.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ assert.equal(new URL(securePage.url()).hash,"#docket");
+ assert.equal(await securePage.getByRole("heading",{name:"No open docket items in this view.",exact:true}).isVisible(),true,"An older failed request must not replace the successfully loaded destination");
+ assert.equal(await securePage.getByText("Superseded matters request failed.",{exact:true}).count(),0);
+ assert.equal(await securePage.evaluate(()=>document.activeElement?.id),"portal-main","A stale rejection must preserve the active route’s focus");
+ receipts.push({flow:"delayed mocked 503 from superseded Matters request preserves loaded Docket, route and focus",passed:true});
+ stage="independent authenticated portal UI";
  await goPractice("Attorney desk");
  await securePage.getByRole("heading",{name:"Your desk",exact:true}).waitFor();
  officeFailure=true;
@@ -547,6 +576,21 @@ try {
  await securePage.getByText("Check filing deadline",{exact:true}).waitFor();
  await widthCheck(securePage,"persistent matter","mobile");
  await capture(securePage,"mobile-persistent-office");
+ await goPractice("Attorney desk");
+ await securePage.getByRole("heading",{name:"Your desk",exact:true}).waitFor();
+ await securePage.getByRole("heading",{name:"Check filing deadline",exact:true}).waitFor();
+ assert.equal(await securePage.locator(".desk-empty").count(),0,"An active matter and confirmed work must populate the desk");
+ await widthCheck(securePage,"populated authenticated desk","mobile");
+ await capture(securePage,"mobile-authenticated-desk-populated");
+ await securePage.screenshot({path:output+"/mobile-authenticated-desk-populated-full.png",fullPage:true,animations:"disabled"});
+ await securePage.setViewportSize({width:1440,height:900});
+ await securePage.locator("#practice-nav[open]").waitFor();
+ await widthCheck(securePage,"populated authenticated desk","desktop");
+ await capture(securePage,"desktop-authenticated-desk-populated");
+ await securePage.setViewportSize({width:390,height:844});
+ await securePage.locator("#practice-nav").waitFor({state:"hidden"});
+ await securePage.getByRole("link",{name:"QA estate matter",exact:true}).first().click();
+ await securePage.getByRole("heading",{name:"QA estate matter",exact:true,level:1}).waitFor();
  const originalTitle=caseRows[0].title;
  caseRows[0].title="M".repeat(140);
  await securePage.setViewportSize({width:320,height:740});
@@ -569,6 +613,13 @@ try {
  await securePage.reload();
  await securePage.getByRole("heading",{name:"review-order.pdf",exact:true}).waitFor();
  await securePage.getByRole("heading",{name:"Private Google draft",exact:true}).waitFor();
+ await goPractice("Documents");
+ await securePage.getByRole("heading",{name:"Documents & notes",exact:true,level:1}).waitFor();
+ const documentRow=securePage.getByRole("heading",{name:"review-order.pdf",exact:true});
+ await documentRow.waitFor();
+ await documentRow.scrollIntoViewIfNeeded();
+ const documentPosition=await documentRow.boundingBox();
+ assert.ok(documentPosition&&documentPosition.y>=0&&documentPosition.y+documentPosition.height<=844,"The document-register capture must show its uploaded document row");
  await widthCheck(securePage,"document register","mobile");
  await capture(securePage,"mobile-document-register");
  await securePage.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));

@@ -297,7 +297,10 @@ window.addEventListener("hashchange",async()=>{
       if(epoch===navigationEpoch&&state?.state==="ready"){
         el("portal-main").focus({preventScroll:true});window.scrollTo({top:0,left:0,behavior:"instant"});
       }
-    }catch(e){if(e.status===401)signedOut(e.message);else errorScreen(e.message);}
+    }catch(e){
+      if(epoch!==navigationEpoch||state?.state!=="ready")return;
+      if(e.status===401)signedOut(e.message);else errorScreen(e.message);
+    }
   }else if(state?.state==="signed_out")signedOut();
 });
 load();
