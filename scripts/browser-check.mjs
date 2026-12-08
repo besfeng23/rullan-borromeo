@@ -411,16 +411,15 @@ try {
  stage="independent authenticated portal UI";
  const secureContext=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
  const securePage=await secureContext.newPage(); current=securePage;
- let authenticated=false,verified=false,releaseRows=[],caseRows=[],workRows=[],entryRows=[],fileRows=[],linkRows=[];
+ let authenticated=false,releaseRows=[],caseRows=[],workRows=[],entryRows=[],fileRows=[],linkRows=[];
  
  const reviewId="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
  let workerRequests=0;
  await securePage.route("**/assets/demo/worker.js*",route=>{workerRequests++;return route.abort();});
  await securePage.route("**/api/client-portal",async route=>{
    const b=route.request().postDataJSON();let data={};
-   if(b.op==="state")data=authenticated?(verified?{state:"ready",memberships:[{scope:"review",role:"review_operator",name:"QA review"}]}:{state:"mfa",hasAuthenticator:true}):{state:"signed_out"};
+   if(b.op==="state")data=authenticated?{state:"ready",memberships:[{scope:"review",role:"review_operator",name:"QA review"}]}:{state:"signed_out"};
    else if(b.op==="auth.password"){authenticated=true;data={state:"signed_in"};}
-   else if(b.op==="auth.mfa"){verified=true;data={};}
    else if(["office","office.detail"].includes(b.op))data={result:{cases:caseRows,work:workRows,entries:entryRows,files:fileRows.map(({base64,...f})=>f),links:linkRows,activity:[],recipients:[{id:reviewId,name:"QA review"}]}};
    else if(b.op==="office.search")data={result:caseRows.filter(c=>c.id!==b.exclude&&c.title.toLowerCase().includes(b.term.toLowerCase()))};
    else if(b.op==="office.resource"){
@@ -445,7 +444,7 @@ try {
    else if(b.op==="publish"){releaseRows.push({id:b.requestId,kind:b.kind,fileId:b.fileId,title:b.title,body:b.body,matterLabel:caseRows.find(c=>c.id===b.caseId)?.title,approved_at:"2026-12-08T00:00:00Z"});data={ok:true,id:b.requestId};}
    else if(b.op==="client")data={result:releaseRows.filter(x=>!x.revoked_at).map(x=>({...x,created_at:x.approved_at}))};
    else if(b.op==="revoke"){releaseRows.find(x=>x.id===b.id).revoked_at="2026-12-08T00:01:00Z";data={ok:true};}
-   else if(b.op==="auth.logout"){authenticated=false;verified=false;}
+   else if(b.op==="auth.logout"){authenticated=false;}
    await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(data)});
  });
  await securePage.goto(origin+"/portal.html#client");
@@ -453,9 +452,8 @@ try {
  await securePage.getByLabel("Email address").fill("review@example.test");
  await securePage.getByLabel("Password",{exact:true}).fill("synthetic-test-password");
  await securePage.getByRole("button",{name:"Sign in",exact:true}).click();
- await securePage.getByLabel("Authenticator code").fill("123456");
- await securePage.getByRole("button",{name:"Verify and continue"}).click();
  await securePage.getByRole("heading",{name:"Your matter updates"}).waitFor();
+ assert.equal(await securePage.locator("#mfa-form").count(),0);
  await securePage.getByRole("link",{name:"Attorney desk"}).click();
  await securePage.getByRole("heading",{name:"Desk",exact:true}).waitFor();
  await securePage.getByRole("button",{name:"New inquiry"}).click();
@@ -553,7 +551,7 @@ try {
  await securePage.getByText(/No updates have been released/).waitFor();
  assert.equal(workerRequests,0,"Authenticated portal must never load PGlite");
  await secureContext.close();
- receipts.push({flow:"authenticated portal UI sign-in, MFA, release, reload, revoke (mock transport); zero browser database worker requests",passed:true});
+ receipts.push({flow:"authenticated portal password-only sign-in, release, reload, revoke (mock transport); zero browser database worker requests",passed:true});
  receipts.push({flow:"mobile silent-worker and blocked-storage recovery",passed:true});
  assert.deepEqual(errors,[],"No browser console or page errors");
  console.log("Calibugan browser acceptance passed on desktop, iPad, and iPhone sizes, including the sample legal release workflow.");

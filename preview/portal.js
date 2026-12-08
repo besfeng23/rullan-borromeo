@@ -16,7 +16,7 @@ const request=async(op,fields={})=>{
   }catch(err){if(err.name==="AbortError")throw Error("The connection did not respond. Refresh before repeating any record change.");throw err;}
   finally{clearTimeout(timer);}
 };
-let state=null,scope="",role="",factor="",epoch=0,busy=false,officeData=null,publishRequest="",officeForm=null,restoreFocus=null;
+let state=null,scope="",role="",epoch=0,busy=false,officeData=null,publishRequest="",officeForm=null,restoreFocus=null;
 const view=()=>{const v=location.hash.slice(1).split("/")[0];return officeRoutes.has(v)||v==="manage"?v:"client";};
 const selected=()=>location.hash.split("/")[1]||"";
 const author=()=>["attorney","review_operator"].includes(role);
@@ -45,7 +45,7 @@ const kindLabel=k=>({update:"Attorney update",milestone:"Confirmed date",fee:"Ap
 const status=(message,error=false)=>{const n=el("portal-message");if(n){n.textContent=message;n.classList.toggle("error",error);}};
 function nav(){
   const ready=state?.state==="ready";
-  el("logout").hidden=!ready&&state?.state!=="mfa";
+  el("logout").hidden=!ready;
   el("client-nav").hidden=!ready||!["client","review_operator"].includes(role);
   el("manage-nav").hidden=!ready||!author();
   el("office-nav").hidden=!ready||!author();
@@ -55,17 +55,10 @@ function nav(){
   }
 }
 function signedOut(message=""){
-  ++epoch;closeOffice();officeData=null;state={state:"signed_out"};scope="";role="";factor="";nav();
+  ++epoch;closeOffice();officeData=null;state={state:"signed_out"};scope="";role="";nav();
   content.innerHTML=intro(officeRoutes.has(view())||view()==="manage"?"PRIVATE PRACTICE":"CONFIDENTIAL CLIENT ACCESS",officeRoutes.has(view())||view()==="manage"?"Attorney workspace":"Client portal","Use the account approved for this practice. Records are saved on the server, not in this browser.")+
-    '<section class="auth-panel"><h2>Sign in</h2><form id="login-form"><label>Email address<input type="email" name="email" autocomplete="username" required maxlength="254"></label><label>Password<input type="password" name="password" autocomplete="current-password" required maxlength="512"></label><button class="primary" type="submit">Sign in</button><output id="portal-message" role="status"></output></form><p class="fine">Only authorized accounts can access the portal. Two-factor verification is required.</p></section>';
+    '<section class="auth-panel"><h2>Sign in</h2><form id="login-form"><label>Email address<input type="email" name="email" autocomplete="username" required maxlength="254"></label><label>Password<input type="password" name="password" autocomplete="current-password" required maxlength="512"></label><button class="primary" type="submit">Sign in</button><output id="portal-message" role="status"></output></form><p class="fine">Only approved accounts can access private practice records.</p></section>';
   status(message,!!message);
-}
-function mfa(){
-  nav();
-  content.innerHTML=intro("ACCOUNT VERIFICATION","Verify your identity","Enter the six-digit code from your authenticator before opening confidential records.")+
-    '<section class="auth-panel"><h2>Authenticator</h2>'+
-    (state.hasAuthenticator||factor?'<form id="mfa-form"><label>Authenticator code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><button class="primary" type="submit">Verify and continue</button><output id="portal-message" role="status"></output></form>':
-    '<p>Set up an authenticator with your approved account.</p><button type="button" class="primary" data-op="enroll">Set up authenticator</button><div id="enroll-result"></div><output id="portal-message" role="status"></output>')+'</section>';
 }
 const notice=()=>scope==="review"?'<div class="review-notice">Authorized review account · fictional records only. Changes persist on the server.</div>':"";
 function errorScreen(message){
@@ -77,7 +70,6 @@ async function load(){
     state=await request("state");
     if(token!==epoch)return;
     if(state.state==="signed_out"){signedOut();return;}
-    if(state.state==="mfa"){mfa();return;}
     if(state.state!=="ready"||!state.memberships?.length)throw Error("No approved account access.");
     const wanted=state.memberships.find(m=>m.scope===scope)||state.memberships.find(m=>m.scope==="live")||state.memberships[0];
     scope=wanted.scope;role=wanted.role;normalizeRoute();nav();
@@ -164,13 +156,12 @@ el("office-form").addEventListener("submit",async e=>{
   finally{busy=false;submit.disabled=false;}
 });
 document.addEventListener("submit",async e=>{
-  const form=e.target;if(!["login-form","mfa-form","publish-form"].includes(form.id))return;
+  const form=e.target;if(!["login-form","publish-form"].includes(form.id))return;
   e.preventDefault();if(busy)return;busy=true;
   const button=form.querySelector('button[type="submit"]');if(button)button.disabled=true;
   const values=Object.fromEntries(new FormData(form));status("Processing…");
   try{
     if(form.id==="login-form"){await request("auth.password",{email:values.email,password:values.password});form.reset();await load();}
-    else if(form.id==="mfa-form"){await request("auth.mfa",{code:values.code,...(factor?{factor}:{})});factor="";await load();}
     else{
       const c=officeData?.cases.find(x=>x.id===values.caseId);
       if(!c?.recipient_id)throw Error("Choose an engaged matter with an authorized recipient.");
@@ -190,14 +181,7 @@ document.addEventListener("click",async e=>{
     if(op==="logout"){await request("auth.logout");signedOut();}
     else if(op==="retry")await load();
     else if(op==="refresh")await records();
-    else if(op==="enroll"){
-      const data=await request("auth.enroll");
-      if(!data.factor||!data.setupKey)throw Error("Authenticator setup unavailable.");
-      factor=data.factor;
-      const target=el("enroll-result");
-      target.innerHTML='<p>Add this setup key to your authenticator app. Do not share it.</p><code class="setup-key">'+escape(data.setupKey)+'</code><form id="mfa-form"><label>Authenticator code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><button class="primary" type="submit">Verify and continue</button></form>';
-      b.hidden=true;
-    }else if(op==="download"||op==="office-download"){
+else if(op==="download"||op==="office-download"){
       const {result}=await request(op==="download"?"document":"office.file",{scope,id:b.dataset.id});
       if(!result)throw Error("Document unavailable.");
       let blob;

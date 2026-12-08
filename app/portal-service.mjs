@@ -46,7 +46,6 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
   async function identity(req) { return enrolled(await auth.identify(req)); }
   async function scoped(req, scope) {
     const user=await identity(req);
-    requireThat(user.stepup,403,"Verify your authenticator before opening records.");
     const memberships=await rpc(user,"access");
     const membership=Array.isArray(memberships)&&memberships.find(m=>m.scope===scope);
     requireThat(membership,403,"This account has no access to this practice.");
@@ -59,7 +58,6 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
       let user;
       try { user=await identity(req); }
       catch(e){ if(e.status===401) return empty(); throw e; }
-      if(!user.stepup) return {state:"mfa",hasAuthenticator:!!user.factors?.length};
       const memberships=await rpc(user,"access");
       requireThat(Array.isArray(memberships)&&memberships.length,403,"No approved practice access.");
       return {state:"ready",memberships};
@@ -77,11 +75,6 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
         const user=await auth.identify(req);
         await provider(cfg.authUrl+"/auth/v1/logout?scope=local",{method:"POST",headers:{apikey:cfg.authKey,Authorization:"Bearer "+user.access}});
       } catch {}
-      return auth.action(req,op,b);
-    }
-    if(["auth.enroll","auth.mfa"].includes(op)){
-      const user=await identity(req);
-      requireThat(!user.stepup,409,"Authentication has already been verified.");
       return auth.action(req,op,b);
     }
     requireThat(["client","author","publish","revoke","document","office","office.action","office.detail","office.search","office.file","office.resource"].includes(op),404,"Unknown portal action.");

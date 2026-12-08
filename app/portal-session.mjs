@@ -2,7 +2,6 @@ import {
   providerJson,
   requireThat,
   email,
-  value,
   seal,
   unseal,
   Problem,
@@ -56,7 +55,7 @@ export function authService(cfg, provider = providerJson) {
     );
     const result = await call("user", null, s.access);
     requireThat(
-      result.ok && result.data.id && result.data.email_confirmed_at,
+      result.ok && result.data.id && result.data.email_confirmed_at && result.data.is_anonymous !== true,
       401,
       "Sign in with a verified account.",
     );
@@ -70,6 +69,9 @@ export function authService(cfg, provider = providerJson) {
       claims.iss === cfg.authUrl + "/auth/v1" &&
         claims.sub === result.data.id &&
         claims.aud === "authenticated" &&
+        claims.role === "authenticated" &&
+        ["aal1", "aal2"].includes(claims.aal) &&
+        claims.is_anonymous !== true &&
         claims.exp * 1000 > Date.now(),
       401,
       "Invalid session.",
@@ -78,11 +80,7 @@ export function authService(cfg, provider = providerJson) {
       actor: result.data.id,
       email: email(result.data.email),
       verified: true,
-      stepup: claims.aal === "aal2",
       access: s.access,
-      factors: (result.data.factors || [])
-        .filter((x) => x.status === "verified" && x.factor_type === "totp")
-        .map((x) => x.id),
     };
   }
   return {
@@ -110,74 +108,6 @@ export function authService(cfg, provider = providerJson) {
           r.ok && r.data.access_token,
           401,
           "Sign-in details were rejected.",
-        );
-        return save(r.data);
-      }
-      if (op === "auth.code") {
-        const r = await call("otp", {
-          email: email(b.email),
-          create_user: false,
-        });
-        requireThat(
-          r.ok,
-          429,
-          "Sign-in code could not be requested. Try again later.",
-        );
-        return { message: "Enter the code from your email." };
-      }
-      if (op === "auth.verify") {
-        const r = await call("verify", {
-          email: email(b.email),
-          token: value(b.code, 12, 6),
-          type: "email",
-        });
-        requireThat(
-          r.ok && r.data.access_token,
-          401,
-          "The code is invalid or expired.",
-        );
-        return save(r.data);
-      }
-      const u = await identify(req);
-      if (op === "auth.enroll") {
-        requireThat(!u.factors.length, 409, "Use your existing authenticator.");
-        const r = await call(
-          "factors",
-          {
-            factor_type: "totp",
-            friendly_name: "Legal Platform " + Date.now(),
-          },
-          u.access,
-        );
-        requireThat(
-          r.ok && r.data.totp?.secret,
-          409,
-          "Authenticator enrollment is unavailable.",
-        );
-        return { factor: r.data.id, setupKey: r.data.totp.secret };
-      }
-      if (op === "auth.mfa") {
-        const id = value(b.factor || u.factors[0], 50);
-        requireThat(
-          /^[a-f\d-]{36}$/i.test(id),
-          400,
-          "Choose an authenticator.",
-        );
-        const challenge = await call(
-          "factors/" + id + "/challenge",
-          {},
-          u.access,
-        );
-        requireThat(challenge.ok, 403, "Authenticator challenge failed.");
-        const r = await call(
-          "factors/" + id + "/verify",
-          { challenge_id: challenge.data.id, code: value(b.code, 6, 6) },
-          u.access,
-        );
-        requireThat(
-          r.ok && r.data.access_token,
-          403,
-          "Authenticator code was rejected.",
         );
         return save(r.data);
       }

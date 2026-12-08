@@ -18,20 +18,27 @@ test("anonymous clients cannot access persistent records",async()=>{
  await assert.rejects(api(req,{op:"client",scope:"review"}),e=>e.status===401);
  assert.equal(calls.length,0);
 });
-test("no unrelated account can enroll or retrieve records",async()=>{
+test("no unrelated account can sign in to the practice or retrieve records",async()=>{
  const {api,calls}=fixture({enrolled:false});
- await assert.rejects(api(req,{op:"auth.enroll"}),e=>e.status===403);
+ await assert.rejects(api(req,{op:"state"}),e=>e.status===403);
  await assert.rejects(api(req,{op:"client",scope:"review"}),e=>e.status===403);
  assert.ok(calls.every(x=>x.op==="enrolled"));
 });
-test("MFA and scope are enforced before reading records",async()=>{
+test("password sessions open both review interfaces without a second factor; scope remains enforced",async()=>{
  const {api,calls}=fixture({identity:{...user,stepup:false}});
- assert.equal((await api(req,{op:"state"})).state,"mfa");
- await assert.rejects(api(req,{op:"client",scope:"review"}),e=>e.status===403);
- assert.ok(!calls.some(x=>x.op==="client"));
- const allowed=fixture();
- await assert.rejects(allowed.api(req,{op:"client",scope:"live"}),e=>e.status===403);
- assert.deepEqual((await allowed.api(req,{op:"client",scope:"review"})).result,[{kind:"update",body:"Approved"}]);
+ assert.equal((await api(req,{op:"state"})).state,"ready");
+ assert.deepEqual((await api(req,{op:"client",scope:"review"})).result,[{kind:"update",body:"Approved"}]);
+ await api(req,{op:"office",scope:"review"});
+ assert.ok(calls.some(x=>x.op==="office"));
+ await assert.rejects(api(req,{op:"client",scope:"live"}),e=>e.status===403);
+ await assert.rejects(api(req,{op:"auth.enroll"}),e=>e.status===404);
+ await assert.rejects(api(req,{op:"auth.mfa"}),e=>e.status===404);
+});
+test("password-authenticated clients cannot access attorney records",async()=>{
+ const {api}=fixture({identity:{...user,stepup:false},role:"client"});
+ assert.equal((await api(req,{op:"state"})).state,"ready");
+ await api(req,{op:"client",scope:"review"});
+ await assert.rejects(api(req,{op:"office",scope:"review"}),e=>e.status===403);
 });
 test("client cannot publish and explicit approval is required",async()=>{
  const c=fixture({role:"client"});
