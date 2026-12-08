@@ -26,6 +26,7 @@ const opened = (p) => dialog(p).waitFor({state:"visible"});
 const goto = (p,hash) => p.goto(origin + "/#" + hash);
 const ready = (p,hash,expected) => async () => {
   await goto(p,hash); await pageHeading(p,expected).waitFor();
+  if (!["site", "client"].includes(hash)) await p.locator('html[data-workspace-connection="ready"]').waitFor({timeout:45000});
   const alias={calendar:/^Week$/i,tasks:/^Tasks$/i,intake:/Inquiries & conflicts/i}[hash];
   if(alias)await visible(p.getByRole("button",{name:alias,pressed:true})).waitFor();
 };
@@ -350,8 +351,15 @@ try {
    else await route.continue();
  });
  await recoveryPage.goto(origin + "/#today");
- await recoveryPage.getByRole("button",{name:"Open temporary workspace",exact:true}).click({timeout:15000});
- await recoveryPage.getByRole("heading",{name:"Desk",exact:true}).waitFor({timeout:45000});
+ // The Desk and navigation must open even if the first worker never answers.
+ await recoveryPage.getByRole("heading",{name:"Desk",exact:true}).waitFor({timeout:10000});
+ await recoveryPage.locator('html[data-workspace-connection="connecting"]').waitFor();
+ assert.ok(await recoveryPage.getByText("Panglao estate · Transfer of title",{exact:true}).first().isVisible());
+ await recoveryPage.getByRole("button",{name:"Menu",exact:true}).click();
+ await recoveryPage.locator("#phone-nav").getByRole("button",{name:"Matters",exact:true}).click();
+ await recoveryPage.getByRole("heading",{name:"Matters",exact:true,level:1}).waitFor({timeout:5000});
+ await recoveryPage.getByRole("button",{name:"Use temporary workspace",exact:true}).click();
+ await recoveryPage.locator('html[data-workspace-connection="ready"]').waitFor({timeout:45000});
  assert.equal(await recoveryPage.locator("html").getAttribute("data-workspace-storage"),"temporary");
  await recoveryContext.close();
  const blockedContext = await browser.newContext({ viewport:{width:390,height:844}, isMobile:true, hasTouch:true });
@@ -365,6 +373,7 @@ try {
  });
  await blockedPage.goto(origin + "/#today");
  await blockedPage.getByRole("heading",{name:"Desk",exact:true}).waitFor({timeout:45000});
+ await blockedPage.locator('html[data-workspace-connection="ready"]').waitFor({timeout:45000});
  assert.equal(await blockedPage.locator("html").getAttribute("data-workspace-storage"),"temporary");
  await blockedContext.close();
  receipts.push({flow:"mobile silent-worker and blocked-storage recovery",passed:true});

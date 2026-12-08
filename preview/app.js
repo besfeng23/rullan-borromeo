@@ -1,4 +1,5 @@
-import { demoCall, useTemporaryWorkspace, workspaceStorageMode } from "/assets/demo-transport.js?v=practice-12";
+import { demoCall, useTemporaryWorkspace, workspaceStorageMode } from "/assets/demo-transport.js?v=practice-13";
+import startupModel from "/assets/demo/startup-model.js?v=practice-13";
 import {
   el,
   esc,
@@ -57,6 +58,21 @@ import {
   workspaceResultLink,
 } from "./ui/workspace.js";
 let googleOffice = { state: "loading" };
+let bootstrapActive = false, bootstrapError = false, pendingContext = null;
+const readOnlyActions = new Set([
+  "nav", "surface", "phone-nav", "phone-nav-close", "matter", "matter-back",
+  "matter-tab", "clients-tab", "calendar-mode", "calendar-day", "calendar-today",
+  "shift", "search", "close", "public-jump", "retry", "temporary-workspace"
+]);
+function initialContext() {
+  if (!pendingContext) {
+    const promise = session("context");
+    pendingContext = promise;
+    promise.then(() => { if (pendingContext === promise) pendingContext = null; },
+      () => { if (pendingContext === promise) pendingContext = null; });
+  }
+  return pendingContext;
+}
 const s = {
   route: "today",
   selected: "",
@@ -131,7 +147,9 @@ function move(r, id = "", replace = false) {
     );
   readRoute();
   window.scrollTo(0, 0);
-  return load();
+  const pending = load();
+  // Navigation through the static sample must not wait for a stalled worker.
+  return bootstrapActive ? undefined : pending;
 }
 function flash(text, error = false) {
   const t = el("toast");
@@ -172,6 +190,7 @@ async function session(path) {
 }
 function render() {
   document.documentElement.dataset.workspaceStorage = workspaceStorageMode();
+  document.documentElement.dataset.workspaceConnection = bootstrapActive ? (bootstrapError ? "offline" : "connecting") : "ready";
   if (surface === "public") el("app").innerHTML = publicPage(profile);
   else if (surface === "client") el("app").innerHTML = clientPage(clientShared);
   else if (surface === "office") {
@@ -190,6 +209,24 @@ function render() {
                   ? collections(model, s)
                   : practicePage(model, s);
     el("app").innerHTML = officeShell(view, s);
+    if (bootstrapActive) {
+      const status = document.createElement("section");
+      status.className = "startup-record-status";
+      status.setAttribute("role", "status");
+      status.innerHTML = '<div><strong>' + (bootstrapError ? "Sample records · offline" : "Sample records · connecting") +
+        '</strong><p>' + (bootstrapError ? "Saved records could not be loaded. They remain untouched. You can browse the sample; changes are disabled." :
+          "The workspace is open. Your saved records are loading; editing will be available after they connect.") +
+        '</p></div><div class="startup-record-actions">' +
+        (bootstrapError ? btn("Reconnect", "retry") : "") +
+        btn("Use temporary workspace", "temporary-workspace") + '</div>';
+      el("content")?.prepend(status);
+      for (const node of el("app").querySelectorAll("[data-act]")) {
+        if (!readOnlyActions.has(node.dataset.act)) {
+          node.setAttribute("aria-disabled", "true");
+          if (node.tagName === "BUTTON") node.disabled = true;
+        }
+      }
+    }
     if (model.practice?.mode === "firm") {
       const label = document.querySelector(".identity small");
       if (label)
@@ -198,10 +235,11 @@ function render() {
   }
   document.title = titleFor(s.route) + " · Calibugan Legal Practice";
 }
-async function load() {
+async function load({ retry = false } = {}) {
   const token = ++routeToken,
     route = s.route;
   googleOffice = { state: "loading" };
+  if (retry) bootstrapError = false;
   try {
     if (!localHost()) {
       surface = "blocked";
@@ -210,6 +248,8 @@ async function load() {
       return;
     }
     if (route === "site") {
+      bootstrapActive = false;
+      bootstrapError = false;
       surface = "public";
       model = {};
       ctx = null;
@@ -217,7 +257,9 @@ async function load() {
       profile = {};
       clearFiles();
       render();
-      const p = await session("public-profile");
+      await initialContext();
+      if (token !== routeToken) return;
+      const p = await demoCall("public-profile");
       if (token !== routeToken) return;
       profile = p;
       render();
@@ -225,10 +267,18 @@ async function load() {
     }
     // Get context, switch to the desired boundary, then load the projected model. Never fetch an office model for a public or client route.
     const role = route === "client" ? "client" : "lawyer";
-    if (
-      (role === "client" && surface !== "client") ||
-      (role === "lawyer" && surface !== "office")
-    ) {
+    if (role === "lawyer" && (!ctx || bootstrapActive || surface !== "office")) {
+      // Only fictional build-time records are displayed before the session loads.
+      // Never present an office model on the public or client surface.
+      bootstrapActive = true;
+      surface = "office";
+      model = startupModel;
+      clientShared = [];
+      googleOffice = { state: "unavailable" };
+      render();
+      if (bootstrapError) return;
+    } else if (role === "client" && surface !== "client") {
+      bootstrapActive = false;
       model = {};
       clientShared = [];
       surface = "loading";
@@ -245,7 +295,7 @@ async function load() {
         }
       }, 4500);
     }
-    const before = await session("context");
+    const before = await initialContext();
     if (token !== routeToken) return;
     if (before.role !== role) {
       clearFiles();
@@ -264,6 +314,15 @@ async function load() {
       else throw e;
     }
     if (token !== routeToken) return;
+    if (bootstrapActive && route === "matter" && !(data.matters || []).some(m => m.id === s.selected)) {
+      const fixture = startupModel.matters?.find(m => m.id === s.selected);
+      const real = fixture && data.matters?.find(m => m.file_ref === fixture.file_ref);
+      s.selected = real?.id || "";
+      if (!real) s.route = "matters";
+      history.replaceState({ localPractice: true }, "", real ? "#matter/" + encodeURIComponent(real.id) : "#matters");
+    }
+    bootstrapActive = false;
+    bootstrapError = false;
     ctx = context;
     if (role === "client") {
       model = {};
@@ -298,6 +357,11 @@ async function load() {
       requestAnimationFrame(() => window.scrollTo(0, s.listScroll));
   } catch (e) {
     if (token !== routeToken) return;
+    if (bootstrapActive && route !== "site" && route !== "client") {
+      bootstrapError = true;
+      render();
+      return;
+    }
     surface = "error";
     model = {};
     clientShared = [];
@@ -1384,15 +1448,25 @@ async function dispatch(act, id) {
     return;
   }
   if (act === "retry") {
-    await load();
+    const pending = load({ retry: true });
+    if (!bootstrapActive) await pending;
     return;
   }
-  if (act === "temporary-workspace" && ["loading", "error"].includes(surface)) {
+  if (act === "temporary-workspace" && (bootstrapActive || ["loading", "error"].includes(surface))) {
     ++routeToken;
+    pendingContext = null;
     clearFiles();
     useTemporaryWorkspace();
+    ctx = null;
+    bootstrapError = false;
     surface = "loading";
-    await load();
+    const pending = load({ retry: true });
+    if (!bootstrapActive) await pending;
+    return;
+  }
+  // No mutation, release, export, or live Google action may use the static projection.
+  if (bootstrapActive && !readOnlyActions.has(act)) {
+    flash("Connect the workspace before changing records.", true);
     return;
   }
   if (act === "phone-nav-close") {

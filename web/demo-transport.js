@@ -82,7 +82,7 @@ export function createDemoTransport(env = globalThis, { startupMs = 45000, reque
   function ensureWorker() {
     if (worker) return false;
     let w;
-    try { w = new env.Worker("/assets/demo/worker.js?v=practice-12", { type: "module" }); }
+    try { w = new env.Worker("/assets/demo/worker.js?v=practice-13", { type: "module" }); }
     catch { throw failure("This browser could not start the workspace engine.", "engine_failed"); }
     worker = w;
     const fail = (message, code = "engine_failed") => {

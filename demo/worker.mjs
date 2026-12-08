@@ -25,7 +25,7 @@ import { publicPage } from "../app/views.mjs";
 import { providerCredit } from "../src/tenant-registry.mjs";
 import { requireThat } from "../app/common.mjs";
 let pg, store, instanceKey, instanceTemporary;
-async function open(key, temporary) {
+async function open(key, temporary, freshStart = false) {
   requireThat(
     /^[a-f\d-]{36}$/.test(key || ""),
     401,
@@ -33,7 +33,17 @@ async function open(key, temporary) {
   );
   if (instanceKey !== key || instanceTemporary !== temporary) {
     if (pg) await pg.close();
-    pg = temporary ? new PGlite() : new PGlite("idb://lp-demo-" + key);
+    let options = {};
+    // The transport allocates a new random key on start. An existing session is
+    // never opened with an archive; preserve its saved database and migrations.
+    if (freshStart) {
+      try {
+        const response = await fetch("/assets/demo/sample-seed.tar.gz?v=practice-13");
+        if (!response.ok) throw Error("Sample archive unavailable");
+        options = { loadDataDir: await response.blob() };
+      } catch { /* retain the existing SQL initialization fallback */ }
+    }
+    pg = temporary ? new PGlite(options) : new PGlite("idb://lp-demo-" + key, options);
     instanceKey = key;
     instanceTemporary = temporary;
     store = { transaction: (fn) => pg.transaction(fn) };
@@ -41,10 +51,20 @@ async function open(key, temporary) {
   return pg;
 }
 async function run({ key, path, body, temporary = false }) {
-  await open(key, temporary === true);
+  await open(key, temporary === true, path === "start");
   const exists = (
     await pg.query("SELECT to_regclass('public.demo_session') AS t")
   ).rows[0]?.t;
+  if (path === "start" && exists) {
+    const seeded = (await pg.query("SELECT to_regclass('public.demo_seed') AS t")).rows[0]?.t;
+    if (seeded && !(await pg.query("SELECT 1 FROM public.demo_session LIMIT 1")).rows.length) {
+      const firms = (await pg.query("SELECT firms FROM public.demo_seed LIMIT 1")).rows[0]?.firms;
+      requireThat(Array.isArray(firms) && firms.length, 500, "The sample archive is incomplete.");
+      await pg.query("INSERT INTO public.demo_session (firms,selected,role,expires) VALUES($1,$2,'lawyer',now()+interval '30 minutes')",
+        [JSON.stringify(firms), firms[0].id]);
+      return { ok:true };
+    }
+  }
   if (path === "start" && !exists) {
     await pg.exec(schema);
     await pg.exec(roleIsolation);

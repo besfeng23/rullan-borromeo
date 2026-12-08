@@ -1,7 +1,9 @@
 import { mkdir, copyFile, cp, readdir, readFile, writeFile } from "node:fs/promises";
 import { buildDemo } from "./build-demo.mjs";
+import { buildSample } from "./build-sample.mjs";
 await mkdir("dist/assets", { recursive: true });
 await buildDemo();
+await buildSample();
 for (const entry of await readdir("preview", { withFileTypes: true })) {
   if (entry.isDirectory() && ["fonts", "ui"].includes(entry.name))
     await cp("preview/" + entry.name, "dist/" + entry.name, {
