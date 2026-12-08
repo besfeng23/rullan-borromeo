@@ -1549,3 +1549,20 @@
   .client-entry, .client-empty { grid-template-columns: 31px minmax(0,1fr); gap: 9px; }
   .client-entry-icon { width: 31px; height: 31px; }
 }
+
+/* Keep reply ownership separate from the counsel-only conflict decision. */
+.desk-followups { margin-top: 24px; }
+.desk-followups .row-record .link-btn, .intake-case .link-btn { min-height: 44px; }
+.intake-case {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 10px 16px;
+  padding: 12px 0; border-bottom: 1px solid var(--line);
+}
+.intake-case-text { min-width: 0; }
+.intake-case h3 { font: 650 16px/1.4 var(--sans); letter-spacing: -.015em; margin: 0; overflow-wrap: anywhere; }
+.intake-case p { color: var(--slate); font-size: 13px; margin: 3px 0 0; overflow-wrap: anywhere; }
+.intake-case .intake-followup-state { color: var(--navy); font-weight: 600; }
+.intake-case-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0 10px; }
+.intake-case-actions > .tag { margin-right: 3px; }
+@media(max-width: 700px) {
+  .intake-case { grid-template-columns: minmax(0,1fr); align-items: start; gap: 1px; padding-bottom: 7px; }
+}

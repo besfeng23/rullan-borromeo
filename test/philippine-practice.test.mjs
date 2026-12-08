@@ -61,7 +61,7 @@ describe("Bohol private practice · assigned attorney and release-only client", 
     });
   before(async () => {
     pg = new PGlite();
-    await migrate(pg, [1, 2, 3, 4, 5]);
+    await migrate(pg, [1, 2, 3, 4, 5, 6]);
     store = { transaction: (fn) => pg.transaction(fn) };
     [f, other] = await seedDemo(store);
     lawyer = ctx(f.id, "lawyer");
@@ -94,6 +94,61 @@ describe("Bohol private practice · assigned attorney and release-only client", 
     });
     assert.ok(candidates.some((x) => x.name === "Bohol Coastal Ventures"));
     assert.ok(!candidates.some((x) => x.id === i.id));
+  });
+  test("intake follow-up records owner, due date and reply without clearing conflicts or leaking to clients", async () => {
+    const request = initial.inquiries.find((x) => x.name === "Carlos Bautista");
+    const secondLawyer = ctx(other.id, "lawyer");
+    const coordinator = ctx(f.id, "coordinator");
+    const payload = {
+      inquiry: request.id,
+      owner: "coordinator",
+      due: "2031-07-20",
+      state: "scheduled",
+    };
+    await assert.rejects(
+      act(lawyer, "intake.followup", { ...payload, owner: "client" }),
+      /active attorney or coordinator/,
+    );
+    await assert.rejects(
+      act(lawyer, "intake.followup", { ...payload, due: "2031-02-30" }),
+      /valid follow-up date/,
+    );
+    await assert.rejects(
+      act(lawyer, "intake.followup", { ...payload, due: "" }),
+      /valid follow-up date/,
+    );
+    await assert.rejects(
+      act(secondLawyer, "intake.followup", payload),
+      /Inquiry unavailable/,
+    );
+    await assert.rejects(
+      act(associate, "intake.followup", payload),
+      /office permission/,
+    );
+    await assert.rejects(
+      act(client, "intake.followup", payload),
+      /office permission/,
+    );
+    await act(lawyer, "intake.followup", payload);
+    const refreshed = (await model(coordinator)).inquiries.find(
+      (x) => x.id === request.id,
+    );
+    assert.equal(refreshed.followup_due, payload.due);
+    assert.equal(refreshed.followup_owner, "coordinator");
+    assert.equal(refreshed.followup_state, "scheduled");
+    assert.equal(refreshed.conflict, request.conflict);
+    assert.equal(refreshed.engagement, request.engagement);
+    assert.equal((await model(client)).inquiries, undefined);
+    assert.equal(
+      (await model(secondLawyer)).inquiries.some((x) => x.id === request.id),
+      false,
+    );
+    await act(coordinator, "intake.followup", { ...payload, state: "replied" });
+    assert.equal(
+      (await model(lawyer)).inquiries.find((x) => x.id === request.id)
+        .followup_state,
+      "replied",
+    );
   });
   test("public submission records consent and particulars, retries once and leaves different payloads untouched", async () => {
     const c = { plane: "intake", firm: f.id },
@@ -423,7 +478,7 @@ test("in-place v3 migration preserves pre-existing user data and grants; no shad
       "INSERT INTO releases(firm,matter,id,audience,recipient,body) VALUES($1,$2,$3,'client','client@example.test','Already approved before upgrade')",
       [f, m, g],
     );
-    await migrate(pg, [4, 5]);
+    await migrate(pg, [4, 5, 6]);
     const store = { transaction: (f) => pg.transaction(f) },
       l = ctx(f, "lawyer"),
       c = ctx(f, "client");

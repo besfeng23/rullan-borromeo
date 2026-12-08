@@ -45,6 +45,7 @@ import {
   clientPage,
   titleFor,
   findDoc,
+  intakeOwnerLabel,
 } from "./ui/pages.js";
 import { practicePage, practiceAction } from "./ui/practice.js";
 const s = {
@@ -135,7 +136,8 @@ const action = (op, data) => demoCall("action", { ...data, op });
 const protectedPreviewHost = "";
 const localHost = () =>
   ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) ||
-  (location.protocol === "https:" && location.hostname === protectedPreviewHost);
+  (location.protocol === "https:" &&
+    location.hostname === protectedPreviewHost);
 const clearFiles = () => {
   for (const list of s.files.values())
     for (const f of list) URL.revokeObjectURL(f.url);
@@ -372,6 +374,64 @@ function requestInfo() {
       return true;
     },
     { eyebrow: pub ? "Consultation intake" : "Inquiries & conflicts" },
+  );
+}
+function intakeFollowup(id) {
+  const inquiry = (model.inquiries || []).find(
+    (i) => i.id === id && !i.converted,
+  );
+  if (!inquiry) throw Error("Inquiry unavailable.");
+  const owners = model.intakeOwners || [];
+  if (!owners.length)
+    throw Error("There is no active attorney or coordinator to assign.");
+  const initialOwner = owners.some((o) => o.actor === inquiry.followup_owner)
+    ? inquiry.followup_owner
+    : owners[0].actor;
+  forms(
+    "Inquiry follow-up",
+    '<div class="review-identity"><h3>' +
+      esc(inquiry.name) +
+      "</h3><p>" +
+      esc(intakeState(inquiry)) +
+      "</p></div>" +
+      choice(
+        "Reply owner",
+        "owner",
+        owners.map((o) => [o.actor, intakeOwnerLabel(o)]),
+        initialOwner,
+      ) +
+      field("Follow-up date", "due", {
+        type: "date",
+        val: pdate(inquiry.followup_due) || today(),
+        required: false,
+      }) +
+      choice(
+        "Reply status",
+        "state",
+        [
+          ["scheduled", "Needs a reply"],
+          ["replied", "Reply already sent"],
+        ],
+        inquiry.followup_state || "scheduled",
+      ) +
+      note(
+        "This saves the office’s next step. It does not send a message, clear a conflict, or approve engagement.",
+      ),
+    "Save follow-up",
+    async (b) => {
+      await action("intake.followup", {
+        inquiry: id,
+        owner: b.owner,
+        due: b.due,
+        state: b.state,
+      });
+      await changed(
+        b.state === "replied"
+          ? "Reply recorded. No message was sent."
+          : "Follow-up assigned.",
+      );
+    },
+    { eyebrow: "Client intake" },
   );
 }
 function review(id) {
@@ -1238,6 +1298,10 @@ async function dispatch(act, id) {
           .join("") +
         "</div>",
     );
+    return;
+  }
+  if (act === "intake-followup") {
+    intakeFollowup(id);
     return;
   }
   if (act === "review") {

@@ -123,6 +123,29 @@ export function officeShell(body, s) {
     "</main></div></div>"
   );
 }
+export function intakeOwnerLabel(owner) {
+  if (!owner) return "Unassigned";
+  if (owner.email === "lawyer@example.test") return "Attorney";
+  if (owner.email === "coordinator@example.test") return "Office coordinator";
+  return owner.email;
+}
+function followupLabel(i, m) {
+  if (!i.followup_state) return "No follow-up assigned";
+  const person = intakeOwnerLabel(
+    (m.intakeOwners || []).find((o) => o.actor === i.followup_owner),
+  );
+  if (i.followup_state === "replied") return "Reply recorded · " + person;
+  const due = pdate(i.followup_due);
+  return (
+    person +
+    " · " +
+    (due < today()
+      ? "Overdue"
+      : due === today()
+        ? "Due today"
+        : "Due " + dateText(due))
+  );
+}
 export function desk(m) {
   const t = today(),
     mat = m.matters || [],
@@ -134,6 +157,9 @@ export function desk(m) {
         i.engagement !== "declined",
     ),
     proposals = sortWork(work.filter((w) => w.status === "unconfirmed"));
+  const followups = (m.inquiries || [])
+    .filter((i) => !i.converted && i.followup_state === "scheduled")
+    .sort((a, b) => pdate(a.followup_due).localeCompare(pdate(b.followup_due)));
   const decisions = [
     ...inq.map((i) => ({
       t: i.name,
@@ -247,6 +273,23 @@ export function desk(m) {
     "</div>" +
     schedule +
     "</section></div>" +
+    (followups.length
+      ? '<section class="desk-followups" aria-labelledby="desk-followups-title"><div class="work-section-head"><h2 id="desk-followups-title">Replies to make</h2>' +
+        link("View intake", "nav", "clients") +
+        "</div>" +
+        followups
+          .slice(0, 3)
+          .map((i) =>
+            row(
+              i.name,
+              followupLabel(i, m),
+              link("Open follow-up", "intake-followup", i.id),
+              icon("mail"),
+            ),
+          )
+          .join("") +
+        "</section>"
+      : "") +
     '<div class="desk-matters">' +
     group(
       "Priority matters",
@@ -855,16 +898,34 @@ export function clients(m, s) {
         ? items
             .map((i) => {
               const mat = (m.matters || []).find((x) => x.inquiry === i.id);
-              return row(
-                i.name,
-                [i.other_party ? "Other party: " + i.other_party : "", i.email]
-                  .filter(Boolean)
-                  .join(" · "),
-                mat
-                  ? link("Open matter", "matter", mat.id)
-                  : link("Review inquiry", "review", i.id),
-                icon("users"),
-                tag(intakeState(i), i.converted ? "green" : "warm"),
+              if (i.converted)
+                return row(
+                  i.name,
+                  i.email,
+                  mat
+                    ? link("Open matter", "matter", mat.id)
+                    : link("Review inquiry", "review", i.id),
+                  icon("users"),
+                  tag(intakeState(i), "green"),
+                );
+              return (
+                '<article class="intake-case" data-inquiry="' +
+                esc(i.id) +
+                '"><div class="intake-case-text"><h3>' +
+                esc(i.name) +
+                "</h3><p>" +
+                esc(i.other_party ? "Other party: " + i.other_party : i.email) +
+                '</p><p class="intake-followup-state">' +
+                esc(followupLabel(i, m)) +
+                '</p></div><div class="intake-case-actions">' +
+                tag(intakeState(i), "warm") +
+                link("Review inquiry", "review", i.id) +
+                link(
+                  i.followup_state ? "Edit follow-up" : "Set follow-up",
+                  "intake-followup",
+                  i.id,
+                ) +
+                "</div></article>"
               );
             })
             .join("")

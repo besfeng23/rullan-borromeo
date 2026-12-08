@@ -14,6 +14,7 @@ test("complete sample inquiry, reviewed conversion, work, client projection and 
     await pg.exec(await readFile("db/003.sql", "utf8"));
     await pg.exec(await readFile("db/004.sql", "utf8"));
     await pg.exec(await readFile("db/005.sql", "utf8"));
+    await pg.exec(await readFile("db/006.sql", "utf8"));
     const store = { transaction: (fn) => pg.transaction(fn) },
       firms = await seedDemo(store),
       f = firms[0];

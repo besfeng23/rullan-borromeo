@@ -131,9 +131,14 @@ export async function officeModel(db, ctx) {
     );
   }
   if (has("lawyer", "coordinator")) {
+    out.intakeOwners = await many(
+      db,
+      "SELECT actor,email FROM memberships WHERE firm=$1 AND active AND roles && ARRAY['lawyer','coordinator'] ORDER BY actor=$2 DESC,email",
+      [f, actor],
+    );
     out.inquiries = await many(
       db,
-      `SELECT i.id,i.name,i.email,i.other_party,i.summary,i.created_at,coalesce((SELECT details FROM inquiry_details it WHERE it.firm=i.firm AND it.inquiry=i.id),'{}'::jsonb) AS particulars,(SELECT d.outcome FROM decisions d WHERE d.firm=i.firm AND d.inquiry=i.id AND stage='conflict' ORDER BY d.created_at DESC LIMIT 1) AS conflict,(SELECT d.outcome FROM decisions d WHERE d.firm=i.firm AND d.inquiry=i.id AND stage='engagement' ORDER BY d.created_at DESC LIMIT 1) AS engagement, converted_inquiry(i.id) AS converted FROM inquiries i WHERE i.firm=$1 ORDER BY i.created_at DESC LIMIT 200`,
+      `SELECT i.id,i.name,i.email,i.other_party,i.summary,i.created_at,coalesce((SELECT details FROM inquiry_details it WHERE it.firm=i.firm AND it.inquiry=i.id),'{}'::jsonb) AS particulars,(SELECT d.outcome FROM decisions d WHERE d.firm=i.firm AND d.inquiry=i.id AND stage='conflict' ORDER BY d.created_at DESC LIMIT 1) AS conflict,(SELECT d.outcome FROM decisions d WHERE d.firm=i.firm AND d.inquiry=i.id AND stage='engagement' ORDER BY d.created_at DESC LIMIT 1) AS engagement, converted_inquiry(i.id) AS converted, ff.assignee AS followup_owner, ff.due_on::text AS followup_due, ff.state AS followup_state FROM inquiries i LEFT JOIN intake_followups ff ON ff.firm=i.firm AND ff.inquiry=i.id WHERE i.firm=$1 ORDER BY i.created_at DESC LIMIT 200`,
       [f],
     );
   }
@@ -192,6 +197,54 @@ export async function officeAction(db, ctx, op, b) {
     "Firm office authorization is required.",
   );
   const f = ctx.firm;
+  if (op === "intake.followup") {
+    await permission(db, ctx, ["lawyer", "coordinator"], true);
+    const inquiry = uuid(b.inquiry);
+    const owner = value(b.owner, 180);
+    const state = choice(b.state, ["scheduled", "replied"]);
+    const due = value(b.due ?? "", 10, 0);
+    requireThat(
+      (state === "replied" || due) &&
+        (!due ||
+          (/^\d{4}-\d{2}-\d{2}$/.test(due) &&
+            Number.isFinite(Date.parse(due)) &&
+            new Date(due).toISOString().slice(0, 10) === due)),
+      400,
+      "Enter a valid follow-up date.",
+    );
+    await db.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))", [
+      f,
+      inquiry,
+    ]);
+    const entry = await one(
+      db,
+      "SELECT converted_inquiry(i.id) AS converted FROM inquiries i WHERE i.firm=$1 AND i.id=$2",
+      [f, inquiry],
+    );
+    requireThat(entry, 404, "Inquiry unavailable.");
+    requireThat(
+      !entry.converted,
+      409,
+      "This inquiry is already a matter. Manage its next steps in the matter.",
+    );
+    const assignee = await one(
+      db,
+      "SELECT actor FROM memberships WHERE firm=$1 AND actor=$2 AND active AND roles && ARRAY['lawyer','coordinator']",
+      [f, owner],
+    );
+    requireThat(
+      assignee,
+      400,
+      "Choose an active attorney or coordinator from this office.",
+    );
+    await db.query(
+      `INSERT INTO intake_followups(firm,inquiry,assignee,due_on,state,updated_by) VALUES($1,$2,$3,$4,$5,$6)
+      ON CONFLICT(firm,inquiry) DO UPDATE SET assignee=excluded.assignee,due_on=excluded.due_on,state=excluded.state,updated_by=excluded.updated_by,updated_at=now()`,
+      [f, inquiry, assignee.actor, due || null, state, ctx.actor],
+    );
+    await audit(db, ctx, op, inquiry);
+    return { ok: true };
+  }
   if (["practice.save", "practice.settings", "practice.pleading"].includes(op))
     return practiceSettingsAction(db, ctx, op, b, permission);
   if (op === "invite.claim") {
