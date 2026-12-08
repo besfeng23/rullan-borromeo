@@ -94,7 +94,7 @@ try {
   assert.equal(await p.locator('[data-surface="office"]').count(),0);
   await widthCheck(p,"public homepage",device);
   await capture(p,device+"-homepage");
-  await btn(p,"Attorney workspace").click();
+  await visible(p.getByRole("link",{name:"Attorney workspace",exact:true})).click();
   await pageHeading(p,"Desk").waitFor();
   await p.locator('html[data-workspace-connection="ready"]').waitFor({timeout:45000});
   stage=device+" decision order";
@@ -399,7 +399,7 @@ try {
  assert.doesNotMatch(await clientPage.locator("body").innerText(),/No items have been shared with you|PRIVATE DRAFT QA NOTE/);
  await widthCheck(clientPage,"client connecting","mobile");
  await capture(clientPage,"mobile-client-connecting");
- await btn(clientPage,"Attorney profile").click({timeout:5000});
+ await visible(clientPage.getByRole("link",{name:"Attorney profile",exact:true})).click({timeout:5000});
  await pageHeading(clientPage,/Atty\. Rudeza Sheena A\. Calibugan/i).waitFor({timeout:5000});
  await clientPage.goto(origin + "/#client");
  await pageHeading(clientPage,"Your matter updates").waitFor({timeout:5000});

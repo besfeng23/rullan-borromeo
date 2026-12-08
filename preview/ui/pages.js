@@ -1069,6 +1069,11 @@ export function collections(m, s) {
     )
   );
 }
+// Navigation must remain a real link even before application event handlers load.
+const surfaceLink = (label, route) =>
+  '<a href="/#' + esc(route) + '" class="link-btn" data-act="surface" data-id="' +
+  esc(route) + '">' + esc(label) + icon("chevron") + "</a>";
+
 export function publicPage(profile = {}) {
   const pub = profile || {};
   const credentials = pub.credentialsOptIn && Array.isArray(pub.credentials)
@@ -1094,8 +1099,8 @@ export function publicPage(profile = {}) {
           ${jump("Preparation", "intake-preparation")}
         </nav>
         <div class="counsel-nav-access">
-          ${link("Client portal", "surface", "client", "chevron")}
-          ${link("Attorney workspace", "surface", "today", "chevron")}
+          ${surfaceLink("Client portal", "client")}
+          ${surfaceLink("Attorney workspace", "today")}
         </div>
       </div></header>
       <main id="content" tabindex="-1">
@@ -1114,8 +1119,8 @@ export function publicPage(profile = {}) {
             <h2>A clear point<br>of contact.</h2>
             <div class="counsel-entry-links">
               <button type="button" data-act="public-jump" data-id="intake-preparation"><span class="counsel-entry-number">01</span><span><strong>New to the practice</strong><small>Prepare for a first consultation</small></span>${icon("chevron")}</button>
-              <button type="button" data-act="surface" data-id="client"><span class="counsel-entry-number">02</span><span><strong>Existing client</strong><small>Review released case updates</small></span>${icon("chevron")}</button>
-              <button type="button" data-act="surface" data-id="today"><span class="counsel-entry-number">03</span><span><strong>Attorney workspace</strong><small>Matters, docket and office records</small></span>${icon("chevron")}</button>
+              <a href="/#client" data-act="surface" data-id="client"><span class="counsel-entry-number">02</span><span><strong>Existing client</strong><small>Review released case updates</small></span>${icon("chevron")}</a>
+              <a href="/#today" data-act="surface" data-id="today"><span class="counsel-entry-number">03</span><span><strong>Attorney workspace</strong><small>Matters, docket and office records</small></span>${icon("chevron")}</a>
             </div>
             <p class="counsel-entry-foot">TAGBILARAN CITY <span></span> BOHOL, PHILIPPINES</p>
           </aside>
@@ -1132,7 +1137,7 @@ export function publicPage(profile = {}) {
         </section>
         ${credentials.length ? `<div class="counsel-wrap counsel-credentials">${group("Attorney credentials", '<dl class="facts">' + credentials.map(x => "<div><dt>"+esc(x.label)+"</dt><dd>"+esc(x.value)+"</dd></div>").join("") + "</dl>")}</div>` : ""}
       </main>
-      <footer class="counsel-footer"><div class="counsel-wrap"><div><strong>CALIBUGAN.</strong><p>Tagbilaran City, Bohol, Philippines</p></div><div class="counsel-footer-access">${link("Client portal", "surface", "client")} ${link("Attorney workspace", "surface", "today")}</div></div></footer>
+      <footer class="counsel-footer"><div class="counsel-wrap"><div><strong>CALIBUGAN.</strong><p>Tagbilaran City, Bohol, Philippines</p></div><div class="counsel-footer-access">${surfaceLink("Client portal", "client")} ${surfaceLink("Attorney workspace", "today")}</div></div></footer>
     </div>`;
 }
 
@@ -1197,7 +1202,7 @@ export function clientPage(shared = [], { state = "ready", example = [] } = {}) 
   return `
     <div data-surface="client" class="portal calm-client">
       <header class="client-top">
-        <div class="client-frame">${brand("CLIENT PORTAL")}${link("Attorney profile", "surface", "site", "chevron")}</div>
+        <div class="client-frame">${brand("CLIENT PORTAL")}${surfaceLink("Attorney profile", "site")}</div>
       </header>
       <main id="content" tabindex="-1" class="client-frame client-main">
         <div class="client-intro">

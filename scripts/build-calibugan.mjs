@@ -14,9 +14,9 @@ for (const entry of await readdir("preview", { withFileTypes: true })) {
     await copyFile("preview/" + entry.name, "dist/" + entry.name);
 }
 // Render the public identity at build time: no database or JS startup gate.
-// Convert the three access actions to ordinary links for the initial HTML.
+// The shared renderer uses native links, including before JS initialization.
 const index = await readFile("dist/index.html", "utf8");
-const initialLanding = publicPage().replace(/<button type="button" data-act="surface" data-id="(client|today)"([^>]*)>([\s\S]*?)<\/button>/g, '<a href="/#$1" data-act="surface" data-id="$1"$2>$3</a>');
+const initialLanding = publicPage();
 const placeholder = /<main class="loading" id="content" tabindex="-1">[\s\S]*?<\/main>/;
 if (!placeholder.test(index)) throw Error("Missing landing build marker");
 await writeFile("dist/index.html", index.replace(placeholder, () => initialLanding));
