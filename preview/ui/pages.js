@@ -938,173 +938,221 @@ export function collections(m, s) {
   );
 }
 export function publicPage(profile = {}) {
-  const pub = profile || {},
-    cred =
-      pub.credentialsOptIn && Array.isArray(pub.credentials)
-        ? pub.credentials.filter((x) => x?.label && x?.value)
-        : [];
-  const firm =
-    pub.mode === "firm"
-      ? pub.displayName && pub.displayName !== fullName
-        ? pub.displayName
-        : "Firm name pending approval"
+  const pub = profile || {};
+  const credentials =
+    pub.credentialsOptIn && Array.isArray(pub.credentials)
+      ? pub.credentials.filter((x) => x?.label && x?.value)
+      : [];
+  const approvedFirm =
+    pub.mode === "firm" && pub.displayName && pub.displayName !== fullName
+      ? pub.displayName
       : "";
-  return (
-    '<div data-surface="public" class="public-site"><div class="preview-band">' +
-    icon("lock") +
-    'Office setup · Not accepting live inquiries</div><header class="surface-header">' +
-    brand("ATTORNEY AT LAW") +
-    link("Client portal", "surface", "client") +
-    '</header><main id="content" tabindex="-1" class="public-main"><p class="eyebrow">Tagbilaran City · Bohol</p>' +
-    (firm ? '<p class="firm-name">' + esc(firm) + "</p>" : "") +
-    "<h1>" +
-    esc(fullName) +
-    '</h1><p class="public-line">Member of the Philippine Bar</p><div class="public-consult"><div><h2>Consultation inquiries</h2><p>See what the office would ask for before an attorney reviews an inquiry.</p></div>' +
-    btn("Open inquiry form", "inquiry", "", true, "arrow") +
-    "</div>" +
-    group(
-      "What you can bring",
-      "<p>For an initial review, prepare a short timeline, the names of the parties, and a list of any relevant documents. Do not upload documents or share confidential information here.</p>",
-    ) +
-    group(
-      "How inquiries are reviewed",
-      "<p>The office identifies the parties first. An attorney checks for conflicts before deciding whether to accept a matter. An inquiry is not an appointment or an agreement for representation.</p>",
-    ) +
-    (cred.length
-      ? group(
-          "Attorney credentials",
-          '<dl class="facts">' +
-            cred
-              .map(
-                (x) =>
-                  "<div><dt>" +
-                  esc(x.label) +
-                  "</dt><dd>" +
-                  esc(x.value) +
-                  "</dd></div>",
-              )
-              .join("") +
-            "</dl>",
-        )
-      : "") +
-    '</main><footer class="surface-footer"><span>Calibugan Legal Practice · Tagbilaran City, Bohol</span>' +
-    sampleNav() +
-    "</footer></div>"
-  );
+  const space = fullName.lastIndexOf(" ");
+  const given = fullName.slice(0, space);
+  const join = given.lastIndexOf(" ", given.lastIndexOf(" ") - 1);
+  const steps = [
+    [
+      "Describe the inquiry",
+      "Start with a short description and the names of the people or organizations involved.",
+    ],
+    [
+      "Check for conflicts",
+      "The attorney reviews the parties before deciding whether to take the matter forward.",
+    ],
+    [
+      "Agree on the next step",
+      "A consultation or engagement is arranged separately. Sending an inquiry alone does not establish representation.",
+    ],
+  ];
+  const questions = [
+    [
+      "Can I book an appointment here?",
+      "No. This page is not accepting live inquiries or bookings. The form saves only in your browser and does not contact the attorney.",
+    ],
+    [
+      "Should I upload my documents?",
+      "No. Prepare a list of what you have, but keep the documents and confidential details with you until the office asks for them through an agreed channel.",
+    ],
+    [
+      "Where do clients see an update?",
+      "The client portal shows only updates, dates, and documents an attorney specifically releases to the intended recipient. Live client accounts are not active here.",
+    ],
+  ];
+  const jump = (name, id) => link(name, "public-jump", id);
+  return `
+    <div data-surface="public" class="public-site calibugan-landing">
+      <header class="landing-header">
+        <div class="landing-frame landing-top">
+          ${brand("ATTORNEY AT LAW")}
+          <nav aria-label="Attorney profile" class="landing-nav">
+            ${jump("How it works", "intake-process")}
+            ${jump("What to prepare", "intake-preparation")}
+          </nav>
+          ${link("Client portal", "surface", "client", "chevron")}
+        </div>
+      </header>
+      <main id="content" tabindex="-1">
+        <div class="landing-frame">
+          <section class="landing-hero" aria-labelledby="landing-title">
+            <div class="landing-intro">
+              <p class="landing-kicker"><span aria-hidden="true"></span>Tagbilaran City, Bohol</p>
+              <h1 id="landing-title">${esc(given.slice(0, join))} <span class="landing-name-tail"><span class="landing-name-unit">${esc(given.slice(join + 1))}</span> ${esc(fullName.slice(space + 1))}</span></h1>
+              <p class="landing-profession">Member of the Philippine Bar${approvedFirm ? " · " + esc(approvedFirm) : ""}</p>
+              <p class="landing-lede">If you have a legal concern, start with who’s involved and what needs attention. The attorney reviews that information before any consultation is arranged.</p>
+              <div class="landing-actions">
+                ${btn("Open inquiry form", "inquiry", "", true, "arrow")}
+                ${jump("How inquiries are reviewed", "intake-process")}
+              </div>
+              <p class="landing-status">${icon("lock")} Not accepting live inquiries. Do not enter confidential information.</p>
+            </div>
+            <aside class="landing-mast" aria-label="Initial inquiry">
+              <div class="landing-mast-border" aria-hidden="true"></div>
+              <div class="landing-mast-top">CALIBUGAN <span>BOHOL</span></div>
+              <svg class="landing-emblem" viewBox="0 0 320 214" aria-hidden="true" fill="none">
+                <g stroke="currentColor" opacity=".4"><path d="M25 107h270M160 21v172M56 41h208v132H56z"/><circle cx="160" cy="107" r="75"/><circle cx="160" cy="107" r="92" stroke-dasharray="2 8"/><path d="M65 45l190 124m0-124L65 169"/></g>
+                <text x="159" y="148" text-anchor="middle" class="landing-emblem-letter" fill="currentColor">C</text>
+                <circle cx="211" cy="148" r="3.5" fill="currentColor"/>
+              </svg>
+              <div class="landing-mast-copy"><p>BEFORE THE FIRST CONSULTATION</p><h2>What happened?<br> Who is involved?</h2></div>
+            </aside>
+          </section>
+          <section id="intake-process" tabindex="-1" class="landing-section" aria-labelledby="landing-process-title">
+            <div class="landing-section-title">
+              <p class="landing-kicker"><span aria-hidden="true"></span>Consultation process</p>
+              <h2 id="landing-process-title">From inquiry to a decision.</h2>
+            </div>
+            <ol class="landing-steps">
+              ${steps.map(([title, copy], i) => `<li><span class="landing-step-index" aria-hidden="true">0${i + 1}</span><h3>${title}</h3><p>${copy}</p></li>`).join("")}
+            </ol>
+          </section>
+          <section id="intake-preparation" tabindex="-1" class="landing-prep" aria-labelledby="landing-prep-title">
+            <div class="landing-prep-copy">
+              <p class="landing-kicker"><span aria-hidden="true"></span>Before you begin</p>
+              <h2 id="landing-prep-title">What to prepare.</h2>
+              <ul><li>Names of the people or organizations involved</li><li>A short timeline, including any dates that matter</li><li>A list of relevant documents, without attaching them</li></ul>
+            </div>
+            <div class="landing-faq" aria-label="Common questions">
+              ${questions.map(([title, copy]) => `<details><summary>${title}${icon("plus")}</summary><p>${copy}</p></details>`).join("")}
+            </div>
+          </section>
+          ${
+            credentials.length
+              ? group(
+                  "Attorney credentials",
+                  '<dl class="facts">' +
+                    credentials
+                      .map(
+                        (x) =>
+                          "<div><dt>" +
+                          esc(x.label) +
+                          "</dt><dd>" +
+                          esc(x.value) +
+                          "</dd></div>",
+                      )
+                      .join("") +
+                    "</dl>",
+                )
+              : ""
+          }
+        </div>
+      </main>
+      <footer class="landing-footer"><div class="landing-frame"><span>Calibugan · Tagbilaran City, Bohol</span>${sampleNav()}</div></footer>
+    </div>`;
 }
+
 export function clientPage(shared = []) {
-  const subjects = new Map();
-  for (const x of shared) {
-    if (!x.matterLabel && !x.stage) continue;
-    const key = x.matter;
-    const a = subjects.get(key) || {};
-    if (!a.label && x.matterLabel) a.label = x.matterLabel;
-    if (!a.stage && x.stage) a.stage = x.stage;
-    subjects.set(key, a);
-  }
-  const summary = subjects.size
-    ? '<section class="portal-summary"><p class="eyebrow">Released matter summary</p>' +
-      [...subjects.entries()]
-        .map(([id, a]) => {
-          const ms = shared.find(
-              (x) => x.matter === id && x.kind === "milestone" && x.date,
-            ),
-            fee = shared.find((x) => x.matter === id && x.kind === "fee");
-          return (
-            "<article><h2>" +
-            esc(a.label || "Your matter") +
-            "</h2>" +
-            (a.stage ? "<p>Stage: " + esc(a.stage) + "</p>" : "") +
-            (ms
-              ? "<p>Confirmed milestone: " +
-                esc(ms.title || "Shared date") +
-                " · " +
-                esc(dateText(ms.date)) +
-                "</p>"
-              : "") +
-            (fee
-              ? "<p>Released fee statement: " +
-                esc(fee.title || "Fee statement") +
-                "</p>"
-              : "") +
-            "</article>"
-          );
-        })
-        .join("") +
-      "</section>"
-    : "";
-  return (
-    '<div data-surface="client" class="portal"><div class="preview-band">' +
-    icon("lock") +
-    'Office setup · Client accounts not active</div><header class="surface-header">' +
-    brand("CLIENT PORTAL") +
-    '</header><main id="content" tabindex="-1" class="portal-main">' +
-    heading(
-      "Client portal",
-      "Your matter updates",
-      "",
-      "Only information an attorney approves for a client appears here.",
-    ) +
-    summary +
-    '<div class="portal-stream">' +
-    (shared.length
-      ? shared
-          .map(
-            (x) =>
-              '<article class="portal-release"><p class="eyebrow">' +
-              icon(
-                x.kind === "document"
-                  ? "files"
-                  : x.kind === "milestone"
-                    ? "calendar"
-                    : x.kind === "fee"
-                      ? "coins"
-                      : "mail",
-              ) +
-              esc(kindName(x.kind)) +
-              "</p><h2>" +
-              esc(x.title || "Update from your attorney") +
-              '</h2><p class="release-copy">' +
-              esc(x.body) +
-              "</p>" +
-              (x.kind === "fee" && Array.isArray(x.rows) && x.rows.length
-                ? '<dl class="facts">' +
-                  x.rows
-                    .map(
-                      (r) =>
-                        "<div><dt>" +
-                        esc(r.category || kindName(r.kind)) +
-                        "</dt><dd>" +
-                        esc(peso(r.centavos)) +
-                        " · " +
-                        esc(r.state) +
-                        "</dd></div>",
-                    )
-                    .join("") +
-                  "</dl>"
-                : "") +
-              (x.date
-                ? "<p><strong>Confirmed date:</strong> " +
-                  esc(dateText(x.date)) +
-                  "</p>"
-                : "") +
-              "<footer><small>Released " +
-              esc(dateText(x.created_at)) +
-              "</small>" +
-              (x.kind === "document"
-                ? btn("Download document", "download", x.id, false, "export")
-                : "") +
-              "</footer></article>",
-          )
-          .join("")
-      : empty(
-          "No items have been shared with you.",
-          "New releases from your attorney will appear here.",
-        )) +
-    '</div></main><footer class="surface-footer"><span>' +
-    icon("lock") +
-    "Shared only with the selected recipient</span>" +
-    sampleNav() +
-    "</footer></div>"
+  const items = [...shared].sort((a, b) =>
+    String(b.created_at || "").localeCompare(String(a.created_at || "")),
   );
+  const matters = [...new Set(items.map((x) => x.matterLabel).filter(Boolean))];
+  const next = items
+    .filter((x) => x.kind === "milestone" && pdate(x.date) >= today())
+    .sort((a, b) => pdate(a.date).localeCompare(pdate(b.date)))[0];
+  const updates = next ? items.filter((x) => x !== next) : items;
+  const label = (x) =>
+    x.kind === "fee"
+      ? "Fee statement"
+      : x.kind === "milestone"
+        ? "Date"
+        : x.kind === "document"
+          ? "Document"
+          : "Update";
+  const itemIcon = (x) =>
+    x.kind === "fee"
+      ? "coins"
+      : x.kind === "milestone"
+        ? "calendar"
+        : x.kind === "document"
+          ? "files"
+          : "mail";
+  const update = (x) => `
+    <article class="client-entry">
+      <div class="client-entry-icon" aria-hidden="true">${icon(itemIcon(x))}</div>
+      <div class="client-entry-content">
+        <p class="client-entry-meta">${esc(label(x))}${matters.length !== 1 && x.matterLabel ? " · " + esc(x.matterLabel) : ""}</p>
+        <h3>${esc(x.title || "Update from your attorney")}</h3>
+        ${x.date ? `<p class="client-entry-date"><strong>Confirmed date:</strong> ${esc(dateText(x.date))}</p>` : ""}
+        ${x.body ? '<p class="release-copy">' + esc(x.body) + "</p>" : ""}
+        ${
+          x.kind === "fee" && Array.isArray(x.rows) && x.rows.length
+            ? '<dl class="facts">' +
+              x.rows
+                .map(
+                  (r) =>
+                    "<div><dt>" +
+                    esc(r.category || kindName(r.kind)) +
+                    "</dt><dd>" +
+                    esc(peso(r.centavos)) +
+                    " · " +
+                    esc(r.state) +
+                    "</dd></div>",
+                )
+                .join("") +
+              "</dl>"
+            : ""
+        }
+        <div class="client-entry-foot">
+          ${x.created_at ? "<small>Shared " + esc(dateText(x.created_at)) + "</small>" : ""}
+          ${x.kind === "document" ? btn("Download document", "download", x.id, false, "export") : ""}
+        </div>
+      </div>
+    </article>`;
+  return `
+    <div data-surface="client" class="portal calm-client">
+      <header class="client-top">
+        <div class="client-frame">${brand("CLIENT PORTAL")}${link("Attorney profile", "surface", "site", "chevron")}</div>
+      </header>
+      <main id="content" tabindex="-1" class="client-frame client-main">
+        <div class="client-intro">
+          ${matters.length === 1 ? '<p class="client-matter-name">' + esc(matters[0]) + "</p>" : ""}
+          <h1>Your matter updates</h1>
+          <p>Dates, messages and documents your attorney has shared with you.</p>
+          <p class="client-notice">${icon("lock")} Live client accounts are not active on this site.</p>
+        </div>
+        ${
+          next
+            ? `
+          <section class="client-next" aria-labelledby="client-next-title">
+            <div class="client-next-symbol" aria-hidden="true">${icon("calendar")}</div>
+            <div>
+              <h2 id="client-next-title">Next confirmed date</h2>
+              <strong>${esc(dateText(next.date))}</strong>
+              <p>${esc(next.title || "Shared date")}${matters.length !== 1 && next.matterLabel ? " · " + esc(next.matterLabel) : ""}</p>
+              ${next.body ? '<p class="release-copy">' + esc(next.body) + "</p>" : ""}
+            </div>
+          </section>`
+            : ""
+        }
+        <section class="client-history" aria-labelledby="client-history-title">
+          <h2 id="client-history-title">${next ? "Other updates" : "Shared with you"}</h2>
+          ${
+            updates.length
+              ? updates.map(update).join("")
+              : `
+            <div class="client-empty">${icon("mail")}<div><h3>${next ? "No other updates yet." : "No items have been shared with you."}</h3><p>${next ? "New documents and messages will appear below your confirmed date." : "Updates, dates and documents appear here only after your attorney shares them."}</p></div></div>`
+          }
+        </section>
+      </main>
+      <footer class="client-footer"><div class="client-frame"><span>${icon("lock")} Only items approved for the selected recipient are shown.</span>${sampleNav()}</div></footer>
+    </div>`;
 }

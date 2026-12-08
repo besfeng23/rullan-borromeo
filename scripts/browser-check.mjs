@@ -62,6 +62,15 @@ try {
     assert.equal(title.replace(/\s+/g," ").trim(),"Atty. Rudeza Sheena A. Calibugan");
     assert.doesNotMatch(await p.locator("body").innerText(),/82564|notarial services|lufrance/i);
     assert.equal(await p.locator(".h-sidebar:visible,.h-mobile-nav:visible").count(),0);
+    const inquiry=btn(p,"Open inquiry form");
+    const inquiryBox=await inquiry.boundingBox();
+    assert.ok(inquiryBox&&inquiryBox.height>=44&&inquiryBox.y+inquiryBox.height<height,"Inquiry action must fit on the first screen");
+    await btn(p,"How inquiries are reviewed").click();
+    assert.equal(await p.locator("#intake-process").evaluate(el=>document.activeElement===el), true);
+    const faq=p.getByText("Can I book an appointment here?",{exact:true});
+    await faq.click(); await p.getByText(/This page is not accepting live inquiries or bookings/).waitFor({state:"visible"});
+    await faq.click();
+    await p.evaluate(()=>window.scrollTo(0,0));
    }
    if(route==="client") assert.equal(await p.locator(".h-sidebar:visible,.h-mobile-nav:visible").count(),0);
    receipts.push({device,route,...dims});
@@ -268,6 +277,8 @@ try {
  await finish(p,/release update|share update|release to client|release client update/i);
  await openPrimary(p,"client",/your.*matter|client portal|case updates/i);
  await readyText(p,"Synthetic counsel update to verify sharing.");
+ assert.equal(await p.getByRole("heading",{name:"Your matter updates",exact:true}).count(),1);
+ assert.equal(await p.locator(".client-entry").filter({hasText:"Synthetic counsel update to verify sharing."}).count(),1);
  assert.doesNotMatch(await p.locator("body").innerText(),/INTERNAL CONFLICT RATIONALE|Private deadline not released|PRIVATE DRAFT QA NOTE|Synthetic Browser Draft/);
  await goto(p,matter);await btn(p,/^client updates$/i).click();
  const revoke=btn(p,/revoke(?: client release| update)?/i);await revoke.click();await opened(p);

@@ -1,0 +1,36 @@
+import { strict as assert } from "node:assert";
+import test from "node:test";
+import { clientPage, publicPage } from "../preview/ui/pages.js";
+
+test("landing explains inquiry-review steps without inventing practice claims or live delivery", () => {
+  const page = publicPage({mode:"firm", displayName:"Atty. Rudeza Sheena A. Calibugan",
+    credentials:[{label:"Private number",value:"Do not display"}]});
+  assert.match(page,/Not accepting live inquiries/);
+  assert.match(page,/data-act="inquiry"/);
+  assert.match(page,/data-id="intake-process"/);
+  assert.match(page,/data-id="intake-preparation"/);
+  assert.match(page,/data-act="surface" data-id="client"/);
+  assert.doesNotMatch(page,/Do not display|Practice focus|Firm name pending approval/);
+  const verified = publicPage({mode:"firm",displayName:"Approved Practice Name",
+    credentialsOptIn:true, credentials:[{label:"Credential",value:"Approved credential"}]});
+  assert.match(verified,/Approved Practice Name/);
+  assert.match(verified,/Approved credential/);
+});
+
+test("client page prioritizes the nearest shared date and keeps an ordered, escaped history", () => {
+  const page = clientPage([
+    {kind:"milestone", title:"Later date",date:"2200-02-01",created_at:"2026-04-20"},
+    {kind:"document",id:"recipient-document", title:"Document from counsel",body:"<script>must be escaped</script>",created_at:"2026-04-22"},
+    {kind:"milestone", title:"Next scheduled event",body:"Bring previously requested paperwork.",date:"2200-01-01",created_at:"2026-04-19"},
+    {kind:"milestone", title:"Past date",date:"2020-01-01",created_at:"2026-04-18"},
+  ]);
+  assert.match(page,/Next confirmed date[\s\S]*Next scheduled event[\s\S]*Bring previously requested paperwork[\s\S]*Other updates/);
+  assert.equal(page.match(/Next scheduled event/g)?.length,1);
+  assert.ok(page.indexOf("Document from counsel") < page.indexOf("Later date"));
+  assert.match(page,/data-act="download" data-id="recipient-document"/);
+  assert.match(page,/&lt;script&gt;must be escaped/);
+  assert.doesNotMatch(page,/<script>|Pay now/);
+  const unshared=clientPage([]);
+  assert.match(unshared,/No items have been shared with you/);
+  assert.doesNotMatch(unshared,/Next confirmed date|Download document/);
+});

@@ -1177,6 +1177,15 @@ async function dispatch(act, id) {
     requestInfo();
     return;
   }
+  if (act === "public-jump" && surface === "public") {
+    if (!["intake-process", "intake-preparation"].includes(id)) return;
+    const section = el(id);
+    if (section) {
+      section.focus({ preventScroll: true });
+      section.scrollIntoView({ block: "start" });
+    }
+    return;
+  }
   if (act === "download" && surface === "client") {
     const result = await demoCall("download", { id });
     const bytes =
