@@ -5,7 +5,7 @@ import { clientPage, publicPage } from "../preview/ui/pages.js";
 test("landing explains inquiry-review steps without inventing practice claims or live delivery", () => {
   const page = publicPage({mode:"firm", displayName:"Atty. Rudeza Sheena A. Calibugan",
     credentials:[{label:"Private number",value:"Do not display"}]});
-  assert.match(page,/Not accepting live inquiries/);
+  assert.match(page,/This page does not accept inquiries or bookings\./);
   assert.doesNotMatch(page,/data-act="inquiry"/);
   assert.match(publicPage({}, {reference:true}),/data-act="inquiry"/);
   assert.match(page,/href="#intake-process"/);

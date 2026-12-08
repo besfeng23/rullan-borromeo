@@ -1,30 +1,53 @@
-# Calibugan authenticated client records
+# Calibugan authenticated practice and client records
 
-The public client link and legacy hosted #client route open /portal.html#client.
-The authenticated release manager is /portal.html#manage, also linked from the office menu.
-No PGlite worker, temporary workspace, local-storage database, or synthetic fallback is used by either portal route.
+## Current installation and routes
 
-The private calibugan_portal schema uses individual verified Supabase Auth subjects, explicit scope memberships and verified password authentication (AAL1 or AAL2). RPCs are SECURITY INVOKER, with private helper functions restricted to the caller's membership and role. Release records are immutable snapshots apart from revocation. Recipients see only their own active approved records, and document downloads check the release on every request. Only a text-document snapshot is currently supported. No confidential records are admitted to the review scope.
+Calibugan uses the dedicated Supabase project `upvrrdllwmcrpugwwibi` and the Mbanatao Vercel project serving `calibugan.vercel.app`. Earlier shared-project installation notes describe historical checkpoints, not this deployment binding. Current migration, account-grant and production verification receipts belong to the reviewed release PR.
 
-The live Supabase account rejected a new free project. A separate schema in the owner's existing general application project was provisioned for review records only, with no access to Rullan-Borromeo or other practice tables. Shared project-level administration and identity infrastructure are not the same as a dedicated project. A verified platform owner was granted review_operator access only, not attorney access to the live scope. No actual attorney or real client accounts were authorized. Do not provision live memberships until the firm approves its accounts and data isolation.
+The authenticated attorney desk is `/portal.html#office`; client records are `/portal.html#client`; release management is `/portal.html#manage`. Legacy hosted office hashes redirect into the authenticated portal. Both portal modes use the same authenticated server and persisted private database. They do not use a browser-local database or a synthetic fallback.
 
-Environment variables on Vercel: CALIBUGAN_AUTH_URL, CALIBUGAN_AUTH_KEY (publishable key), CALIBUGAN_SESSION_KEY (32-byte base64 encryption key). No service-role key or PAT is required. All private sessions use encrypted HttpOnly Secure SameSite cookies; user identity is verified against the provider. Authenticator enrollment and verification are not required or exposed by Calibugan; existing shared-provider factors are retained unchanged. No automatic email or password reset is initiated.
+The separate reference workspace at `/?workspace=reference#today` remains fictional. Its local records are never silently uploaded into authenticated practice records.
 
-The existing office sample engine and local reference workflows are not migrated into the authenticated portal; use the explicit release-management screen to publish to it. No local record is automatically uploaded. Local browser tests use an intercepted auth transport; actual Supabase RLS and approved-release/revoke isolation are tested separately using transaction-scoped JWT claims. A real owner password-login journey and firm acceptance are still required before describing the entire law-office platform as production-ready.
+## Identity and scopes
 
-Applied migrations: calibugan_isolated_authenticated_portal and calibugan_portal_pre_mfa_membership_gate. Schema source is retained under supabase/; owner membership and review fixture provisioning are separate installation actions, not committed personal data.
+The private `calibugan_portal` schema binds each request to an individual verified Supabase Auth subject and an explicit active scope membership. Password sessions at AAL1 and existing AAL2 sessions are accepted for confirmed, non-anonymous, non-banned accounts. The compatibility-named `mfa()` gate checks that current account state. Existing authenticator factors, shared-provider Auth settings and passwords remain unchanged.
 
-## Persistent private practice (v17)
-The main hosted homepage is static and opens the independent authenticated office at /portal.html#office. Legacy hosted office hashes redirect there. The old browser engine is retained only in an explicit fictional reference workspace (/?workspace=reference#today) and localhost acceptance checks.
-The same authenticated office now supports intake, separate conflict and engagement decisions, matter register, authorized account binding, source-backed docket proposals, date confirmation/revision and completion, internal notes and working drafts, and fee/expense records. Releases attach to a recorded engaged matter and its authorized recipient. Confirmed-date releases reference the docket item; date revision revokes prior snapshots transactionally. Creation and release IDs make exact retries idempotent. The private schema denies direct release mutations. No reference records are silently migrated.
-The owner review account can exercise the complete persistent flow with fictional records. No actual attorney or client membership has been added. The office and client UI share the same authenticated server, not a local database. Existing records are retained; the live scope still requires explicit firm authorization. The public site does not accept live consultation requests. Google Workspace OAuth, PDF/binary document storage, real payment collection and import of old local records are not part of this release.
+Review scope is for fictional records. A review operator can exercise the office and its own recipient view in review scope. Live scope uses approved attorney and client memberships. The additive [explicit live client access](LIVE-CLIENT-ACCESS.md) model permits an explicitly granted live attorney to use its own client projection through `client_access=true`. That capability does not create shared staff access or grant an ordinary client office authority. Applying the source migration alone grants no account access; installation grants are separately bound to approved existing identities.
 
-## v19: Matter resource register
-Persistent PDF, PNG and JPEG originals are immutable and stored under the existing matter owner/scope. 2 MiB per file, 20 MiB cumulative allocation per scoped owner; review scope is fictional only. Signature checks are not malware scanning. Files download rather than render inline. No file can appear in a client view without its own explicit, recipient-bound release. Revocation stops future downloads but cannot recall downloaded copies. Text releases remain supported.
-Google Workspace links are canonicalized and saved under a matter, never sent to the client automatically; they do not modify Google ACLs. The Workspace screen links to native Google services. Actual Google OAuth and cross-service synchronization remain unconfigured. Search queries cover the authorized owner's persisted cases, including cases beyond the default register limit; a separate matter-detail query loads the selected case. Conflict search is a candidate review, not clearance. Activity and ledger totals are bounded projections.
+The access RPC returns only the caller's active memberships. The application shows the provider-verified account email separately from a membership's display label. Scope selection is constrained to those returned memberships. Switching scope clears selected matter and client-record state before loading the new scope.
 
-## v20: Owner-authorized password-only login
-Calibugan accepts verified, non-anonymous password sessions (AAL1) as well as existing AAL2 sessions for every approved Calibugan role. The compatibility-named private database gate checks the signed identity and current verified, non-banned account. Existing membership, recipient, office author, scope and release-approval restrictions remain. No shared Supabase Auth settings, existing authenticator factors, passwords, memberships or other applications are changed. Re-enable the additional verification step before confidential live-client onboarding if required by the firm; password-only access provides lower assurance. The browser tests simulate provider responses; real device password sign-in requires separate verification.
+## Private practice workflow
 
-## v21: Unified application shell
-A single persistent navigation tree replaces the duplicated portal links and section-tab bars. The same destinations appear in a desktop rail or a 56px mobile app bar with accessible modal navigation. Scope remains explicitly identified. The Google Workspace screen prioritizes actual stored matter references and accurately reports that live authorization is absent; native Google links are secondary, with Drive/Docs links on matter documents and Calendar on the docket. No access grants, credentials, database records, or release rules are changed. This is an interface and workflow improvement, not a live Google OAuth connection.
+The authenticated office supports prospect intake before a client account is bound, separate conflict and engagement decisions, matter registers, approved recipient binding, source-backed docket proposals, date confirmation/revision/completion, internal notes and drafts, fee/expense records and explicit client releases.
+
+Every office query and mutation remains bound to the authenticated owner and selected scope. A live release requires an engaged matter, a matching authorized recipient and explicit approval. Confirmed-date releases reference a confirmed docket item; date revision revokes earlier snapshots transactionally. Request IDs protect exact retries. Direct table writes cannot bypass the checked release functions.
+
+Clients receive only their own active approved release snapshots. Internal notes, drafts, matter administration and unapproved resources are excluded. A dual-access attorney may receive another attorney's approved snapshot without gaining access to that attorney's underlying office records. Release revocation and current membership/capability checks apply to future reads and downloads.
+
+## Documents and external references
+
+The matter resource register stores immutable PDF, PNG and JPEG originals under the existing matter owner and scope. Files are limited to 2 MiB each and 20 MiB cumulatively per scoped owner. Signature checks validate the accepted formats; they are not malware scanning. Files download rather than render inline. Text-document snapshots are also supported.
+
+A file appears in a client view only after a separate, explicitly approved, recipient-bound release. The document endpoint checks the current release and recipient permission on every request. Revocation stops future downloads but cannot recall copies already downloaded.
+
+Google Workspace references are canonicalized and saved under a matter. They do not change Google ACLs, synchronize accounts or automatically send material to clients. Native Google links remain available; Google OAuth and cross-service synchronization are unconfigured.
+
+Search covers the authorized owner's persisted cases, including cases beyond the default register limit. Matter detail loads the selected owned case separately. Conflict search supplies candidates for human review and does not itself clear a conflict. Activity and ledger totals remain bounded projections.
+
+## Public and integration boundaries
+
+The public site does not accept live consultation requests or bookings. The private attorney intake flow already supports prospects without a bound recipient; it is not an anonymous public delivery service. Activating public intake requires the accountable recipient, contact details and terms rather than an invented destination.
+
+Real payment collection, Google account synchronization and automatic import of old local reference records are not activated by the portal capability change.
+
+## Sessions and configuration
+
+Vercel uses `CALIBUGAN_AUTH_URL`, `CALIBUGAN_AUTH_KEY` (publishable key) and `CALIBUGAN_SESSION_KEY` (session encryption key). No service-role key or GitHub PAT is required by the application. Private sessions use encrypted, HttpOnly, Secure, SameSite cookies bound to an exact allowed origin; user identity is checked with the provider. No password reset or automatic email is initiated.
+
+Scope memberships, recipient approval and owner checks apply independently of authentication. The optional live client capability does not weaken password, MFA, session, hostname or same-origin controls.
+
+## Verification and recovery
+
+Committed SQL migrations under `supabase/` define the private schema and checked functions. Personal account provisioning is a separate installation action. The local SQL/RLS suite replays those migrations with synthetic Auth helpers and database roles; the browser suite uses controlled transport fixtures. These establish different evidence from real hosted authentication and provider behavior.
+
+The live capability's forward migration, additive rollback, actor/action matrix and hosted verification gates are recorded in [Explicit live client access](LIVE-CLIENT-ACCESS.md). Preserve review grants and data when activating live memberships. Bind release claims to the exact migration, grants, commit, deployment and actual canonical user journey.

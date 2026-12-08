@@ -1,4 +1,5 @@
-import {fileRows,linkRows,activityRows,workspaceTools,searchForm,size} from "./portal-resources.js?v=22";
+import {fileRows,linkRows,activityRows,workspaceTools,searchForm,size} from "./portal-resources.js?v=23";
+import {refreshButton} from "./portal-ui.js?v=23";
 // Authenticated office UI. All records and mutations come from the scoped server API.
 export const officeRoutes = new Set(["office","intake","matters","matter","docket","documents","billing","workspace"]);
 export const officeTitles = {office:"Desk",intake:"Intake",matters:"Matters",matter:"Matter file",docket:"Docket",documents:"Documents & notes",billing:"Billing",workspace:"Google links"};
@@ -100,7 +101,7 @@ export function renderOffice(data,route,selected,notice,now=new Date()){
     intro="Recorded fees and expenses are internal; this is not a payment collection service.";actions=active.length?btn("Record fee or expense","entry.ledger","",true):"";
     body='<dl class="ledger-summary"><div><dt>Recorded fees</dt><dd>'+e(pesos(fees.reduce((sum,x)=>sum+Number(x.amount||0),0)))+'</dd></div><div><dt>Recorded expenses</dt><dd>'+e(pesos(expenses.reduce((sum,x)=>sum+Number(x.amount||0),0)))+'</dd></div></dl><p class="office-form-note">Totals reflect loaded entries, not balances paid or outstanding.</p>'+section("Recorded professional fees",entries(data,fees))+section("Recorded expenses",entries(data,expenses));
   }
-  return '<header class="office-page-head'+(route==="office"?' desk-page-head':'')+'"><div class="office-heading-copy">'+(kicker?'<p class="office-kicker">'+e(kicker)+'</p>':'')+'<h1>'+e(title)+'</h1>'+(intro?'<p>'+e(intro)+'</p>':'')+'</div><div class="office-button-row">'+actions+'<button type="button" class="text-button refresh-button" data-op="refresh" aria-label="Refresh records"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true"><path d="M19.2 8a8 8 0 1 0 .6 6M19 3v5h-5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Refresh</span></button></div></header>'+notice+(clipped?'<p class="review-notice">Showing a limited set of records. Counts reflect loaded records; older records are retained. Search the matter register to find older files.</p>':"")+body+'<output id="portal-message" role="status"></output>';
+  return '<header class="office-page-head'+(route==="office"?' desk-page-head':'')+'" data-office-route="'+e(route)+'"><div class="office-heading-copy">'+(kicker?'<p class="office-kicker">'+e(kicker)+'</p>':'')+'<h1>'+e(title)+'</h1>'+(intro?'<p>'+e(intro)+'</p>':'')+'</div><div class="office-button-row">'+actions+refreshButton()+'</div></header>'+notice+(clipped?'<p class="review-notice">Showing a limited set of records. Counts reflect loaded records; older records are retained. Search the matter register to find older files.</p>':"")+body+'<output id="portal-message" role="status"></output>';
 }
 export function formFor(data,op,id){
  const c=find(data,id),w=data.work.find(x=>x.id===id);

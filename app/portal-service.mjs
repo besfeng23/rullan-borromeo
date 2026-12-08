@@ -60,7 +60,8 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
       catch(e){ if(e.status===401) return empty(); throw e; }
       const memberships=await rpc(user,"access");
       requireThat(Array.isArray(memberships)&&memberships.length,403,"No approved practice access.");
-      return {state:"ready",memberships};
+      const name=memberships.find(m=>typeof m?.name==="string"&&m.name.trim())?.name.trim()||user.email;
+      return {state:"ready",account:{email:user.email,name},memberships};
     }
     if(op==="auth.password"){
       const result=await auth.action(req,op,b);
@@ -81,7 +82,9 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
     requireThat(["review","live"].includes(b.scope),400,"Select a practice.");
     const {user,membership}=await scoped(req,b.scope);
     if(op==="client"||op==="document"){
-      requireThat(["client","review_operator"].includes(membership.role),403,"This account has no recipient access.");
+      const ownClientAccess=["client","review_operator"].includes(membership.role)||
+        (membership.scope==="live"&&membership.role==="attorney"&&membership.client_access===true);
+      requireThat(ownClientAccess,403,"This account has no recipient access.");
       const result=await rpc(user,op,{s:b.scope,...(op==="document"?{release:uuid(b.id)}:{})});
       if(op==="document")requireThat(validDocument(result),404,"The document is unavailable or has been revoked.");
       return {result};

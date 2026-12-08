@@ -30,15 +30,24 @@ button,a,summary{transition:background-color .15s,color .15s,border-color .15s}
 .public-profile-link,.workspace-switch{margin-left:auto;font-size:12px;font-weight:600;min-height:48px;display:inline-flex;align-items:center;gap:10px;text-decoration:none}
 .public-profile-link:hover,.workspace-switch:hover{text-decoration:underline}
 .workspace-switch span{font-size:16px;color:var(--accent)}
+.workspace-switch svg{width:14px;height:14px;flex:none;color:var(--accent)}
 .practice-menu-trigger,#practice-nav-close{width:48px;height:48px;display:grid;place-items:center;background:transparent;border:0;border-radius:50%;flex:none;color:var(--green)}
 .practice-menu-trigger:hover,#practice-nav-close:hover{background:var(--soft)}
 .practice-menu-trigger svg,#practice-nav-close svg{width:22px;height:22px}
 #practice-nav{position:fixed;inset:auto 0 0 0;width:100%;height:auto;max-width:none;max-height:calc(100dvh - 72px);margin:0;padding:0;border:0;border-radius:24px 24px 0 0;background:var(--surface);color:var(--ink);overflow-y:auto;overscroll-behavior:contain;box-shadow:0 -20px 80px #182c3020;z-index:30}
 #practice-nav::backdrop{background:#172d2873;backdrop-filter:blur(3px)}
 html.practice-nav-open,html.office-dialog-open{overflow:hidden}
-.practice-nav-head{padding:20px 22px 12px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.practice-nav-head{position:sticky;top:0;z-index:1;padding:20px 22px 12px;display:flex;align-items:center;justify-content:space-between;gap:16px;background:var(--surface)}
 .practice-nav-head strong{display:block;font:450 27px/1.15 Newsreader,Georgia,serif;letter-spacing:-.025em}
 .practice-nav-head small{display:block;font-size:12px;color:var(--muted);margin-top:4px}
+.practice-account{margin:0 28px 12px;padding:0 0 14px;border-bottom:1px solid var(--line);min-width:0}
+.practice-account p:empty{display:none}
+.account-name{font-size:13px;line-height:1.5;font-weight:600}
+.account-email{font-size:12px;line-height:1.6;color:var(--muted);overflow-wrap:anywhere}
+.account-name+.account-email{margin-top:3px}
+.account-access{font-size:11px;line-height:1.6;color:var(--muted);margin-top:5px}
+.account-scope{display:grid;gap:5px;margin-top:12px;min-width:0;font-size:11px;line-height:1.5;color:var(--muted)}
+.account-scope select{width:100%;max-width:100%;min-width:0;min-height:44px;padding:10px 30px 10px 11px;font-size:14px;line-height:1.4;color:var(--ink);border-color:#c8d1c4}
 .practice-navigation{padding:0 16px max(18px,env(safe-area-inset-bottom));display:grid;gap:4px}
 .practice-nav-label{font-size:9px;line-height:1.4;font-weight:650;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);padding:16px 12px 8px}
 .practice-navigation a,.practice-navigation button{min-height:48px;display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;border:0;border-radius:8px;background:transparent;color:var(--ink);text-align:left;text-decoration:none;font-size:14px;font-weight:500;line-height:1.4}
@@ -58,6 +67,8 @@ html.practice-nav-open,html.office-dialog-open{overflow:hidden}
 .eyebrow,.office-kicker{font-size:10px;font-weight:600;letter-spacing:.14em;line-height:1.5;text-transform:uppercase;color:var(--muted)}
 .scope-note{display:flex;align-items:center;gap:7px;width:fit-content;max-width:100%;font-size:11px;line-height:1.45;color:#786345;background:#f0ece2;padding:6px 10px;border-radius:5px;margin:0 0 24px}
 .scope-note span{font-size:16px;line-height:10px;color:#9d7e54}
+.scope-note.scope-live{color:#3a6044;background:#e7eee2}
+.scope-note.scope-live span{color:#5a7851}
 .office-page-head{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;padding:36px 0 20px}
 .office-page-head h1{margin:5px 0 8px}
 .office-page-head p:not(.office-kicker):not(.eyebrow){font-size:13px;color:var(--muted);max-width:64ch;line-height:1.65}
@@ -257,6 +268,8 @@ html[data-portal-view=client] #portal-main{max-width:920px}
  html[data-portal-view=office] #practice-menu-trigger{display:none!important}
  html[data-portal-access=private][data-portal-view=office] #portal-main{width:auto;max-width:1240px;margin:0 48px 0 calc(var(--rail-width) + 48px)}
  html[data-portal-view=office] .practice-navigation{padding:20px 12px}
+ html[data-portal-view=office] .practice-account{margin:0 24px;padding:20px 0 14px}
+ html[data-portal-view=office] .practice-account+.practice-navigation{padding-top:8px}
  html[data-portal-view=office] .practice-navigation :is(a,button){font-size:12px;min-height:44px;padding:10px 12px}
  html[data-portal-view=office] .practice-nav-label{font-size:9px;padding-top:15px}
  html[data-portal-view=client] #practice-nav{inset:72px 22px auto auto;width:320px;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 60px #172d2820}
@@ -271,6 +284,7 @@ html[data-portal-view=client] #portal-main{max-width:920px}
  .portal-bar .wordmark small{font-size:6px;letter-spacing:.2em}
  #portal-context{display:none!important}
  .workspace-switch{font-size:11px;gap:6px}
+ .account-scope select{font-size:16px}
  .practice-menu-trigger{margin-right:-10px}
  html[data-portal-access=private] #portal-main{width:calc(100% - 40px);max-width:780px;margin-inline:auto;padding-bottom:100px}
  html[data-portal-view=office] #practice-menu-trigger{display:none!important}
@@ -292,13 +306,14 @@ html[data-portal-view=client] #portal-main{max-width:920px}
  .portal-intro h1{font-size:40px}
  .portal-intro>p:last-child{font-size:13px}
  .office-page-head{align-items:flex-start;gap:12px}
+ .office-page-head:not(.desk-page-head){padding:22px 0 14px;gap:8px}
  .office-page-head h1{font-size:36px}
  .office-page-head .office-button-row{width:100%;justify-content:space-between}
  .office-page-head p:not(.office-kicker):not(.eyebrow){font-size:12px}
  .office-page-head .primary{min-height:46px}
  .office-page-head .text-button{padding-right:2px;color:var(--muted);font-size:11px}
  .office-page-head .office-kicker{font-size:9px}
- .scope-note{font-size:10px;padding:5px 9px;margin-bottom:22px}
+ .scope-note{font-size:10px;padding:5px 9px;margin-bottom:16px}
  .desk-overview{margin-bottom:24px}
  .desk-metrics{padding:16px 0}
  .desk-metric{padding-inline:15px}
@@ -312,9 +327,10 @@ html[data-portal-view=client] #portal-main{max-width:920px}
  .desk-empty-copy p{font-size:12px;line-height:1.8}
  .desk-empty-actions{gap:8px 16px;margin-top:16px}
  .office-section{margin-bottom:24px}
- .office-section-head{gap:12px;padding-top:6px}
+ .office-section-head{gap:12px;padding:6px 0 10px}
  .office-section-head h2{font-size:14px}
- .office-section-head .office-link{font-size:10px;min-height:40px}
+ .office-section-head .office-link{font-size:10px;min-height:44px}
+ .office-section-head :is(.primary,.secondary){min-height:44px}
  .office-section-head .primary{max-width:48%;line-height:1.5}
  .office-row{padding:16px 0;gap:10px}
  .office-row-main h3{font-size:14px}
@@ -326,7 +342,7 @@ html[data-portal-view=client] #portal-main{max-width:920px}
  .office-facts{grid-template-columns:1fr}
  .office-facts>div{padding:11px 0}
  .office-entry-body{font-size:13px}
- .office-collection-empty{padding:25px 0}
+ .office-collection-empty{padding:18px 0 22px}
  .office-collection-empty h3{font-size:25px}
  .office-collection-empty p{font-size:12px}
  .resource-row{gap:11px;flex-wrap:wrap}
@@ -336,24 +352,31 @@ html[data-portal-view=client] #portal-main{max-width:920px}
  .workspace-shortcuts{grid-template-columns:1fr}
  .connection-title{align-items:flex-start;flex-wrap:wrap;gap:7px}
  .connection-title h2{font-size:14px}
- .search-inline input{font-size:15px}
+ .matter-search{padding-bottom:10px;margin-bottom:8px}
+ .matter-search .office-form-note{margin-top:6px}
+ .search-inline{gap:8px;margin-top:7px}
+ .search-inline input{font-size:16px}
  .search-inline .secondary{padding-inline:13px;font-size:11px}
  .ledger-summary{gap:18px;padding:20px 0}
  .ledger-summary dt{font-size:11px}
  .ledger-summary dd{font-size:29px}
  .auth-panel,.publish-panel{padding:24px 21px}
  .manage-grid{grid-template-columns:minmax(0,1fr);gap:28px}
- .client-heading{display:block}
- .client-heading>.text-button{margin:-16px 0 18px;padding:6px 0;font-size:11px;min-height:36px}
- .client-heading .portal-intro h1{font-size:38px;max-width:10ch}
+ .client-heading{display:block;position:relative}
+ .client-heading>.refresh-button{position:absolute;top:8px;right:0;margin:0}
+ .client-heading .portal-intro{padding:20px 0 14px}
+ .client-heading .portal-intro .eyebrow{padding-right:54px;margin-bottom:8px}
+ .client-heading .portal-intro h1{font-size:36px;line-height:1.08;max-width:none;margin-bottom:10px}
+ .client-heading .portal-intro>p:last-child{font-size:13px;line-height:1.65}
  .next-date{grid-template-columns:1fr;gap:20px;padding:25px 22px;margin-bottom:24px}
  .next-date h2{font-size:32px}
  .next-date>div+div{border-top:1px solid #ffffff26;padding-top:16px}
- .client-records .section-head h2{font-size:26px}
+ .client-records .section-head{padding:6px 0 10px}
+ .client-records .section-head h2{font-size:24px;margin-top:4px}
  .client-records .eyebrow{font-size:9px}
- .client-filters{gap:4px}
- .client-filters button{padding:7px 10px;font-size:10px;gap:5px}
- .release-row{grid-template-columns:1fr;gap:9px;padding:22px 0}
+ .client-filters{gap:4px;padding:10px 0 2px}
+ .client-filters button{padding:7px 10px;font-size:11px;gap:5px}
+ .release-row{grid-template-columns:1fr;gap:7px;padding:18px 0}
  .release-marker{font-size:9px;padding:0}
  .release-row h3{font-size:17px}
  .release-body{font-size:13px}
@@ -379,12 +402,10 @@ html[data-portal-view=client] #portal-main{max-width:920px}
  .desk-metric small{display:none}
  .office-page-head h1{font-size:34px}
  .client-filters button{padding-inline:8px}
- .search-inline{flex-wrap:wrap}
- .search-inline input{flex-basis:100%}
- .search-inline .secondary{width:100%}
+ .search-inline .secondary{padding-inline:12px}
  .resource-row .resource-actions{padding-left:0}
  .practice-nav-head{padding-inline:20px}
- .client-heading .portal-intro h1{font-size:36px}
+ .client-heading .portal-intro h1{font-size:34px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 @media print{.portal-top,#practice-nav,.mobile-practice-nav,.office-button-row,button{display:none!important}body{background:white}#portal-main{margin:0!important;width:100%!important;max-width:none!important;padding:0!important}}
@@ -394,7 +415,7 @@ html[data-portal-view=client] #portal-main{max-width:920px}
 .desk-empty-mark svg{width:38px;height:38px}
 .desk-empty-copy .eyebrow{font-size:9px;margin:0 0 10px;color:var(--accent)}
 .desk-quiet{font-size:12px;line-height:1.7;color:var(--muted);padding:18px 0}
-.refresh-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;text-decoration:none}
+.refresh-button{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;text-decoration:none}
 .refresh-button:hover{color:var(--green);background:var(--soft);border-radius:7px}
 .refresh-button svg{width:16px;height:16px;flex:none}
 .office-date .work-timing{font-size:9px;font-weight:650;color:#88603d}
@@ -405,4 +426,15 @@ html[data-portal-view=client] #portal-main{max-width:920px}
 .workspace-tool-list{display:grid;grid-template-columns:1fr 1fr;gap:0 28px;margin-top:18px}
 .office-archive summary span{display:inline-block;margin-left:6px;min-width:20px;text-align:center;background:#e9eee4;border-radius:3px;font-size:10px}
 @media(max-width:700px){.desk-page-head .office-button-row{width:auto;margin-left:auto}.desk-page-head>div:first-child{flex-basis:210px}.desk-empty-mark{width:38px}.desk-empty-mark svg{width:34px;height:34px}.desk-metrics{margin-bottom:22px}.workspace-tool-list{gap:0 20px}.workspace-shortcuts a{min-height:64px}}
-@media(max-width:360px){.desk-page-head>div:first-child{flex-basis:180px}.desk-page-head .refresh-button{font-size:0;gap:0;width:44px}.desk-page-head .refresh-button svg{width:18px;height:18px}.workspace-tool-list{grid-template-columns:1fr}}
+@media(max-width:360px){.desk-page-head>div:first-child{flex-basis:180px}.workspace-tool-list{grid-template-columns:1fr}}
+/* On phones, keep short operational headings and their actions in one band. */
+@media(max-width:700px){
+ .refresh-button,.office-page-head .refresh-button,.client-heading .refresh-button{width:44px;min-width:44px;height:44px;min-height:44px;padding:10px;gap:0;flex:none}
+ .refresh-button svg{width:18px;height:18px}
+ .refresh-button span{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .office-page-head:is([data-office-route=intake],[data-office-route=matters],[data-office-route=docket]){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center}
+ .office-page-head:is([data-office-route=intake],[data-office-route=matters],[data-office-route=docket])>.office-heading-copy{display:contents}
+ .office-page-head:is([data-office-route=intake],[data-office-route=matters],[data-office-route=docket]) h1{grid-area:1/1;margin:0}
+ .office-page-head:is([data-office-route=intake],[data-office-route=matters],[data-office-route=docket]) .office-heading-copy>p{grid-area:2/1/3/-1}
+ .office-page-head:is([data-office-route=intake],[data-office-route=matters],[data-office-route=docket])>.office-button-row{grid-area:1/2;width:auto;justify-content:flex-end}
+}
