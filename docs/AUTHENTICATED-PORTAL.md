@@ -14,7 +14,13 @@ The private `calibugan_portal` schema binds each request to an individual verifi
 
 Review scope is for fictional records. A review operator can exercise the office and its own recipient view in review scope. Live scope uses approved attorney and client memberships. The additive [explicit live client access](LIVE-CLIENT-ACCESS.md) model permits an explicitly granted live attorney to use its own client projection through `client_access=true`. That capability does not create shared staff access or grant an ordinary client office authority. Applying the source migration alone grants no account access; installation grants are separately bound to approved existing identities.
 
-The access RPC returns only the caller's active memberships. The application shows the provider-verified account email separately from a membership's display label. Scope selection is constrained to those returned memberships. Switching scope clears selected matter and client-record state before loading the new scope.
+The access RPC returns only the caller's active memberships. Account details can update the caller's display name through the identity provider; verified email and privileges are not editable through that form. Scope selection is constrained to returned memberships. Switching scope clears selected matter and client-record state before loading the new scope.
+
+## Client invitations and account recovery
+
+An attorney may create a recipient-email-bound invitation for an owned, conflict-cleared or engaged matter without a bound recipient. The invitation expires, can be revoked while pending, and can be accepted once. Acceptance requires the exact verified email and explicit consent, grants only client access, and preserves existing roles. An inactive membership is never silently reactivated. Creating an invitation does not send it automatically.
+
+An existing verified account can accept an invitation using its own password. Creating a new account or recovering a password uses Supabase email verification and PKCE with separate protected flow cookies. `CALIBUGAN_EMAIL_READY=true` must be set only after the sender, return URL and actual delivery have been verified. Until then, those email forms explain that delivery is not active; normal sign-in and existing-account invitation acceptance remain available. See [client access and recovery](CLIENT-ONBOARDING.md).
 
 ## Private practice workflow
 
@@ -26,9 +32,9 @@ Clients receive only their own active approved release snapshots. Internal notes
 
 ## Documents and external references
 
-The matter resource register stores immutable PDF, PNG and JPEG originals under the existing matter owner and scope. Files are limited to 2 MiB each and 20 MiB cumulatively per scoped owner. Signature checks validate the accepted formats; they are not malware scanning. Files download rather than render inline. Text-document snapshots are also supported.
+The matter resource register stores immutable PDF, PNG and JPEG originals under the existing matter owner and scope. New transfers accept up to 25 MiB per file in 1 MiB parts, with 100 MiB per owner across both scopes and 250 MiB shared across the installation. Reservations count toward capacity; unfinished reservations expire after 24 hours. Legacy inline originals retain their exact bytes. Signature and whole-file hash checks validate format and integrity; they are not malware scanning. Files download rather than render inline. Text-document snapshots are also supported. See [private document transfers](PRIVATE-DOCUMENT-TRANSFERS.md) for limits and recovery behavior.
 
-A file appears in a client view only after a separate, explicitly approved, recipient-bound release. The document endpoint checks the current release and recipient permission on every request. Revocation stops future downloads but cannot recall copies already downloaded.
+A file appears in a client view only after a separate, explicitly approved, recipient-bound release. The document endpoint checks the current release and recipient permission on every part request. Revocation stops subsequent parts and future downloads but cannot recall copies already downloaded.
 
 Google Workspace references are canonicalized and saved under a matter. They do not change Google ACLs, synchronize accounts or automatically send material to clients. Native Google links remain available; Google OAuth and cross-service synchronization are unconfigured.
 
@@ -42,7 +48,7 @@ Real payment collection, Google account synchronization and automatic import of 
 
 ## Sessions and configuration
 
-Vercel uses `CALIBUGAN_AUTH_URL`, `CALIBUGAN_AUTH_KEY` (publishable key) and `CALIBUGAN_SESSION_KEY` (session encryption key). No service-role key or GitHub PAT is required by the application. Private sessions use encrypted, HttpOnly, Secure, SameSite cookies bound to an exact allowed origin; user identity is checked with the provider. No password reset or automatic email is initiated.
+Vercel uses `CALIBUGAN_AUTH_URL`, `CALIBUGAN_AUTH_KEY` (publishable key) and `CALIBUGAN_SESSION_KEY` (session encryption key), plus the optional verified-readiness flag `CALIBUGAN_EMAIL_READY`. No service-role key or GitHub PAT is required by the application. Private sessions and verification proofs use encrypted, HttpOnly, Secure, SameSite cookies bound to an exact allowed origin; user identity is checked with the provider. Password changes require a fresh provider verification and a one-use database proof. A lost completion response prompts sign-in or fresh verification instead of an automatic password retry.
 
 Scope memberships, recipient approval and owner checks apply independently of authentication. The optional live client capability does not weaken password, MFA, session, hostname or same-origin controls.
 
@@ -51,3 +57,5 @@ Scope memberships, recipient approval and owner checks apply independently of au
 Committed SQL migrations under `supabase/` define the private schema and checked functions. Personal account provisioning is a separate installation action. The local SQL/RLS suite replays those migrations with synthetic Auth helpers and database roles; the browser suite uses controlled transport fixtures. These establish different evidence from real hosted authentication and provider behavior.
 
 The live capability's forward migration, additive rollback, actor/action matrix and hosted verification gates are recorded in [Explicit live client access](LIVE-CLIENT-ACCESS.md). Preserve review grants and data when activating live memberships. Bind release claims to the exact migration, grants, commit, deployment and actual canonical user journey.
+
+A selected owned matter can be exported as an encrypted recovery copy containing its complete bounded records and original document bytes. The passphrase remains in the browser. An isolated verifier restores authenticated archive contents against committed schema migrations without activating memberships or releases. This is an application recovery copy, not a hosted database or Auth backup; [operations and recovery](OPERATIONS-RECOVERY.md) records the provider limits and exact proof boundary.

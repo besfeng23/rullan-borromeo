@@ -21,3 +21,19 @@ test("unverified provider identities cannot access the portal",async()=>{
  const a=authService(cfg,async()=>({ok:true,data:{id:uid,email:"approved@example.test",email_confirmed_at:null}}));
  await assert.rejects(a.identify(req(claims)),e=>e.status===401);
 });
+test("verified profile metadata is display-only and identity claims remain authoritative",async()=>{
+ const base=(await provider()).data;
+ const a=authService(cfg,async()=>({ok:true,data:{...base,user_metadata:{display_name:" Fictional Display ",role:"attorney",email:"untrusted@example.test"}}}));
+ const user=await a.verifyAccess(bearer(claims));
+ assert.equal(user.displayName,"Fictional Display");
+ assert.equal(user.email,"approved@example.test");
+ assert.equal(user.actor,uid);
+ assert.equal("role" in user,false);
+ assert.equal("name" in user,false);
+ await assert.rejects(a.verifyAccess(bearer({...claims,iss:"https://wrong.example/auth/v1"})),e=>e.status===401);
+ await assert.rejects(a.verifyAccess(bearer({...claims,sub:"bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb"})),e=>e.status===401);
+ const fallback=authService(cfg,async()=>({ok:true,data:{...base,user_metadata:{display_name:"Bad\u0000Name",full_name:"Fictional Full Name"}}}));
+ assert.equal((await fallback.identify(req(claims))).displayName,"Fictional Full Name");
+ const empty=authService(cfg,async()=>({ok:true,data:{...base,user_metadata:{display_name:"x".repeat(121)}}}));
+ assert.equal((await empty.identify(req(claims))).displayName,"");
+});

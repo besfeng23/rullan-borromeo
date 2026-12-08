@@ -1,4 +1,7 @@
 import { authService } from "./portal-session.mjs";
+import { DOCUMENT_OPERATIONS,documentAction,documentError,isChunkedDocument } from "./portal-documents.mjs";
+import { onboardingOperations,createPortalOnboarding,clearOnboardingCookies } from "./portal-onboarding.mjs";
+import { recoveryExport,recoveryError } from "./portal-recovery-bundle.mjs";
 import { googleReference } from "../preview/ui/google-links.js";
 import { Problem, requireThat, providerJson, value, uuid } from "./common.mjs";
 
@@ -17,7 +20,7 @@ const fileData=p=>{
    (mime==="application/pdf"?/\.pdf$/i.test(name):mime==="image/png"?/\.png$/i.test(name):/\.jpe?g$/i.test(name)),400,"The file type or contents do not match.");
   return {name,mime,base64};
 };
-const validDocument=x=>x&&(typeof x.text==="string"&&x.mime==="text/plain"||
+const validDocument=x=>isChunkedDocument(x)||x&&(typeof x.text==="string"&&x.mime==="text/plain"||
   fileMime.has(x.mime)&&typeof x.base64==="string"&&x.base64.length<=2796204);
 const isoDate = v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0,10) === v;
 const centavos = v => {
@@ -28,12 +31,14 @@ const centavos = v => {
   return n;
 };
 export function createPortalService(cfg, { auth = authService(cfg), provider = providerJson } = {}) {
+  const onboarding=createPortalOnboarding(cfg,{auth,provider});
   async function rpc(user, name, args = {}) {
     const result = await provider(cfg.authUrl + "/rest/v1/rpc/calibugan_portal_" + name, {
       method:"POST",
       headers:{apikey:cfg.authKey, Authorization:"Bearer "+user.access,"Content-Type":"application/json"},
       body:JSON.stringify(args)
     });
+    if(!result.ok){const issue=documentError(result.data?.code)||recoveryError(result.data?.code);if(issue)throw issue;}
     const conflict=["23505","40001"].includes(result.data?.code);
     requireThat(result.ok,conflict?409:[401,403].includes(result.status)?403:result.status===400?400:503,
       conflict?"The record changed or already exists. Refresh before continuing.":[401,403].includes(result.status)?"This account is not permitted to access those records.":result.status===400?"The record did not pass validation.":"The records service is unavailable.");
@@ -54,13 +59,14 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
   const api = async (req,b) => {
     requireThat(b && typeof b==="object"&&!Array.isArray(b),400,"Invalid request.");
     const op=b.op;
+    if(onboardingOperations.has(op))return onboarding.api(req,b);
     if(op==="state"){
       let user;
       try { user=await identity(req); }
       catch(e){ if(e.status===401) return empty(); throw e; }
       const memberships=await rpc(user,"access");
       requireThat(Array.isArray(memberships)&&memberships.length,403,"No approved practice access.");
-      const name=memberships.find(m=>typeof m?.name==="string"&&m.name.trim())?.name.trim()||user.email;
+      const name=user.displayName||memberships.find(m=>typeof m?.name==="string"&&m.name.trim())?.name.trim()||user.email;
       return {state:"ready",account:{email:user.email,name},memberships};
     }
     if(op==="auth.password"){
@@ -68,7 +74,7 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
       requireThat(result.cookie,401,"Sign-in was rejected.");
       const signed=new Request(cfg.origin,{headers:{cookie:result.cookie.split(";")[0]}});
       await identity(signed);
-      return {state:"signed_in",cookie:result.cookie};
+      return {state:"signed_in",cookie:[result.cookie,...clearOnboardingCookies()]};
     }
     if(op==="auth.logout"){
       // Clear this application's session even if the identity provider is unavailable.
@@ -76,11 +82,14 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
         const user=await auth.identify(req);
         await provider(cfg.authUrl+"/auth/v1/logout?scope=local",{method:"POST",headers:{apikey:cfg.authKey,Authorization:"Bearer "+user.access}});
       } catch {}
-      return auth.action(req,op,b);
+      const result=await auth.action(req,op,b);
+      return {...result,cookie:[result.cookie,...clearOnboardingCookies()]};
     }
-    requireThat(["client","author","publish","revoke","document","office","office.action","office.detail","office.search","office.file","office.resource"].includes(op),404,"Unknown portal action.");
+    requireThat(DOCUMENT_OPERATIONS.has(op)||["client","author","publish","revoke","document","office","office.action","office.detail","office.search","office.file","office.resource","office.export"].includes(op),404,"Unknown portal action.");
     requireThat(["review","live"].includes(b.scope),400,"Select a practice.");
     const {user,membership}=await scoped(req,b.scope);
+    if(DOCUMENT_OPERATIONS.has(op))return {result:await documentAction(op,b,{membership,rpc:(name,args)=>rpc(user,name,args)})};
+    if(op==="office.export")return {result:await recoveryExport(b,{membership,rpc:(name,args)=>rpc(user,name,args)})};
     if(op==="client"||op==="document"){
       const ownClientAccess=["client","review_operator"].includes(membership.role)||
         (membership.scope==="live"&&membership.role==="attorney"&&membership.client_access===true);

@@ -9,7 +9,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -22,13 +22,15 @@ jobs:
       - run: npm test
       - run: npm run build
       - name: Install pinned browser QA tooling
-        run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.58.2 && npx playwright install --with-deps chromium
+        run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.58.2 && npx playwright install --with-deps chromium webkit
       - name: Browser acceptance
         run: |
           node scripts/serve.mjs > /tmp/calibugan-server.log 2>&1 &
           trap 'kill $! 2>/dev/null || true' EXIT
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
           node scripts/browser-check.mjs
+          CALIBUGAN_QA_BROWSER=chromium node scripts/portal-completion-browser.mjs
+          CALIBUGAN_QA_BROWSER=webkit node scripts/portal-completion-browser.mjs
       - name: Archive private screenshots and built preview
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

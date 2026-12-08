@@ -10,10 +10,14 @@ A separate **fictional browser reference** retains the original sample workflows
 - `/portal.html#office` · **Attorney workspace.** Approved author accounts can record inquiries, review conflicts and engagement, manage matters and docket items, and maintain private documents and records.
 - `/portal.html#client` · **Client portal.** Approved recipients can read only active records expressly released to their account.
 - `/portal.html#manage` · **Client releases.** Authorized authors approve an exact recipient-bound snapshot or revoke an existing release.
+- `/portal.html#account` · **Account details.** Change the current account's display name without changing verified email or permissions.
+- `/portal.html#recover` · **Password recovery.** Available when provider email delivery has been verified and activated; existing sign-in remains available independently.
 
 The portal offers only the workspaces returned by the authenticated account's memberships. **Live practice** requires expressly approved live membership; **Review workspace** contains fictional records. Attorney and client access are distinct permissions, even when both are approved for one account. This documentation describes supported behavior, not a claim that any account grant or deployment has already been applied.
 
-Private intake is an attorney operation: an authorized author can record an inquiry before a client account is bound, then make separate conflict and engagement decisions. It does not enable anonymous public submissions, appointment booking or automatic client enrollment. Google file references open under Google's existing permissions; saving a link does not connect or synchronize a Google account.
+Private intake is an attorney operation: an authorized author can record an inquiry before a client account is bound, then make separate conflict and engagement decisions. An exact-email, expiring invitation can then enroll a verified client for that matter with explicit acceptance. It does not enable anonymous public submissions or appointment booking. Google file references open under Google's existing permissions; saving a link does not connect or synchronize a Google account.
+
+Private documents support bounded, resumable 25 MiB transfers and current-authorization checks on each downloaded part. An owner can download an encrypted recovery copy of one selected matter; its passphrase remains on the device. These capabilities retain original records and require separately approved releases before clients can see them.
 
 See the [authenticated portal documentation](docs/AUTHENTICATED-PORTAL.md) and [live client access contract](docs/LIVE-CLIENT-ACCESS.md) for the server and permission boundaries.
 
@@ -62,4 +66,5 @@ Source lineage: private `besfeng23/Calibugan`, base commit `5559d14d01eecb848bad
 - `npm test`: Node test suite including the authenticated portal's service/session boundaries and rendering, plus PGlite, v3 compatibility, release decisions, approvals, typed snapshots, revocation, role isolation, private evidence and reference exports.
 - `npm run build`: bundles the browser worker and local WASM/data, then copies the active HTML, styles, modules, fonts and font licenses.
 - `scripts/browser-check.mjs`: browser acceptance against the built preview on localhost. The workflow pins Playwright 1.58.2. To run locally, install the QA tool without changing the source lockfile, run `npx playwright install chromium`, start the server, then run `node scripts/browser-check.mjs`. The optional `CALIBUGAN_CHROMIUM` value chooses an existing Chromium executable.
+- `scripts/portal-completion-browser.mjs`: focused invitation, recovery, account, document-transfer and recovery-copy acceptance using controlled transport. CI executes it in Chromium and WebKit at phone and desktop sizes. This does not constitute actual email delivery or a physical-device test.
 - Source changes and local or simulated checks do not prove applied memberships, a deployment, a real password sign-in journey or attorney acceptance. Those require separate evidence for the exact account, environment and release. No payment collection or public inquiry/booking service is implemented by these portal routes.

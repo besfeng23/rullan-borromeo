@@ -46,6 +46,19 @@ html.practice-nav-open,html.office-dialog-open{overflow:hidden}
 .account-email{font-size:12px;line-height:1.6;color:var(--muted);overflow-wrap:anywhere}
 .account-name+.account-email{margin-top:3px}
 .account-access{font-size:11px;line-height:1.6;color:var(--muted);margin-top:5px}
+.account-email-detail{display:grid;gap:6px;padding:12px 0;color:var(--muted);font-size:13px}
+.account-email-detail strong{color:var(--ink);font-weight:550;overflow-wrap:anywhere}
+.account-mode{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:24px}
+.account-mode button{min-height:48px;padding:10px;border:1px solid var(--line);border-radius:7px;background:var(--surface);font-size:12px;line-height:1.4}
+.account-mode button[aria-pressed=true]{background:var(--soft);border-color:#acbaa7;font-weight:650}
+.auth-note{font-size:14px;line-height:1.7;color:var(--muted);margin:12px 0 20px}
+.auth-email{font-size:14px;font-weight:600;overflow-wrap:anywhere;margin:16px 0}
+.auth-panel>.office-link{margin-top:16px}
+.invitation-row{padding:16px 0;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:flex-start;justify-content:space-between}
+.invitation-row>div{min-width:0}
+.invitation-row p{font-size:13px}
+.invitation-row .fine{font-size:11px}
+#document-transfer-progress{width:100%;height:8px;margin:18px 0;accent-color:var(--green)}
 .account-scope{display:grid;gap:5px;margin-top:12px;min-width:0;font-size:11px;line-height:1.5;color:var(--muted)}
 .account-scope select{width:100%;max-width:100%;min-width:0;min-height:44px;padding:10px 30px 10px 11px;font-size:14px;line-height:1.4;color:var(--ink);border-color:#c8d1c4}
 .practice-navigation{padding:0 16px max(18px,env(safe-area-inset-bottom));display:grid;gap:4px}
