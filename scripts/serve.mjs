@@ -16,6 +16,15 @@ createServer(async (req, res) => {
     const pathname = decodeURIComponent(
       new URL(req.url, "http://localhost").pathname,
     );
+    // This loopback-only server intentionally has no Google OAuth credentials.
+    // Mirror the disabled production read response, never proxy real account data.
+    if (pathname === "/api/google-workspace" && req.method === "GET" &&
+        new URL(req.url, "http://localhost").searchParams.get("op") === "overview") {
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store, private", "X-Content-Type-Options": "nosniff" });
+      res.end(JSON.stringify({ state: "not_configured" }));
+      return;
+    }
     const path = resolve(
       root,
       "." + (pathname === "/" ? "/index.html" : pathname),

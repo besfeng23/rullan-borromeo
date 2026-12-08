@@ -7,6 +7,7 @@ import {
 } from "node:crypto";
 import { seal, unseal } from "./common.mjs";
 import { googleReference } from "../preview/ui/google-links.js";
+import { extraReadScopes, extraReadViews } from "./google-workspace-extra.mjs";
 
 export const workspaceScopes = [
   "openid",
@@ -89,6 +90,8 @@ export function workspaceConfig(env = process.env) {
       ? env.GOOGLE_WORKSPACE_OFFICE_CALENDAR_ID
       : "",
     drafts: env.GOOGLE_WORKSPACE_ENABLE_DRAFTS === "true",
+    contacts: env.GOOGLE_WORKSPACE_ENABLE_CONTACTS === "true",
+    tasks: env.GOOGLE_WORKSPACE_ENABLE_TASKS === "true",
   };
 }
 function same(a, b) {
@@ -175,6 +178,7 @@ function authorize(c) {
     response_type: "code",
     scope: [
       ...workspaceScopes,
+      ...extraReadScopes(c),
       ...enabledWrites(c).map((k) => writeScopes[k]),
     ].join(" "),
     state,
@@ -275,6 +279,7 @@ async function complete(fetcher, c, query, pending) {
     .filter(
       (x) =>
         workspaceScopes.includes(x) ||
+        extraReadScopes(c).includes(x) ||
         enabledWrites(c).some((k) => writeScopes[k] === x),
     );
   return cookie(
@@ -432,7 +437,9 @@ export async function workspaceOverview(fetcher, user, c = {}) {
     actions: enabledWrites(c).filter((k) =>
       user.scopes.includes(writeScopes[k]),
     ),
-    ...Object.fromEntries(await Promise.all([drive, calendar, inbox])),
+    ...Object.fromEntries(await Promise.all([
+      drive, calendar, inbox, ...extraReadViews(c, view, get),
+    ])),
   };
 }
 

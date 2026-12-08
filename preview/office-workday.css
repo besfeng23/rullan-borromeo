@@ -1,0 +1,73 @@
+/* Attorney workday: dense, readable rows rather than dashboard ornament. */
+.desk-workday,
+.desk-google {
+  border-top: 1px solid var(--line, #e3e3df);
+  margin-top: 28px;
+  padding-top: 18px;
+}
+.workday-caption {
+  color: var(--slate, #5e6470);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 5px 0 13px;
+}
+.workday-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+.workday-column { min-width: 0; }
+.workday-column h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0 10px;
+  border-bottom: 1px solid var(--line, #e3e3df);
+  font: 650 14px/1.4 var(--sans, sans-serif);
+  color: var(--navy, #182940);
+}
+.workday-column h3 span {
+  color: var(--slate, #5e6470);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+.workday-late h3 { color: #81421f; }
+.workday-column ul { list-style: none; padding: 0; margin: 0; }
+.workday-row {
+  display: grid;
+  grid-template-columns: minmax(78px, 92px) minmax(0, 1fr) 16px;
+  width: 100%;
+  min-height: 66px;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line, #e3e3df);
+  text-align: left;
+}
+.workday-row:hover { background: var(--active, #f0f3f7); }
+.workday-row > .icon { width: 14px; height: 14px; color: var(--slate, #5e6470); }
+.workday-date { display: grid; gap: 2px; min-width: 0; }
+.workday-date small { color: var(--slate, #5e6470); font-size: 11px; }
+.workday-date strong { font-size: 12px; font-variant-numeric: tabular-nums; }
+.workday-row .row-copy { min-width: 0; overflow-wrap: anywhere; }
+.workday-row .row-copy strong { font-size: 13px; }
+.workday-row .row-copy small { font-size: 12px; color: var(--slate, #5e6470); }
+.workday-empty { padding: 13px 0; color: var(--slate, #5e6470); font-size: 13px; }
+.workday-column summary { min-height: 44px; padding: 12px 0; color: var(--navy, #182940); cursor: pointer; }
+.desk-google-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; }
+.desk-google-grid .office-google-service { padding: 9px 0; background: transparent; border-bottom: 0; }
+.desk-google-grid .office-google-service header { gap: 3px 8px; }
+.desk-google-grid .office-google-service header .link-btn { margin-left: 0; }
+.desk-google-grid .office-google-service h2 { font-size: 14px; }
+.desk-google-grid .office-google-service li strong { font-size: 13px; }
+.office-google-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 18px 22px; }
+.office-google-service { padding: 13px 0; background: transparent; }
+.office-google-service li { padding-block: 8px; }
+@media (max-width: 1050px) {
+  .desk-google-grid { grid-template-columns: minmax(0,1fr); gap: 8px; }
+}
+@media (max-width: 700px) {
+  .workday-grid, .office-google-grid { grid-template-columns: minmax(0,1fr); gap: 18px; }
+  .desk-workday, .desk-google { margin-top: 22px; padding-top: 14px; }
+  .workday-row { grid-template-columns: 80px minmax(0,1fr) 14px; min-height: 68px; }
+}

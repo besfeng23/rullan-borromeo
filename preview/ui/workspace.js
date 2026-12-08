@@ -70,6 +70,8 @@ const native = {
   drive: ["Google Drive", "https://drive.google.com/", "folder"],
   calendar: ["Google Calendar", "https://calendar.google.com/", "calendar"],
   inbox: ["Gmail", "https://mail.google.com/", "mail"],
+  contacts: ["Google Contacts", "https://contacts.google.com/", "users"],
+  tasks: ["Google Tasks", "https://calendar.google.com/calendar/u/0/r/tasks", "tasks"],
 };
 const anchor = (label, href) =>
   '<a class="link-btn" href="' +
@@ -80,6 +82,7 @@ const anchor = (label, href) =>
   "</a>";
 const nativeLink = (key, value) => {
   if (key === "drive") return googleReference(value)?.url || native.drive[1];
+  if (key === "contacts" || key === "tasks") return native[key][1];
   let u;
   try {
     u = new URL(value);
@@ -111,9 +114,9 @@ const eventTime = (v) => {
     ...(String(v).includes("T") ? { timeStyle: "short" } : {}),
   }).format(date);
 };
-function service(key, data, connected) {
+function service(key, data, connected, compact = false) {
   const [label, origin, glyph] = native[key],
-    items = Array.isArray(data?.items) ? data.items : [];
+    items = Array.isArray(data?.items) ? data.items.slice(0, compact ? 2 : 12) : [];
   const desc = {
     drive:
       "Recent files and folders you can access, including shared drives. Open originals in Google Docs, Sheets or Slides.",
@@ -121,8 +124,13 @@ function service(key, data, connected) {
       "Upcoming events from your Google Calendar, shown in Manila time.",
     inbox:
       "Recent inbox senders and subjects. Open a conversation in Gmail to read or reply.",
+    contacts:
+      "A read-only view of recent contact names and email addresses, when approved by your organization.",
+    tasks:
+      "Up to 12 incomplete tasks from the first four accessible task lists, when approved by your organization.",
   }[key];
   const error = {
+    not_enabled: "This optional service has not been authorized for this office.",
     permission_missing: "Access was not granted for this service.",
     access_restricted:
       "This service is restricted by Google or your organization.",
@@ -139,7 +147,11 @@ function service(key, data, connected) {
             .join(" · ")
         : key === "inbox"
           ? item.sender
-          : eventTime(item.date);
+          : key === "contacts"
+            ? item.email
+            : key === "tasks"
+              ? [item.list, item.date ? eventTime(item.date) : "No due date"].filter(Boolean).join(" · ")
+              : eventTime(item.date);
     return (
       "<li><div><strong>" +
       esc(title || "Untitled") +
@@ -161,9 +173,8 @@ function service(key, data, connected) {
     label +
     "</h2>" +
     anchor("Open " + label, origin) +
-    "</header><p>" +
-    desc +
-    "</p>" +
+    "</header>" +
+    (compact ? "" : "<p>" + desc + "</p>") +
     (connected
       ? error
         ? '<p class="office-google-service-state" role="status">' +
@@ -176,6 +187,22 @@ function service(key, data, connected) {
     "</section>"
   );
 }
+export function workspaceDeskFeed(state = { state: "loading" }) {
+  if (state.state !== "connected") {
+    const message = {
+      loading: "Checking the office Google connection…",
+      signed_out: "Connect an approved office Google account in Workspace.",
+      not_configured: "Office Google authorization is not configured.",
+      unavailable: "Google Workspace is unavailable. Open Workspace to retry.",
+    }[state.state] || "The office Google connection is unavailable.";
+    return '<p class="workday-caption">' + esc(message) + "</p>";
+  }
+  return '<p class="workday-caption">Live Google records · separate from sample legal records.</p>' +
+    '<div class="desk-google-grid">' +
+    ["calendar", "inbox", "drive"].map((key) => service(key, state[key], true, true)).join("") +
+    "</div>";
+}
+
 export function workspaceBoard(state = { state: "loading" }) {
   const condition = state.state,
     connected = condition === "connected";
@@ -188,7 +215,7 @@ export function workspaceBoard(state = { state: "loading" }) {
     description =
       "Connected as " +
       state.email +
-      ". Your files, calendar and mail stay in Google.";
+      ". Your files, calendar, mail and authorized optional services stay in Google.";
     actions =
       btn("Refresh", "google-office-refresh", "", false, "refresh") +
       link("End session", "google-office-end");
@@ -196,7 +223,7 @@ export function workspaceBoard(state = { state: "loading" }) {
     title = "Connect your firm’s Google Workspace";
     description = failed
       ? "Google did not authorize an eligible firm account. Nothing was connected."
-      : "Use an approved firm account to bring your Drive, Calendar and Gmail into one office view.";
+      : "Use an approved firm account to bring Drive, Calendar, Gmail and approved optional Contacts and Tasks into one office view.";
     actions =
       '<a class="btn primary" href="/api/google-workspace?op=connect">Continue with Google</a>';
   } else if (condition === "loading") {

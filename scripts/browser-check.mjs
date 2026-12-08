@@ -10,7 +10,7 @@ const errors = [];
 const receipts = [];
 const dimensions = [[1440,900,"mac"], [1024,768,"ipad"], [390,844,"iphone"]];
 const surfaces = [
-  ["today", /^Desk$/i], ["matters", /matters/i], ["calendar", /docket/i],
+  ["today", /^Desk$/i], ["workspace", /^Google Workspace$/i], ["matters", /matters/i], ["calendar", /docket/i],
   ["tasks", /docket/i], ["clients", /clients/i], ["intake", /clients|inquiries/i],
   ["releases", /client updates|matters/i], ["notes", /notes|matters/i],
   ["billing", /billing/i], ["research", /research/i], ["settings", /settings/i],
@@ -57,6 +57,16 @@ try {
   for(const [route,expected] of surfaces) {
    await ready(p,route,expected)();
    const dims=await widthCheck(p,route,device);
+   if(route==="today"){
+    await heading(p,"Deadline watch").waitFor();
+    await p.locator("#desk-google-feed").getByText("Office Google authorization is not configured.").waitFor();
+    assert.equal(await p.locator(".desk-google-grid").count(),0,"No fabricated Google records when disabled");
+   }
+   if(route==="workspace"){
+    await heading(p,"Firm Google Workspace isn’t connected").waitFor();
+    for(const name of ["Google Drive","Google Calendar","Gmail","Google Contacts","Google Tasks"])
+      await heading(p,name).waitFor();
+   }
    if(route==="site") {
     const title=await heading(p,expected).innerText();
     assert.equal(title.replace(/\s+/g," ").trim(),"Atty. Rudeza Sheena A. Calibugan");

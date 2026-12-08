@@ -50,6 +50,7 @@ import {
 import { practicePage, practiceAction } from "./ui/practice.js";
 import {
   workspaceBoard,
+  workspaceDeskFeed,
   workspaceRead,
   workspaceSignOut,
   workspaceWriteRequest,
@@ -170,7 +171,7 @@ function render() {
       s.route === "workspace"
         ? workspaceBoard(googleOffice)
         : s.route === "today"
-          ? desk(model)
+          ? desk(model, googleOffice)
           : ["matters", "matter"].includes(s.route)
             ? matterPage(model, s)
             : s.route === "docket"
@@ -192,6 +193,7 @@ function render() {
 async function load() {
   const token = ++routeToken,
     route = s.route;
+  googleOffice = { state: "loading" };
   try {
     if (!localHost()) {
       surface = "blocked";
@@ -258,12 +260,19 @@ async function load() {
       googleOffice = { state: "loading" };
     }
     render();
-    if (route === "workspace") {
-      const nextGoogle = await workspaceRead();
-      if (token === routeToken && s.route === "workspace") {
+    if (route === "workspace" || route === "today") {
+      const updateGoogle = async () => {
+        const nextGoogle = await workspaceRead();
+        if (token !== routeToken || s.route !== route || surface !== "office") return;
         googleOffice = nextGoogle;
-        render();
-      }
+        if (route === "workspace") render();
+        else {
+          const feed = el("desk-google-feed");
+          if (feed) feed.innerHTML = workspaceDeskFeed(googleOffice);
+        }
+      };
+      if (route === "workspace") await updateGoogle();
+      else void updateGoogle();
     }
     if (
       route === "matters" &&

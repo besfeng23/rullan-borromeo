@@ -1,7 +1,7 @@
 name: Private preview checks
 on:
   push:
-    branches: ["calibugan/private-chambers"]
+    branches: ["calibugan/private-chambers", "calibugan/workday-google"]
   pull_request:
     branches: [main]
 permissions:

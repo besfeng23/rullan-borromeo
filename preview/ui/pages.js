@@ -1,4 +1,6 @@
 import { googleReference, workspaceKind } from "./google-links.js";
+import { renderWorkday } from "./workday.js";
+import { workspaceDeskFeed } from "./workspace.js";
 import {
   esc,
   btn,
@@ -148,7 +150,7 @@ function followupLabel(i, m) {
         : "Due " + dateText(due))
   );
 }
-export function desk(m) {
+export function desk(m, googleState = { state: "loading" }) {
   const t = today(),
     mat = m.matters || [],
     work = m.work || [],
@@ -275,6 +277,12 @@ export function desk(m) {
     "</div>" +
     schedule +
     "</section></div>" +
+    renderWorkday(m, t, { esc, dateText, kindName, matterTitle, icon, link }) +
+    '<section class="desk-google" aria-labelledby="desk-google-title"><div class="work-section-head"><h2 id="desk-google-title">Google office</h2>' +
+    link("Open Workspace", "nav", "workspace") +
+    '</div><div id="desk-google-feed" aria-live="polite">' +
+    workspaceDeskFeed(googleState) +
+    "</div></section>" +
     (followups.length
       ? '<section class="desk-followups" aria-labelledby="desk-followups-title"><div class="work-section-head"><h2 id="desk-followups-title">Replies to make</h2>' +
         link("View intake", "nav", "clients") +
