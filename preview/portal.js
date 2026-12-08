@@ -1,4 +1,4 @@
-import { officeRoutes,officeTitles,normalizeOffice,renderOffice,formFor } from "/portal-office.js?v=17";
+import { officeRoutes,officeTitles,normalizeOffice,renderOffice,formFor } from "/portal-office.js?v=18";
 const el=id=>document.getElementById(id);
 const content=el("portal-content");
 const escape=v=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
@@ -68,7 +68,7 @@ function mfa(){
 }
 const notice=()=>scope==="review"?'<div class="review-notice">Authorized review account · fictional records only. Changes persist on the server.</div>':"";
 function errorScreen(message){
-  content.innerHTML=intro("CLIENT ACCESS","Client portal","Your records have not been changed.")+'<section class="auth-panel"><h2>Access could not be completed</h2><p>'+escape(message)+'</p><button class="primary" data-op="retry">Retry</button><output id="portal-message" role="status"></output></section>';
+  content.innerHTML=intro("PRACTICE ACCESS",officeRoutes.has(view())||view()==="manage"?"Attorney workspace":"Client portal","Refresh your records before repeating any interrupted change.")+'<section class="auth-panel"><h2>Access could not be completed</h2><p>'+escape(message)+'</p><button class="primary" data-op="retry">Retry</button><output id="portal-message" role="status"></output></section>';
 }
 async function load(){
   const token=++epoch;
@@ -106,8 +106,9 @@ async function records(token=++epoch){
   }
   const {result}=await request("client",{scope});
   if(token!==epoch)return;
-  const rows=Array.isArray(result)?result:[];
-  const next=rows.filter(x=>x.kind==="milestone"&&x.date&&x.date>=new Date().toISOString().slice(0,10)).sort((a,b)=>a.date.localeCompare(b.date))[0];
+  if(!Array.isArray(result))throw Error("Client records response was incomplete.");
+  officeData=null;const rows=result;
+  const next=rows.filter(x=>x.kind==="milestone"&&x.date&&x.date>=new Intl.DateTimeFormat("en-CA",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:"Asia/Manila"}).format(new Date())).sort((a,b)=>a.date.localeCompare(b.date))[0];
   const list=rows.filter(x=>x!==next);
   content.innerHTML=intro("CONFIDENTIAL CLIENT ACCESS","Your matter updates","Your attorney’s expressly released records.")+notice()+
     (next?'<section class="next-date"><p class="eyebrow">NEXT CONFIRMED DATE</p><h2>'+escape(fmtDate(next.date))+'</h2><p>'+escape(next.title)+'</p><p>'+escape(next.body)+'</p></section>':"")+
@@ -121,8 +122,8 @@ function manage(data){
   publishRequest=crypto.randomUUID();
   content.innerHTML=intro("ATTORNEY RELEASE CONTROL","Client releases","Review and publish an exact, recipient-bound snapshot. Internal records are never published automatically.")+notice()+
     '<p class="office-button-row"><a class="office-link" href="#office">Back to desk</a><a class="office-link" href="#matters">Open matter register</a></p>'+
-    '<div class="manage-grid"><section class="publish-panel"><h2>Release a record</h2><form id="publish-form"><label>Engaged matter<select id="release-case" name="caseId" required><option value="">Choose matter</option>'+options+'</select></label><p id="release-recipient" class="office-form-note">Choose a matter to see its authorized recipient.</p>'+
-    '<label>Type<select name="kind" id="release-kind"><option value="update">Attorney update</option><option value="milestone">Confirmed date</option><option value="fee">Approved fee</option><option value="document">Approved text document</option></select></label>'+
+    '<div class="manage-grid"><section class="publish-panel"><h2>Release a record</h2><form id="publish-form"><label>Engaged matter<select aria-label="Engaged matter" id="release-case" name="caseId" required><option value="">Choose matter</option>'+options+'</select></label><p id="release-recipient" class="office-form-note">Choose a matter to see its authorized recipient.</p>'+
+    '<label>Type<select aria-label="Release type" name="kind" id="release-kind"><option value="update">Attorney update</option><option value="milestone">Confirmed date</option><option value="fee">Approved fee</option><option value="document">Approved text document</option></select></label>'+
     '<label>Title<input name="title" required maxlength="160"></label><label>Message<textarea name="body" rows="4" required maxlength="10000"></textarea></label><div id="kind-fields"></div>'+
     '<label class="approval"><input type="checkbox" name="confirmed" required><span>I have reviewed and explicitly approve this exact record for the selected recipient.</span></label><button class="primary" type="submit" '+(!cases.length?"disabled":"")+'>Publish approved release</button><output id="portal-message" role="status"></output></form></section>'+
     '<section class="managed-history"><div class="section-head"><h2>Release history</h2><button type="button" class="text-button" data-op="refresh">Refresh</button></div>'+
@@ -135,7 +136,7 @@ function fields(){
   const r=officeData?.recipients.find(x=>x.id===c?.recipient_id);
   const caption=el("release-recipient");if(caption)caption.textContent=r?"Authorized recipient: "+r.name:"Choose a matter with an authorized recipient.";
   const work=officeData?.work.filter(x=>x.case_id===c?.id&&x.state==="confirmed"&&x.kind!=="task")||[];
-  box.innerHTML=kind==="milestone"?'<label>Confirmed docket item<select name="workId" required><option value="">Choose confirmed date</option>'+work.map(w=>'<option value="'+escape(w.id)+'">'+escape(fmtDate(w.due)+" · "+w.label)+'</option>').join("")+'</select></label>':kind==="fee"?'<label>Approved amount (PHP)<input name="amount" inputmode="decimal" pattern="[0-9]+(\\.[0-9]{1,2})?" required></label>':kind==="document"?'<label>Approved document text<textarea name="documentText" rows="7" maxlength="100000" required></textarea></label>':"";
+  box.innerHTML=kind==="milestone"?'<label>Confirmed docket item<select aria-label="Confirmed docket item" name="workId" required><option value="">Choose confirmed date</option>'+work.map(w=>'<option value="'+escape(w.id)+'">'+escape(fmtDate(w.due)+" · "+w.label)+'</option>').join("")+'</select></label>':kind==="fee"?'<label>Approved amount (PHP)<input name="amount" inputmode="decimal" pattern="[0-9]+(\\.[0-9]{1,2})?" required></label>':kind==="document"?'<label>Approved document text<textarea name="documentText" rows="7" maxlength="100000" required></textarea></label>':"";
 }
 document.addEventListener("change",e=>{if(["release-kind","release-case"].includes(e.target.id))fields();});
 el("office-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)closeOffice();});

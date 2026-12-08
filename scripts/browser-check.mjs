@@ -410,7 +410,7 @@ try {
  receipts.push({flow:"reference client view opens and navigates on mobile while the database worker is silent",passed:true});
  stage="independent authenticated portal UI";
  const secureContext=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
- const securePage=await secureContext.newPage();
+ const securePage=await secureContext.newPage(); current=securePage;
  let authenticated=false,verified=false,releaseRows=[],caseRows=[],workRows=[],entryRows=[];
  
  const reviewId="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
@@ -458,10 +458,12 @@ try {
  await od.getByLabel("Authorized recipient").selectOption(reviewId);
  await od.getByRole("button",{name:"Save inquiry"}).click();
  await securePage.getByRole("button",{name:"Review conflict",exact:true}).click();
+ await od.getByRole("heading",{name:"Conflict decision",exact:true}).waitFor();
  await od.getByLabel("Decision",{exact:true}).selectOption("conflict_cleared");
  await od.getByLabel("Decision rationale").fill("Reviewed parties.");
  await od.getByRole("button",{name:"Record decision"}).click();
  await securePage.getByRole("button",{name:"Review engagement",exact:true}).click();
+ await od.getByRole("heading",{name:"Engagement decision",exact:true}).waitFor();
  await od.getByLabel("Decision",{exact:true}).selectOption("engaged");
  await od.getByLabel("Decision rationale").fill("Engagement approved.");
  await od.getByRole("button",{name:"Record decision"}).click();

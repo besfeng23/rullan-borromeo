@@ -14,7 +14,7 @@ const options=(rows,placeholder,chosen="")=>'<option value="">'+e(placeholder)+'
 const caseHref=id=>"#matter/"+encodeURIComponent(id);
 const input=(l,n,value="",max=160,required=true)=>'<label>'+e(l)+'<input name="'+e(n)+'" value="'+e(value)+'" maxlength="'+max+'" '+(required?'required':'')+'></label>';
 const area=(l,n,value="",max=2000)=>'<label>'+e(l)+'<textarea name="'+e(n)+'" rows="4" maxlength="'+max+'" required>'+e(value)+'</textarea></label>';
-const select=(l,n,opts,required=true)=>'<label>'+e(l)+'<select name="'+e(n)+'" '+(required?'required':'')+'>'+opts+'</select></label>';
+const select=(l,n,opts,required=true)=>'<label>'+e(l)+'<select aria-label="'+e(l)+'" name="'+e(n)+'" '+(required?'required':'')+'>'+opts+'</select></label>';
 const hidden=(n,v)=>'<input type="hidden" name="'+e(n)+'" value="'+e(v)+'">';
 const approved=()=>'<p class="office-form-note">This decision is recorded with your account and does not itself publish anything to the client.</p>';
 const find=(data,id)=>data.cases.find(x=>x.id===id);
@@ -89,7 +89,7 @@ export function formFor(data,op,id){
  }
  if(["entry.document","entry.ledger"].includes(op)){
   const finance=op==="entry.ledger";
-  return {title:finance?"Record fee or expense":"Add internal record",action:"entry.add",body:fresh+caseSelect(c?.id)+select("Record type","kind",finance?'<option value="fee">Professional fee</option><option value="expense">Expense</option>':'<option value="note">Internal note</option><option value="draft">Working document</option>')+input("Title","title","",160)+area("Details","body","",10000)+(finance?'<label>Amount in PHP<input name="amount" inputmode="decimal" pattern="[0-9]+(\.[0-9]{1,2})?" required></label>':"")+'<p class="office-form-note">Private office record. Not automatically visible to clients.</p>',submit:"Save record"};
+  return {title:finance?"Record fee or expense":"Add internal record",action:"entry.add",body:fresh+caseSelect(c?.id)+select("Record type","kind",finance?'<option value="fee">Professional fee</option><option value="expense">Expense</option>':'<option value="note">Internal note</option><option value="draft">Working document</option>')+input("Title","title","",160)+area("Details","body","",10000)+(finance?'<label>Amount in PHP<input name="amount" inputmode="decimal" pattern="[0-9]+(\\.[0-9]{1,2})?" required></label>':"")+'<p class="office-form-note">Private office record. Not automatically visible to clients.</p>',submit:"Save record"};
  }
  throw Error("This record or action is unavailable. Refresh the office.");
 }

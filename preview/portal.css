@@ -45,3 +45,17 @@
 #office-dialog input[type=date]{min-width:0}
 @media(max-width:840px){.office-columns{grid-template-columns:minmax(0,1fr);gap:0}.office-tabs{gap:6px 17px}}
 @media(max-width:700px){.office-page-head{padding:26px 0 20px;align-items:flex-start;flex-direction:column;gap:13px}.office-tabs{flex-wrap:nowrap;overflow-x:auto;gap:19px;padding-top:8px;scrollbar-width:none}.office-tabs a{flex:none}.office-tabs::-webkit-scrollbar{display:none}.office-section-head h2{font-size:23px}.office-row{gap:9px;flex-wrap:wrap}.office-row-main{min-width:130px}.office-row-actions{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:flex-start;width:100%}.office-row-actions .secondary{min-height:44px}.office-date{width:80px}.office-facts{grid-template-columns:1fr}.office-dialog-head,.office-dialog-body,.office-dialog-foot{padding-inline:18px}#office-dialog{width:100%;border:0}.office-dialog-foot .primary{min-height:48px}.office-dialog-foot output{flex-basis:100%;margin:0}.office-dialog-foot .primary{width:100%}}
+
+/* Keep the mobile navigation complete instead of cutting off destinations. */
+@media(max-width:700px){
+ .portal-nav{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;min-height:0;gap:9px;padding:16px 0 0}
+ .portal-nav .wordmark{justify-self:start}
+ .portal-nav nav{border-top:1px solid var(--line);justify-content:flex-start;gap:0 15px;min-width:0}
+ .portal-nav nav a,.portal-nav nav button{min-height:44px;font-size:11px;white-space:nowrap}
+ .office-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible;gap:0 8px;padding-top:4px}
+ .office-tabs a{min-height:44px;white-space:normal;font-size:12px;line-height:1.25}
+ .office-page-head{gap:8px;padding-top:22px;padding-bottom:20px}
+ .office-page-head h1{font-size:clamp(34px,9vw,46px)}
+ .office-page-head .office-button-row{width:100%}
+ .office-section-head .primary{max-width:47%;line-height:1.3}
+}
