@@ -79,6 +79,17 @@ try {
     const docket=await todayDocket.boundingBox();
     assert.ok(docket && decision.y<docket.y,"The first decision should appear before the schedule");
   }
+  const queue=p.getByRole("region",{name:"Needs a decision"});
+  const conflict=visible(queue.locator('[data-act="review"]'));
+  const proposed=visible(queue.locator('[data-act="update-work"]'));
+  for(const [name,action] of [["Conflict review", conflict],["Date review",proposed]]){
+    const box=await action.boundingBox();
+    assert.ok(box && box.height>=44 && box.y+box.height<=height,`${name} must be visible and tappable without scrolling on ${device}`);
+    await action.click(); await opened(p);
+    await p.keyboard.press("Escape"); await dialog(p).waitFor({state:"hidden"});
+  }
+  const firstSlot=await p.locator(".desk-docket .agenda-row").first().boundingBox();
+  assert.ok(firstSlot&&firstSlot.y+firstSlot.height<=height,"First docket item must fit on the opening screen");
   assert.equal(await p.locator(".h-stat:visible").count(),0,"Decorative KPI cards must not precede legal decisions");
   if(device==="iphone"){
    assert.equal(await p.locator(".phone-bar,.h-mobile-nav,.mobile-bottom-nav").count(),0,"No bottom navigation markup on phone");
@@ -145,6 +156,7 @@ try {
   await openPrimary(p,"matters",/matters/i);
   const item=visible(p.getByTestId("matter-list").getByText("MAT-2026-014",{exact:true}));
   if(await item.isVisible()) await item.click();
+  await p.locator(".matter-split.show-detail").waitFor({state:"visible"});
   const detail=p.getByTestId("matter-detail");
   const list=p.getByTestId("matter-list");
   await detail.waitFor({state:"visible"});
@@ -154,6 +166,17 @@ try {
     assert.ok(masterRect && detailRect && masterRect.x+masterRect.width<=detailRect.x+2,"Matter list and detail should be side by side");
   }
   for(const tab of [/^brief$/i,/^files$/i,/^activity$/i,/^client updates$/i])await btn(p,tab).waitFor();
+  const upNext=detail.getByTestId("matter-next");
+  const [dateBox,taskBox,briefBox]=await Promise.all([
+    upNext.getByRole("button",{name:/view date/i}).boundingBox(),
+    upNext.getByRole("button",{name:/open task/i}).boundingBox(),
+    heading(detail,"Matter brief").boundingBox(),
+  ]);
+  assert.ok(dateBox&&taskBox&&briefBox&&dateBox.height>=44&&taskBox.height>=44
+    &&dateBox.y+dateBox.height<=height&&taskBox.y+taskBox.height<=height
+    &&dateBox.y<briefBox.y&&taskBox.y<briefBox.y,"Matter date and next action must be actionable above the brief on the first screen");
+  await upNext.getByRole("button",{name:/open task/i}).click(); await opened(p);
+  await p.keyboard.press("Escape"); await dialog(p).waitFor({state:"hidden"});
   await widthCheck(p,"matter detail",device);
   await capture(p,device+"-matter-detail");
   await p.close();

@@ -154,7 +154,6 @@ export function desk(m) {
       ic: "calendar",
     })),
   ];
-  const first = decisions[0];
   const due = sortWork(
     work.filter(
       (w) =>
@@ -164,21 +163,62 @@ export function desk(m) {
         !["note", "contact"].includes(w.kind),
     ),
   );
-  const firstBlock = first
-    ? '<article class="decision-card" data-testid="first-decision"><div class="decision-top"><span class="decision-label"><i></i>Next decision</span>' +
-      tag(first.why, "warm") +
-      "</div><h2>" +
-      esc(first.t) +
-      "</h2><p>" +
-      esc(first.sub || "Review the available record.") +
-      '</p><div class="decision-action">' +
-      btn(first.cta, first.a, first.id, true, "arrow") +
-      "</div></article>"
-    : '<article class="decision-card clear" data-testid="first-decision"><span class="decision-label">' +
-      icon("check") +
-      "Review queue clear</span><h2>No attorney decisions are waiting.</h2>" +
-      link("Open docket", "nav", "docket") +
-      "</article>";
+  // Keep the first inquiry and the first proposed date in sight together, even
+  // when several more inquiries are waiting. Every row uses the existing review.
+  const firstDate = decisions.findIndex(
+    (decision) => decision.a === "update-work",
+  );
+  if (firstDate > 1) decisions.splice(1, 0, decisions.splice(firstDate, 1)[0]);
+  const decisionRow = (d, first) =>
+    "<li" +
+    (first ? ' data-testid="first-decision"' : "") +
+    '><button type="button" class="decision-row" data-act="' +
+    d.a +
+    '" data-id="' +
+    esc(d.id) +
+    '"><span class="work-glyph" aria-hidden="true">' +
+    icon(d.ic) +
+    '</span><span class="work-row-copy"><span class="work-kind">' +
+    esc(d.why) +
+    "</span><strong>" +
+    esc(d.t) +
+    "</strong><small>" +
+    esc(d.sub || "Review the available record.") +
+    '</small></span><span class="work-row-action">' +
+    esc(d.cta) +
+    icon("chevron") +
+    "</span></button></li>";
+  const queue =
+    '<section class="decision-queue" aria-labelledby="decision-queue-title"><div class="work-section-head"><h2 id="decision-queue-title">Needs a decision</h2>' +
+    (decisions.length
+      ? '<span class="work-count" aria-label="' +
+        decisions.length +
+        ' pending">' +
+        decisions.length +
+        "</span>"
+      : "") +
+    "</div>" +
+    (decisions.length
+      ? '<ul class="decision-list">' +
+        decisions
+          .slice(0, 3)
+          .map((d, index) => decisionRow(d, index === 0))
+          .join("") +
+        "</ul>"
+      : '<div class="work-clear" data-testid="first-decision">' +
+        icon("check") +
+        " <p>No decisions waiting for review.</p></div>") +
+    (decisions.length > 3
+      ? '<details class="decision-overflow"><summary>Show ' +
+        (decisions.length - 3) +
+        ' more decisions</summary><ul class="decision-list">' +
+        decisions
+          .slice(3)
+          .map((d) => decisionRow(d, false))
+          .join("") +
+        "</ul></details>"
+      : "") +
+    "</section>";
   const schedule = due.length
     ? due
         .map(
@@ -197,29 +237,17 @@ export function desk(m) {
         )
         .join("")
     : empty("No scheduled items today.", "Open the docket to see other dates.");
-  const remaining =
-    decisions.length > 1
-      ? '<details class="review-rest"><summary>' +
-        esc(decisions.length - 1 + " more in review") +
-        "</summary>" +
-        decisions
-          .slice(1)
-          .map((d) => row(d.t, d.why, link("Review", d.a, d.id)))
-          .join("") +
-        "</details>"
-      : "";
   return (
     '<div class="desk-page">' +
     heading(dateText(t, true), "Desk", "", "") +
-    firstBlock +
-    remaining +
-    '<div class="desk-columns">' +
-    group(
-      "Today’s docket",
-      schedule,
-      link("View docket", "nav", "docket"),
-      "Schedule",
-    ) +
+    '<div class="desk-workgrid">' +
+    queue +
+    '<section class="desk-docket" aria-labelledby="desk-docket-title"><div class="work-section-head"><h2 id="desk-docket-title">Today’s docket</h2>' +
+    link("View docket", "nav", "docket") +
+    "</div>" +
+    schedule +
+    "</section></div>" +
+    '<div class="desk-matters">' +
     group(
       "Priority matters",
       mat.length
@@ -347,9 +375,75 @@ export function matterDetail(m, s, x) {
     confirmed = sortWork(
       w.filter((z) => z.status === "confirmed" && pdate(z.due)),
     );
+  const nextAction = open.find(
+    (j) =>
+      j.status !== "unconfirmed" &&
+      !["deadline", "hearing", "appointment", "milestone"].includes(j.kind),
+  );
+  const nextDate = open.find(
+    (j) =>
+      pdate(j.due) &&
+      (j.status === "unconfirmed" ||
+        ["deadline", "hearing", "appointment", "milestone"].includes(j.kind)),
+  );
+  const topWorkRow = (j, label, action, cta, meta) =>
+    '<button type="button" class="matter-work-row" data-act="' +
+    action +
+    '" data-id="' +
+    esc(j.id) +
+    '"><span class="work-row-copy"><span class="work-kind">' +
+    esc(label) +
+    "</span><strong>" +
+    esc(j.label) +
+    "</strong>" +
+    (meta ? "<small>" + esc(meta) + "</small>" : "") +
+    '</span><span class="work-row-action">' +
+    esc(cta) +
+    icon("chevron") +
+    "</span></button>";
   let body = "";
   if (tab === "brief") {
+    const remaining = open.filter(
+      (j) => j.id !== nextAction?.id && j.id !== nextDate?.id,
+    );
     body =
+      '<section class="matter-work" data-testid="matter-next" aria-labelledby="matter-next-title"><div class="work-section-head"><h2 id="matter-next-title">Up next</h2>' +
+      link("Add work", "add-work", x.id) +
+      "</div>" +
+      (nextDate
+        ? topWorkRow(
+            nextDate,
+            nextDate.status === "unconfirmed"
+              ? "Date to confirm"
+              : "Next date · " + kindName(nextDate.kind),
+            nextDate.status === "unconfirmed" ? "update-work" : "work-details",
+            nextDate.status === "unconfirmed" ? "Review date" : "View date",
+            [dateText(nextDate.due), workState(nextDate)]
+              .filter(Boolean)
+              .join(" · "),
+          )
+        : "") +
+      (nextAction
+        ? topWorkRow(
+            nextAction,
+            "Next action",
+            "work-details",
+            "Open task",
+            [nextAction.due && dateText(nextAction.due), workState(nextAction)]
+              .filter(Boolean)
+              .join(" · "),
+          )
+        : "") +
+      (!nextDate && !nextAction
+        ? '<div class="work-clear"><p>No upcoming dates or tasks.</p></div>'
+        : "") +
+      "</section>" +
+      (remaining.length
+        ? group(
+            "Other open work",
+            remaining.map((j) => nextWork(m, j)).join(""),
+          )
+        : "") +
       group(
         "Matter brief",
         (i?.summary
@@ -362,13 +456,6 @@ export function matterDetail(m, s, x) {
           "</dd></div><div><dt>Opened</dt><dd>" +
           esc(dateText(x.created_at)) +
           "</dd></div></dl>",
-      ) +
-      group(
-        "Next actions",
-        open.length
-          ? open.map((j) => nextWork(m, j)).join("")
-          : empty("No outstanding actions."),
-        link("Add work", "add-work", x.id),
       ) +
       group(
         "Confirmed milestones",
