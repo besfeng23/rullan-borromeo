@@ -1117,7 +1117,7 @@ export function publicPage(profile = {}, {reference = false} = {}) {
             <div class="counsel-intro-rule"></div>
             <p class="counsel-lede">Every legal matter begins with understanding the circumstances, the people involved, and the next steps available.</p>
             <div class="counsel-actions">${reference ? btn("Open inquiry form", "inquiry", "", true, "arrow") : '<a class="btn primary" href="#intake-preparation">Consultation information'+icon("arrow")+'</a>'} ${jump("How inquiries are reviewed", "intake-process")}</div>
-            <p class="counsel-disclaimer">${icon("lock")} <span>Not accepting live inquiries. Please do not enter confidential information.</span></p>
+            <p class="counsel-disclaimer">${icon("lock")} <span>${reference ? "Not accepting live inquiries. Please do not enter confidential information." : "This page does not accept inquiries or bookings. Keep confidential details private."}</span></p>
           </div>
           <aside class="counsel-entry" aria-label="Legal practice access">
             <p class="counsel-entry-kicker">CALIBUGAN / LEGAL DESK <span>01</span></p>

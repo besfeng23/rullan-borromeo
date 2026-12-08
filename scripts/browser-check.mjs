@@ -411,13 +411,49 @@ try {
  stage="independent authenticated portal UI";
  const secureContext=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
  const securePage=await secureContext.newPage(); current=securePage;
+ securePage.on("pageerror",error=>errors.push(error.message));
  let authenticated=false,releaseRows=[],caseRows=[],workRows=[],entryRows=[],fileRows=[],linkRows=[],officeFailure=false,delayedOfficeFailure=null;
+ const mockAccount={email:"review@example.test",name:"QA reviewer"};
+ let mockMemberships=[{scope:"review",role:"review_operator",name:mockAccount.name,client_access:false}];
  
  const reviewId="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
+ const liveCaseRows=[{id:"bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb",recipient_id:reviewId,file_ref:"QA-LIVE-001",title:"QA live matter",category:"Synthetic review",parties:"Fictional live-scope fixture",summary:"Private live-scope facts",stage:"engaged"}];
+ const liveReleaseRows=[{id:"cccccccc-cccc-4ccc-cccc-cccccccccccc",kind:"update",title:"Attorney update",matterLabel:"QA live client matter",body:"Only live-scope approved content.",created_at:"2026-12-08T00:00:00Z"}];
+ const portalRequests=[];
+ let liveReadFailure=false;
  let workerRequests=0;
  await securePage.route("**/assets/demo/worker.js*",route=>{workerRequests++;return route.abort();});
  await securePage.route("**/api/client-portal",async route=>{
    const b=route.request().postDataJSON();let data={};
+   portalRequests.push({op:b.op,scope:b.scope});
+   if(b.op!=="state"&&!b.op.startsWith("auth.")){
+     const member=mockMemberships.find(m=>m.scope===b.scope);
+     const officeOp=b.op.startsWith("office")||["author","publish","revoke"].includes(b.op);
+     const recipientOp=["client","document"].includes(b.op);
+     const canAuthor=member&&["attorney","review_operator"].includes(member.role);
+     const canReceive=member&&(member.role==="client"||(member.scope==="review"&&member.role==="review_operator")||(member.scope==="live"&&member.role==="attorney"&&member.client_access===true));
+     if(!authenticated||!member||(officeOp&&!canAuthor)||(recipientOp&&!canReceive)){
+       await route.fulfill({status:403,contentType:"application/json",body:JSON.stringify({error:"No approved access to this workspace."})});
+       return;
+     }
+     // Separate synthetic stores make accidental live/review carry-over observable.
+     if(b.scope==="live"){
+       if(liveReadFailure&&["office","office.detail"].includes(b.op)){
+         liveReadFailure=false;
+         await route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({error:"Live records are temporarily unavailable."})});
+         return;
+       }
+       if(["office","office.detail"].includes(b.op))data={result:{cases:b.op==="office.detail"?liveCaseRows.filter(c=>c.id===b.id):liveCaseRows,work:[],entries:[],files:[],links:[],activity:[],recipients:[{id:reviewId,name:member.name}]}};
+       else if(b.op==="client")data={result:liveReleaseRows};
+       else if(b.op==="author")data={result:{recipients:[{id:reviewId,name:member.name}],releases:liveReleaseRows}};
+       else{
+         await route.fulfill({status:400,contentType:"application/json",body:JSON.stringify({error:"Unexpected live-scope operation in this read-only UI fixture."})});
+         return;
+       }
+       await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(data)});
+       return;
+     }
+   }
    if(delayedOfficeFailure&&["office","office.detail"].includes(b.op)){
      const delayed=delayedOfficeFailure;delayedOfficeFailure=null;
      delayed.started();await delayed.release;
@@ -429,7 +465,7 @@ try {
      await route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({error:"Records are temporarily unavailable."})});
      return;
    }
-   if(b.op==="state")data=authenticated?{state:"ready",memberships:[{scope:"review",role:"review_operator",name:"QA review"}]}:{state:"signed_out"};
+   if(b.op==="state")data=authenticated?{state:"ready",account:mockAccount,memberships:mockMemberships}:{state:"signed_out"};
    else if(b.op==="auth.password"){authenticated=true;data={state:"signed_in"};}
    else if(["office","office.detail"].includes(b.op))data={result:{cases:caseRows,work:workRows,entries:entryRows,files:fileRows.map(({base64,...f})=>f),links:linkRows,activity:[],recipients:[{id:reviewId,name:"QA review"}]}};
    else if(b.op==="office.search")data={result:caseRows.filter(c=>c.id!==b.exclude&&c.title.toLowerCase().includes(b.term.toLowerCase()))};
@@ -465,6 +501,12 @@ try {
  await securePage.getByRole("button",{name:"Sign in",exact:true}).click();
  await securePage.getByRole("heading",{name:"Your matter updates"}).waitFor();
  assert.equal(await securePage.locator("#mfa-form").count(),0);
+ await securePage.getByRole("button",{name:"Open navigation",exact:true}).click();
+ await securePage.locator("#practice-nav").getByText(mockAccount.email,{exact:true}).waitFor();
+ await securePage.locator("#practice-nav").getByText(mockAccount.name,{exact:true}).waitFor();
+ await capture(securePage,"mobile-authenticated-account-menu");
+ await securePage.keyboard.press("Escape");
+ await securePage.locator("#practice-nav").waitFor({state:"hidden"});
  const goPractice=async name=>{
    const direct=securePage.getByRole("link",{name:name==="Attorney desk"?"Desk":name,exact:true}).filter({visible:true}).first();
    if(await direct.isVisible()){await direct.click();return;}
@@ -549,6 +591,15 @@ try {
  await od.getByLabel("Initial facts").fill("Internal facts — not released");
  await od.getByLabel("Authorized recipient").selectOption(reviewId);
  await od.getByRole("button",{name:"Save inquiry"}).click();
+ await securePage.getByRole("button",{name:"Review conflict",exact:true}).waitFor();
+ await widthCheck(securePage,"first inquiry on authenticated desk","mobile");
+ await capture(securePage,"mobile-authenticated-desk-first-record");
+ await securePage.setViewportSize({width:320,height:740});
+ await widthCheck(securePage,"first inquiry on authenticated desk","small-phone");
+ await capture(securePage,"small-phone-authenticated-desk-first-record");
+ const firstRecordAction=await securePage.getByRole("button",{name:"Review conflict",exact:true}).boundingBox();
+ assert.ok(firstRecordAction&&firstRecordAction.y+firstRecordAction.height<740,"The first inquiry’s review action should fit in the small-phone viewport");
+ await securePage.setViewportSize({width:390,height:844});
  await securePage.getByRole("button",{name:"Review conflict",exact:true}).click();
  await od.getByRole("heading",{name:"Conflict decision",exact:true}).waitFor();
  await od.getByLabel("Decision",{exact:true}).selectOption("conflict_cleared");
@@ -700,6 +751,121 @@ try {
  await order.getByText("Revoked",{exact:true}).waitFor();
  await goPractice("Client portal");
  await securePage.getByText(/No updates have been released/).waitFor();
+ stage="authenticated identity, workspace selection and role isolation (mock transport)";
+ mockMemberships=[
+   {scope:"live",role:"attorney",name:"QA live attorney",client_access:true},
+   {scope:"review",role:"review_operator",name:mockAccount.name,client_access:false},
+ ];
+ const openAccountMenu=async()=>{
+   const nav=securePage.locator("#practice-nav");
+   if(!await nav.evaluate(node=>node.open)){
+     const more=securePage.getByRole("button",{name:"More navigation",exact:true});
+     await (await more.isVisible()?more:securePage.getByRole("button",{name:"Open navigation",exact:true})).click();
+   }
+   await nav.waitFor({state:"visible"});
+ };
+ const chooseWorkspace=async value=>{
+   await openAccountMenu();
+   await securePage.getByRole("combobox",{name:"Workspace",exact:true}).selectOption(value);
+   await securePage.locator("#practice-nav").waitFor({state:"hidden"});
+ };
+ await securePage.setViewportSize({width:320,height:740});
+ await securePage.goto(origin+"/portal.html?scope=live#office");
+ await securePage.getByRole("link",{name:"QA live matter",exact:true}).waitFor();
+ assert.doesNotMatch(await securePage.locator("#portal-content").innerText(),/QA estate matter|Check filing deadline/);
+ await openAccountMenu();
+ assert.equal(await securePage.locator("#account-email").textContent(),mockAccount.email);
+ assert.equal(await securePage.locator("#account-name").textContent(),"QA live attorney");
+ assert.equal(await securePage.locator("#account-access").textContent(),"Attorney and client access");
+ const workspaceSelector=securePage.getByRole("combobox",{name:"Workspace",exact:true});
+ assert.equal(await workspaceSelector.inputValue(),"live");
+ assert.deepEqual(await workspaceSelector.locator("option").allTextContents(),["Live practice","Review workspace"]);
+ await widthCheck(securePage,"live account sheet","small-phone");
+ await capture(securePage,"small-phone-live-account-menu");
+ await securePage.keyboard.press("Escape");
+ await securePage.locator("#practice-nav").waitFor({state:"hidden"});
+ assert.equal(await securePage.evaluate(()=>document.activeElement?.id),"practice-more");
+ // Exercise the native selector with the keyboard, including arrival and route focus.
+ await securePage.keyboard.press("Enter");
+ await securePage.locator("#practice-nav[open]").waitFor();
+ assert.equal(await securePage.evaluate(()=>document.activeElement?.id),"practice-nav-close");
+ await securePage.keyboard.press("Tab");
+ assert.equal(await securePage.evaluate(()=>document.activeElement?.id),"workspace-scope");
+ await securePage.keyboard.press("ArrowDown");
+ await securePage.getByRole("link",{name:"QA estate matter",exact:true}).first().waitFor();
+ await securePage.waitForFunction(()=>document.activeElement?.id==="portal-main");
+ assert.equal(new URL(securePage.url()).searchParams.get("scope"),"review");
+ assert.doesNotMatch(await securePage.locator("#portal-content").innerText(),/QA live matter|Private live-scope facts/);
+ await openAccountMenu();
+ assert.equal(await securePage.locator("#account-email").textContent(),mockAccount.email);
+ assert.equal(await securePage.locator("#account-name").textContent(),mockAccount.name);
+ assert.equal(await workspaceSelector.inputValue(),"review");
+ await widthCheck(securePage,"review account sheet","small-phone");
+ await capture(securePage,"small-phone-review-account-menu");
+ await securePage.keyboard.press("Escape");
+ await securePage.getByRole("link",{name:"QA estate matter",exact:true}).first().click();
+ await securePage.getByRole("heading",{name:"QA estate matter",level:1,exact:true}).waitFor();
+ await securePage.reload();
+ await securePage.getByRole("heading",{name:"QA estate matter",level:1,exact:true}).waitFor();
+ assert.equal(new URL(securePage.url()).searchParams.get("scope"),"review","Reload must preserve the selected workspace");
+ liveReadFailure=true;
+ await chooseWorkspace("live");
+ await securePage.getByText("Live records are temporarily unavailable.",{exact:true}).waitFor();
+ assert.equal(new URL(securePage.url()).hash,"#matters","Switching workspaces must discard the previous matter identifier");
+ assert.doesNotMatch(await securePage.locator("#portal-content").innerText(),/QA estate matter|Internal facts|QA live matter/);
+ assert.equal(await securePage.locator(".office-row").count(),0,"A failed scope load must not retain records from the previous workspace");
+ await securePage.waitForFunction(()=>!document.getElementById("workspace-scope").disabled);
+ await securePage.getByRole("button",{name:"Retry",exact:true}).click();
+ await securePage.getByRole("link",{name:"QA live matter",exact:true}).waitFor();
+ assert.doesNotMatch(await securePage.locator("#portal-content").innerText(),/QA estate matter|Internal facts/);
+ await goPractice("Attorney desk");
+ await securePage.getByRole("link",{name:"QA live matter",exact:true}).waitFor();
+ await goPractice("Client portal");
+ await securePage.getByRole("heading",{name:"QA live client matter",exact:true}).waitFor();
+ assert.equal(await securePage.getByRole("heading",{name:"Attorney update",exact:true}).count(),0);
+ assert.equal(await securePage.locator(".release-marker").filter({hasText:/^Attorney update$/}).count(),1,"A generic release title should appear once as its type marker");
+ assert.doesNotMatch(await securePage.locator("#portal-content").innerText(),/Private live-scope facts|Internal facts|QA estate matter/);
+ await widthCheck(securePage,"live client release","small-phone");
+ await capture(securePage,"small-phone-live-client-release");
+ await securePage.setViewportSize({width:390,height:844});
+ await capture(securePage,"mobile-live-client-release");
+ await chooseWorkspace("review");
+ await securePage.getByText(/No updates have been released/).waitFor();
+ assert.doesNotMatch(await securePage.locator("#portal-content").innerText(),/QA live client matter|Only live-scope approved content/);
+ await securePage.reload();
+ await securePage.getByText(/No updates have been released/).waitFor();
+ assert.equal(new URL(securePage.url()).searchParams.get("scope"),"review");
+ // This same principal loses the explicit capability: URL fields cannot restore it.
+ mockMemberships=[{scope:"live",role:"attorney",name:"QA live attorney",client_access:false}];
+ const attorneyTraceStart=portalRequests.length;
+ await securePage.goto(origin+"/portal.html?scope=review#client");
+ await securePage.getByRole("link",{name:"QA live matter",exact:true}).waitFor();
+ assert.equal(new URL(securePage.url()).hash,"#office");
+ assert.equal(await securePage.locator("#workspace-switch").isVisible(),false);
+ assert.equal(await securePage.locator("#practice-client-group").evaluate(node=>node.hidden),true);
+ assert.equal(await securePage.locator("#account-scope").evaluate(node=>node.hidden),true);
+ assert.equal(await securePage.locator("#account-access").textContent(),"Attorney access");
+ const attorneyRequests=portalRequests.slice(attorneyTraceStart).filter(x=>x.scope);
+ assert.ok(attorneyRequests.length>0&&attorneyRequests.every(x=>x.scope==="live"));
+ assert.ok(attorneyRequests.every(x=>!["client","document"].includes(x.op)),"An attorney without the server capability must never request the client projection");
+ mockMemberships=[{scope:"live",role:"client",name:"QA client",client_access:false}];
+ const clientTraceStart=portalRequests.length;
+ await securePage.goto(origin+"/portal.html?scope=live#office");
+ await securePage.getByRole("heading",{name:"QA live client matter",exact:true}).waitFor();
+ assert.equal(new URL(securePage.url()).hash,"#client");
+ assert.equal(await securePage.locator("#practice-office-group").evaluate(node=>node.hidden),true);
+ assert.equal(await securePage.locator("#mobile-practice-nav").isVisible(),false);
+ assert.equal(await securePage.locator("#workspace-switch").isVisible(),false);
+ assert.equal(await securePage.locator("#account-access").textContent(),"Client access");
+ assert.ok(portalRequests.slice(clientTraceStart).every(x=>!x.op.startsWith("office")&&x.op!=="author"),"A client-only account must not request private office records");
+ assert.doesNotMatch(await securePage.locator("#portal-content").innerText(),/Private live-scope facts|QA live matter/);
+ await openAccountMenu();
+ await securePage.getByRole("button",{name:"Sign out",exact:true}).click();
+ await securePage.getByRole("heading",{name:"Sign in",exact:true}).waitFor();
+ assert.equal(await securePage.locator("#account-email").textContent(),"");
+ assert.equal(await securePage.locator("#account-name").textContent(),"");
+ assert.equal(await securePage.getByRole("heading",{name:"QA live client matter",exact:true}).count(),0);
+ receipts.push({flow:"mocked verified account identity, 320px account sheets, keyboard workspace selection and focus, scope reload persistence, failed-switch isolation, explicit live client capability and client-only office denial",passed:true});
  assert.equal(workerRequests,0,"Authenticated portal must never load PGlite");
  await secureContext.close();
  receipts.push({flow:"authenticated portal password-only sign-in, compact empty desk at 390px/320px, More focus restoration, empty routes, failed-load recovery, release, reload, revoke (mock transport); zero browser database worker requests",passed:true});

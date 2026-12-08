@@ -4,12 +4,12 @@ import { createPortalService } from "../app/portal-service.mjs";
 import { Problem } from "../app/common.mjs";
 const req = new Request("https://calibugan.vercel.app/api/client-portal");
 const cfg={origin:"https://calibugan.vercel.app",authUrl:"https://example.supabase.co",authKey:"test"};
-const user={actor:"aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",access:"test-access",stepup:true,factors:[]};
+const user={actor:"aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",email:"signed-in@example.test",access:"test-access",stepup:true,factors:[]};
 const id="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
-function fixture({identity=user,enrolled=true,role="review_operator"}={}){
+function fixture({identity=user,enrolled=true,role="review_operator",name="Test",scope="review",clientAccess}={}){
  const calls=[];
  const auth={identify:async()=>{if(identity instanceof Error)throw identity;return identity;},action:async(_req,op)=>({cookie:"test=1; Secure",op})};
- const provider=async(url,opts)=>{const op=url.split("calibugan_portal_").at(-1);const args=JSON.parse(opts.body||"{}");calls.push({op,args});return {ok:true,status:200,data:op==="enrolled"?enrolled:op==="access"?[{scope:"review",role,name:"Test"}]:op==="client"?[{kind:"update",body:"Approved"}]:["publish","publish_case","publish_file"].includes(op)?id:op==="revoke"?true:op==="document"?{name:"record.txt",mime:"text/plain",text:"Approved"}:op==="file"?{name:"record.pdf",mime:"application/pdf",base64:"JVBERi0xLjQKJUVPRgo="}:{recipients:[],releases:[]}};};
+ const provider=async(url,opts)=>{const op=url.split("calibugan_portal_").at(-1);const args=JSON.parse(opts.body||"{}");calls.push({op,args});return {ok:true,status:200,data:op==="enrolled"?enrolled:op==="access"?[{scope,role,name,...(clientAccess===undefined?{}:{client_access:clientAccess})}]:op==="client"?[{kind:"update",body:"Approved"}]:["publish","publish_case","publish_file"].includes(op)?id:op==="revoke"?true:op==="document"?{name:"record.txt",mime:"text/plain",text:"Approved"}:op==="file"?{name:"record.pdf",mime:"application/pdf",base64:"JVBERi0xLjQKJUVPRgo="}:{recipients:[],releases:[]}};};
  return {api:createPortalService(cfg,{auth,provider}).api,calls};
 }
 test("anonymous clients cannot access persistent records",async()=>{
@@ -23,6 +23,21 @@ test("no unrelated account can sign in to the practice or retrieve records",asyn
  await assert.rejects(api(req,{op:"state"}),e=>e.status===403);
  await assert.rejects(api(req,{op:"client",scope:"review"}),e=>e.status===403);
  assert.ok(calls.every(x=>x.op==="enrolled"));
+});
+test("ready state identifies only the verified current account and ignores supplied identity",async()=>{
+ const {api,calls}=fixture({identity:{...user,name:"Unapproved provider label",refresh_token:"synthetic-refresh-secret"},name:"  Approved account label  "});
+ const result=await api(req,{op:"state",email:"another@example.test",actor:"forged",account:{email:"another@example.test",name:"Another person"}});
+ assert.deepEqual(result.account,{email:"signed-in@example.test",name:"Approved account label"});
+ assert.deepEqual(result.memberships,[{scope:"review",role:"review_operator",name:"  Approved account label  "}]);
+ assert.deepEqual(Object.keys(result).sort(),["account","memberships","state"]);
+ assert.deepEqual(calls.map(x=>x.op),["enrolled","access"]);
+ assert.doesNotMatch(JSON.stringify(result),/another@example|Unapproved provider label|synthetic-refresh-secret|test-access|aaaaaaaa-aaaa/);
+ const second=fixture({identity:{...user,actor:"bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb",email:"second@example.test"},name:"Second account"});
+ assert.deepEqual((await second.api(req,{op:"state"})).account,{email:"second@example.test",name:"Second account"});
+});
+test("current account uses verified email when its own display label is blank",async()=>{
+ const {api}=fixture({name:"   "});
+ assert.deepEqual((await api(req,{op:"state"})).account,{email:"signed-in@example.test",name:"signed-in@example.test"});
 });
 test("password sessions open both review interfaces without a second factor; scope remains enforced",async()=>{
  const {api,calls}=fixture({identity:{...user,stepup:false}});
@@ -39,6 +54,31 @@ test("password-authenticated clients cannot access attorney records",async()=>{
  assert.equal((await api(req,{op:"state"})).state,"ready");
  await api(req,{op:"client",scope:"review"});
  await assert.rejects(api(req,{op:"office",scope:"review"}),e=>e.status===403);
+});
+test("live attorney reads its own client projection only with an explicit server capability",async()=>{
+ const {api,calls}=fixture({scope:"live",role:"attorney",clientAccess:true});
+ const state=await api(req,{op:"state"});
+ assert.equal(state.memberships[0].client_access,true);
+ await api(req,{op:"office",scope:"live"});
+ assert.deepEqual((await api(req,{op:"client",scope:"live",recipient:"bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb"})).result,[{kind:"update",body:"Approved"}]);
+ await api(req,{op:"document",scope:"live",id,recipient:"bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb"});
+ assert.deepEqual(calls.find(x=>x.op==="client").args,{s:"live"});
+ assert.deepEqual(calls.find(x=>x.op==="document").args,{s:"live",release:id});
+ await assert.rejects(api(req,{op:"client",scope:"review",client_access:true}),e=>e.status===403);
+ await assert.rejects(api(req,{op:"document",scope:"review",id,client_access:true}),e=>e.status===403);
+});
+test("live attorney cannot grant itself client access through request fields or truthy flags",async()=>{
+ for(const clientAccess of [undefined,false,"true",1]){
+   const {api,calls}=fixture({scope:"live",role:"attorney",clientAccess});
+   await assert.rejects(api(req,{op:"client",scope:"live",client_access:true,role:"client"}),e=>e.status===403);
+   await assert.rejects(api(req,{op:"document",scope:"live",id,client_access:true,membership:{role:"client"}}),e=>e.status===403);
+   assert.ok(calls.every(x=>["enrolled","access"].includes(x.op)),"No recipient RPC may run without the server capability");
+   await api(req,{op:"office",scope:"live"});
+   assert.equal(calls.at(-1).op,"office");
+ }
+ const client=fixture({scope:"live",role:"client",clientAccess:false});
+ await client.api(req,{op:"client",scope:"live"});
+ await assert.rejects(client.api(req,{op:"office",scope:"live",client_access:true,role:"attorney"}),e=>e.status===403);
 });
 test("client cannot publish and explicit approval is required",async()=>{
  const c=fixture({role:"client"});
