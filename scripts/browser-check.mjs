@@ -838,7 +838,9 @@ try {
  // This same principal loses the explicit capability: URL fields cannot restore it.
  mockMemberships=[{scope:"live",role:"attorney",name:"QA live attorney",client_access:false}];
  const attorneyTraceStart=portalRequests.length;
- await securePage.goto(origin+"/portal.html?scope=review#client");
+ assert.equal(new URL(securePage.url()).hash,"#client");
+ // Reload the unchanged URL to fetch the changed server membership; a fragment navigation does not.
+ await securePage.reload();
  await securePage.getByRole("link",{name:"QA live matter",exact:true}).waitFor();
  assert.equal(new URL(securePage.url()).hash,"#office");
  assert.equal(await securePage.locator("#workspace-switch").isVisible(),false);
@@ -846,6 +848,7 @@ try {
  assert.equal(await securePage.locator("#account-scope").evaluate(node=>node.hidden),true);
  assert.equal(await securePage.locator("#account-access").textContent(),"Attorney access");
  const attorneyRequests=portalRequests.slice(attorneyTraceStart).filter(x=>x.scope);
+ assert.ok(portalRequests.slice(attorneyTraceStart).some(x=>x.op==="state"),"The changed membership fixture must be read from a fresh state response");
  assert.ok(attorneyRequests.length>0&&attorneyRequests.every(x=>x.scope==="live"));
  assert.ok(attorneyRequests.every(x=>!["client","document"].includes(x.op)),"An attorney without the server capability must never request the client projection");
  mockMemberships=[{scope:"live",role:"client",name:"QA client",client_access:false}];
