@@ -9,7 +9,7 @@ const id="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
 function fixture({identity=user,enrolled=true,role="review_operator"}={}){
  const calls=[];
  const auth={identify:async()=>{if(identity instanceof Error)throw identity;return identity;},action:async(_req,op)=>({cookie:"test=1; Secure",op})};
- const provider=async(url,opts)=>{const op=url.split("calibugan_portal_").at(-1);const args=JSON.parse(opts.body||"{}");calls.push({op,args});return {ok:true,status:200,data:op==="enrolled"?enrolled:op==="access"?[{scope:"review",role,name:"Test"}]:op==="client"?[{kind:"update",body:"Approved"}]:["publish","publish_case"].includes(op)?id:op==="revoke"?true:op==="document"?{name:"record.txt",text:"Approved"}:{recipients:[],releases:[]}};};
+ const provider=async(url,opts)=>{const op=url.split("calibugan_portal_").at(-1);const args=JSON.parse(opts.body||"{}");calls.push({op,args});return {ok:true,status:200,data:op==="enrolled"?enrolled:op==="access"?[{scope:"review",role,name:"Test"}]:op==="client"?[{kind:"update",body:"Approved"}]:["publish","publish_case","publish_file"].includes(op)?id:op==="revoke"?true:op==="document"?{name:"record.txt",mime:"text/plain",text:"Approved"}:op==="file"?{name:"record.pdf",mime:"application/pdf",base64:"JVBERi0xLjQKJUVPRgo="}:{recipients:[],releases:[]}};};
  return {api:createPortalService(cfg,{auth,provider}).api,calls};
 }
 test("anonymous clients cannot access persistent records",async()=>{
@@ -57,4 +57,20 @@ test("office operations are authorized and use explicit allowlisted payloads",as
  await a.api(req,{op:"publish",scope:"review",caseId:id,requestId:id,workId:id,recipient:id,kind:"milestone",title:"Verified date",body:"Approved",confirmed:true});
  assert.equal(a.calls.find(x=>x.op==="publish_case").args.work_id,id);
  assert.equal(a.calls.find(x=>x.op==="publish_case").args.request_id,id);
+});
+
+test("matter resources require author permission and validate upload and Google URL",async()=>{
+ const c=fixture({role:"client"}),a=fixture();
+ await assert.rejects(c.api(req,{op:"office.file",scope:"review",id}),e=>e.status===403);
+ const p={caseId:id,id,name:"record.pdf",mime:"application/pdf",base64:"JVBERi0xLjQKJUVPRgo="};
+ await a.api(req,{op:"office.resource",scope:"review",action:"file.add",payload:p});
+ await assert.rejects(a.api(req,{op:"office.resource",scope:"review",action:"file.add",payload:{...p,base64:"QUJDRA=="}}),e=>e.status===400);
+ await assert.rejects(a.api(req,{op:"office.resource",scope:"review",action:"google.add",payload:{caseId:id,id,title:"Unsafe",url:"https://docs.google.com.evil.test/document/d/abcdefghijk/edit"}}),e=>e.status===400);
+ await a.api(req,{op:"office.resource",scope:"review",action:"google.add",payload:{caseId:id,id,title:"Draft",url:"https://docs.google.com/document/d/abcdefghijk/edit?usp=sharing"}});
+ assert.equal(a.calls.filter(x=>x.op==="resource_action").at(-1).args.b.url,"https://docs.google.com/document/d/abcdefghijk/edit");
+ await a.api(req,{op:"publish",scope:"review",kind:"document",fileId:id,caseId:id,recipient:id,requestId:id,title:"Approved",body:"Exact file",confirmed:true});
+ assert.equal(a.calls.find(x=>x.op==="publish_file").args.file_id,id);
+ await assert.rejects(a.api(req,{op:"publish",scope:"review",kind:"document",fileId:id,documentText:"Other",caseId:id,recipient:id,requestId:id,title:"Approved",body:"Exact file",confirmed:true}),e=>e.status===400);
+ await a.api(req,{op:"office.detail",scope:"review",id});
+ await a.api(req,{op:"office.search",scope:"review",term:"QA"});
 });

@@ -1,4 +1,5 @@
-import { officeRoutes,officeTitles,normalizeOffice,renderOffice,formFor } from "/portal-office.js?v=18";
+import {searchRows} from "/portal-resources.js?v=19";
+import { officeRoutes,officeTitles,normalizeOffice,renderOffice,formFor } from "/portal-office.js?v=19";
 const el=id=>document.getElementById(id);
 const content=el("portal-content");
 const escape=v=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
@@ -96,11 +97,11 @@ async function records(token=++epoch){
   nav();
   content.innerHTML=intro(isOffice?"PRIVATE OFFICE":managing?"ATTORNEY RELEASE CONTROL":"CONFIDENTIAL CLIENT ACCESS",isOffice?officeTitles[route]:managing?"Client releases":"Your matter updates","Retrieving authorized server records.")+notice()+'<p role="status">Retrieving your records…</p>';
   if(isOffice){
-    const {result}=await request("office",{scope});if(token!==epoch)return;
+    const {result}=await request(route==="matter"?"office.detail":"office",{scope,...(route==="matter"?{id:selected()}: {})});if(token!==epoch)return;
     officeData=normalizeOffice(result);content.innerHTML=renderOffice(officeData,route,selected(),notice());return;
   }
   if(managing){
-    const [releases,office]=await Promise.all([request("author",{scope}),request("office",{scope})]);
+    const [releases,office]=await Promise.all([request("author",{scope}),request(selected()?"office.detail":"office",{scope,...(selected()?{id:selected()}: {})})]);
     if(token!==epoch)return;
     officeData=normalizeOffice(office.result);manage(releases.result);return;
   }
@@ -118,16 +119,17 @@ function manage(data){
   const recipients=Array.isArray(data?.recipients)?data.recipients:[];
   const releases=Array.isArray(data?.releases)?data.releases:[];
   const cases=officeData.cases.filter(c=>c.stage==="engaged"&&c.recipient_id&&recipients.some(r=>r.id===c.recipient_id));
-  const options=cases.map(c=>'<option value="'+escape(c.id)+'">'+escape(c.file_ref+" · "+c.title)+'</option>').join("");
+  const options=cases.map(c=>'<option value="'+escape(c.id)+'"'+(c.id===selected()?' selected':'')+'>'+escape(c.file_ref+" · "+c.title)+'</option>').join("");
   publishRequest=crypto.randomUUID();
   content.innerHTML=intro("ATTORNEY RELEASE CONTROL","Client releases","Review and publish an exact, recipient-bound snapshot. Internal records are never published automatically.")+notice()+
     '<p class="office-button-row"><a class="office-link" href="#office">Back to desk</a><a class="office-link" href="#matters">Open matter register</a></p>'+
     '<div class="manage-grid"><section class="publish-panel"><h2>Release a record</h2><form id="publish-form"><label>Engaged matter<select aria-label="Engaged matter" id="release-case" name="caseId" required><option value="">Choose matter</option>'+options+'</select></label><p id="release-recipient" class="office-form-note">Choose a matter to see its authorized recipient.</p>'+
-    '<label>Type<select aria-label="Release type" name="kind" id="release-kind"><option value="update">Attorney update</option><option value="milestone">Confirmed date</option><option value="fee">Approved fee</option><option value="document">Approved text document</option></select></label>'+
+    '<label>Type<select aria-label="Release type" name="kind" id="release-kind"><option value="update">Attorney update</option><option value="milestone">Confirmed date</option><option value="fee">Approved fee</option><option value="document">Approved document</option><option value="file">Approved uploaded file</option></select></label>'+
     '<label>Title<input name="title" required maxlength="160"></label><label>Message<textarea name="body" rows="4" required maxlength="10000"></textarea></label><div id="kind-fields"></div>'+
     '<label class="approval"><input type="checkbox" name="confirmed" required><span>I have reviewed and explicitly approve this exact record for the selected recipient.</span></label><button class="primary" type="submit" '+(!cases.length?"disabled":"")+'>Publish approved release</button><output id="portal-message" role="status"></output></form></section>'+
     '<section class="managed-history"><div class="section-head"><h2>Release history</h2><button type="button" class="text-button" data-op="refresh">Refresh</button></div>'+
     (releases.length?releases.map(x=>'<article class="managed-row"><div class="managed-meta"><span>'+escape(kindLabel(x.kind))+'</span><span class="'+(x.revoked_at?"revoked":"approved")+'">'+(x.revoked_at?"Revoked":"Published")+'</span></div><h3>'+escape(x.title)+'</h3><p>'+escape(x.matterLabel)+'</p><p class="release-body">'+escape(x.body)+'</p><div class="release-foot"><small>'+escape(fmtDate(x.approved_at))+'</small>'+(!x.revoked_at?'<button class="secondary" type="button" data-op="revoke" data-id="'+escape(x.id)+'">Revoke</button>':"")+'</div></article>').join(""):'<div class="empty">No releases yet.</div>')+'</section></div>';
+  fields();
 }
 function fields(){
   const kind=el("release-kind")?.value;
@@ -136,7 +138,8 @@ function fields(){
   const r=officeData?.recipients.find(x=>x.id===c?.recipient_id);
   const caption=el("release-recipient");if(caption)caption.textContent=r?"Authorized recipient: "+r.name:"Choose a matter with an authorized recipient.";
   const work=officeData?.work.filter(x=>x.case_id===c?.id&&x.state==="confirmed"&&x.kind!=="task")||[];
-  box.innerHTML=kind==="milestone"?'<label>Confirmed docket item<select aria-label="Confirmed docket item" name="workId" required><option value="">Choose confirmed date</option>'+work.map(w=>'<option value="'+escape(w.id)+'">'+escape(fmtDate(w.due)+" · "+w.label)+'</option>').join("")+'</select></label>':kind==="fee"?'<label>Approved amount (PHP)<input name="amount" inputmode="decimal" pattern="[0-9]+(\\.[0-9]{1,2})?" required></label>':kind==="document"?'<label>Approved document text<textarea name="documentText" rows="7" maxlength="100000" required></textarea></label>':"";
+  const files=officeData?.files.filter(x=>x.case_id===c?.id)||[];
+  box.innerHTML=kind==="milestone"?'<label>Confirmed docket item<select aria-label="Confirmed docket item" name="workId" required><option value="">Choose confirmed date</option>'+work.map(w=>'<option value="'+escape(w.id)+'">'+escape(fmtDate(w.due)+" · "+w.label)+'</option>').join("")+'</select></label>':kind==="fee"?'<label>Approved amount (PHP)<input name="amount" inputmode="decimal" pattern="[0-9]+(\\.[0-9]{1,2})?" required></label>':kind==="document"?'<label>Approved document text<textarea name="documentText" rows="7" maxlength="100000" required></textarea></label>':kind==="file"?'<label>Approved uploaded document<select aria-label="Approved uploaded document" name="fileId" required><option value="">Choose exact file</option>'+files.map(f=>'<option value="'+escape(f.id)+'">'+escape(f.name)+'</option>').join("")+'</select></label><p class="office-form-note">Only this immutable file is released, not the matter folder or any private notes.</p>':"";
 }
 document.addEventListener("change",e=>{if(["release-kind","release-case"].includes(e.target.id))fields();});
 el("office-dialog").addEventListener("cancel",e=>{e.preventDefault();if(!busy)closeOffice();});
@@ -147,7 +150,16 @@ el("office-form").addEventListener("submit",async e=>{
   const submit=el("office-submit"),error=el("office-error");submit.disabled=true;error.textContent="Saving…";
   const form=officeForm,payload=Object.fromEntries(new FormData(e.target));
   try{
-    await request("office.action",{scope,action:form.action,payload});closeOffice();await records();status("Record saved.");
+    if(form.action==="file.add"){
+      const file=payload.file;
+      if(!(file instanceof File)||!file.size||file.size>2097152)throw Error("Choose a PDF, PNG or JPEG file up to 2 MiB.");
+      const ext=file.name.toLowerCase().split(".").pop(),mime={pdf:"application/pdf",png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg"}[ext];
+      if(!mime)throw Error("Unsupported document type.");
+      const bytes=new Uint8Array(await file.arrayBuffer());let binary="";
+      for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));
+      Object.assign(payload,{name:file.name,mime,base64:btoa(binary)});delete payload.file;
+    }
+    await request(form.resource?"office.resource":"office.action",{scope,action:form.action,payload});closeOffice();await records();status("Record saved.");
   }catch(err){if(err.status===401)signedOut(err.message);else if(el("office-dialog").open)error.textContent=err.message;else errorScreen(err.message);}
   finally{busy=false;submit.disabled=false;}
 });
@@ -162,7 +174,7 @@ document.addEventListener("submit",async e=>{
     else{
       const c=officeData?.cases.find(x=>x.id===values.caseId);
       if(!c?.recipient_id)throw Error("Choose an engaged matter with an authorized recipient.");
-      await request("publish",{scope,...values,recipient:c.recipient_id,requestId:publishRequest,confirmed:form.elements.confirmed.checked});
+      await request("publish",{scope,...values,kind:values.kind==="file"?"document":values.kind,recipient:c.recipient_id,requestId:publishRequest,confirmed:form.elements.confirmed.checked});
       await records();status("Release published and saved.");
     }
   }catch(err){if(err.status===401&&form.id!=="login-form")signedOut(err.message);else status(err.message,true);}
@@ -185,11 +197,32 @@ document.addEventListener("click",async e=>{
       const target=el("enroll-result");
       target.innerHTML='<p>Add this setup key to your authenticator app. Do not share it.</p><code class="setup-key">'+escape(data.setupKey)+'</code><form id="mfa-form"><label>Authenticator code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><button class="primary" type="submit">Verify and continue</button></form>';
       b.hidden=true;
-    }else if(op==="download"){
-      const {result}=await request("document",{scope,id:b.dataset.id});
-      if(!result||typeof result.text!=="string")throw Error("Document unavailable.");
-      const url=URL.createObjectURL(new Blob([result.text],{type:"text/plain;charset=utf-8"}));
-      const a=document.createElement("a");a.href=url;a.download=String(result.name||"approved-document.txt").replace(/[\\/:*?"<>|]/g,"_");a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }else if(op==="download"||op==="office-download"){
+      const {result}=await request(op==="download"?"document":"office.file",{scope,id:b.dataset.id});
+      if(!result)throw Error("Document unavailable.");
+      let blob;
+      if(typeof result.text==="string"&&result.mime==="text/plain")blob=new Blob([result.text],{type:"text/plain;charset=utf-8"});
+      else if(["application/pdf","image/png","image/jpeg"].includes(result.mime)&&typeof result.base64==="string"){
+        const binary=atob(result.base64),bytes=new Uint8Array(binary.length);
+        for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+        blob=new Blob([bytes],{type:result.mime});
+      }else throw Error("Document response unavailable.");
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement("a");a.href=url;a.download=String(result.name||"approved-document.txt").replace(/[\\/:*?"<>|]/g,"_");document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+    }else if(op==="google-remove"){
+      const link=officeData?.links.find(x=>x.id===b.dataset.id);
+      if(!link||!confirm("Remove this reference? The original Google file is unchanged."))return;
+      await request("office.resource",{scope,action:"google.remove",payload:{id:link.id,caseId:link.case_id}});await records();status("Reference removed.");
+    }else if(op==="matter-search"||op==="conflict-search"){
+      const conflict=op==="conflict-search",target=el(conflict?"conflict-results":"matter-results");
+      if(!target)return;
+      target.textContent="Searching…";
+      try{
+        const term=el(conflict?"conflict-term":"matter-term").value.trim();
+        if(term.length<2)throw Error("Enter at least two characters.");
+        const {result}=await request("office.search",{scope,term,exclude:conflict?b.dataset.id:null});
+        target.innerHTML=searchRows(result,conflict);
+      }catch(err){target.textContent=err.message;}
     }else if(op==="revoke"){
       if(!confirm("Revoke this release? The recipient will no longer be able to access it."))return;
       await request("revoke",{scope,id:b.dataset.id,confirmed:true});await records();status("Release revoked.");

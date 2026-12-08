@@ -411,7 +411,7 @@ try {
  stage="independent authenticated portal UI";
  const secureContext=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
  const securePage=await secureContext.newPage(); current=securePage;
- let authenticated=false,verified=false,releaseRows=[],caseRows=[],workRows=[],entryRows=[];
+ let authenticated=false,verified=false,releaseRows=[],caseRows=[],workRows=[],entryRows=[],fileRows=[],linkRows=[];
  
  const reviewId="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
  let workerRequests=0;
@@ -421,7 +421,17 @@ try {
    if(b.op==="state")data=authenticated?(verified?{state:"ready",memberships:[{scope:"review",role:"review_operator",name:"QA review"}]}:{state:"mfa",hasAuthenticator:true}):{state:"signed_out"};
    else if(b.op==="auth.password"){authenticated=true;data={state:"signed_in"};}
    else if(b.op==="auth.mfa"){verified=true;data={};}
-   else if(b.op==="office")data={result:{cases:caseRows,work:workRows,entries:entryRows,recipients:[{id:reviewId,name:"QA review"}]}};
+   else if(["office","office.detail"].includes(b.op))data={result:{cases:caseRows,work:workRows,entries:entryRows,files:fileRows.map(({base64,...f})=>f),links:linkRows,activity:[],recipients:[{id:reviewId,name:"QA review"}]}};
+   else if(b.op==="office.search")data={result:caseRows.filter(c=>c.id!==b.exclude&&c.title.toLowerCase().includes(b.term.toLowerCase()))};
+   else if(b.op==="office.resource"){
+     const p=b.payload;
+     if(b.action==="file.add")fileRows.push({id:p.id,case_id:p.caseId,name:p.name,mime:p.mime,base64:p.base64,bytes:Buffer.from(p.base64,"base64").length});
+     if(b.action==="google.add")linkRows.push({id:p.id,case_id:p.caseId,title:p.title,url:p.url});
+     if(b.action==="google.remove")linkRows=linkRows.filter(x=>x.id!==p.id);
+     data={result:{id:p.id}};
+   }
+   else if(b.op==="office.file")data={result:fileRows.find(f=>f.id===b.id)};
+   else if(b.op==="document"){const rel=releaseRows.find(x=>x.id===b.id&&!x.revoked_at);data={result:rel?fileRows.find(f=>f.id===rel.fileId):null};}
    else if(b.op==="office.action"){
      const a=b.action,p=b.payload;
      if(a==="case.create")caseRows.push({id:p.id,recipient_id:p.recipient,file_ref:p.reference,title:p.title,category:p.category,parties:p.parties,summary:p.summary,stage:"pending_conflict"});
@@ -432,9 +442,9 @@ try {
      data={result:{ok:true}};
    }
    else if(b.op==="author")data={result:{recipients:[{id:reviewId,name:"QA review"}],releases:releaseRows}};
-   else if(b.op==="publish"){releaseRows.push({id:reviewId,kind:b.kind,title:b.title,body:b.body,matterLabel:caseRows.find(c=>c.id===b.caseId)?.title,approved_at:"2026-12-08T00:00:00Z"});data={ok:true,id:reviewId};}
+   else if(b.op==="publish"){releaseRows.push({id:b.requestId,kind:b.kind,fileId:b.fileId,title:b.title,body:b.body,matterLabel:caseRows.find(c=>c.id===b.caseId)?.title,approved_at:"2026-12-08T00:00:00Z"});data={ok:true,id:b.requestId};}
    else if(b.op==="client")data={result:releaseRows.filter(x=>!x.revoked_at).map(x=>({...x,created_at:x.approved_at}))};
-   else if(b.op==="revoke"){releaseRows[0].revoked_at="2026-12-08T00:01:00Z";data={ok:true};}
+   else if(b.op==="revoke"){releaseRows.find(x=>x.id===b.id).revoked_at="2026-12-08T00:01:00Z";data={ok:true};}
    else if(b.op==="auth.logout"){authenticated=false;verified=false;}
    await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(data)});
  });
@@ -484,6 +494,20 @@ try {
  await securePage.getByText("Check filing deadline",{exact:true}).waitFor();
  await widthCheck(securePage,"persistent matter","mobile");
  await capture(securePage,"mobile-persistent-office");
+ await securePage.getByRole("button",{name:"Upload document",exact:true}).click();
+ await od.getByLabel("Document file").setInputFiles({name:"review-order.pdf",mimeType:"application/pdf",buffer:Buffer.from("%PDF-1.4\n%EOF\n")});
+ await od.getByRole("button",{name:"Save document",exact:true}).click();
+ await securePage.getByRole("heading",{name:"review-order.pdf",exact:true}).waitFor();
+ await securePage.getByRole("button",{name:"Add Google reference",exact:true}).click();
+ await od.getByLabel("Reference title").fill("Private Google draft");
+ await od.getByLabel("Google file or folder URL").fill("https://docs.google.com/document/d/abcdefghijk/edit");
+ await od.getByRole("button",{name:"Save Google reference",exact:true}).click();
+ await securePage.getByRole("heading",{name:"Private Google draft",exact:true}).waitFor();
+ await securePage.reload();
+ await securePage.getByRole("heading",{name:"review-order.pdf",exact:true}).waitFor();
+ await securePage.getByRole("heading",{name:"Private Google draft",exact:true}).waitFor();
+ await widthCheck(securePage,"document register","mobile");
+ await capture(securePage,"mobile-document-register");
  await securePage.getByRole("link",{name:"Manage releases",exact:true}).click();
  await securePage.getByLabel("Engaged matter").selectOption(caseRows[0].id);
  await securePage.getByLabel("Title",{exact:true}).fill("QA persistent release");
@@ -502,6 +526,29 @@ try {
  securePage.once("dialog",d=>d.accept());
  await securePage.getByRole("button",{name:"Revoke",exact:true}).click();
  await securePage.getByText("Revoked",{exact:true}).waitFor();
+ await securePage.getByRole("link",{name:"Client portal",exact:true}).click();
+ await securePage.getByText(/No updates have been released/).waitFor();
+ await securePage.getByRole("link",{name:"Manage releases",exact:true}).click();
+ await securePage.getByLabel("Engaged matter").selectOption(caseRows[0].id);
+ await securePage.getByLabel("Release type").selectOption("file");
+ await securePage.getByLabel("Approved uploaded document").selectOption(fileRows[0].id);
+ await securePage.getByLabel("Title",{exact:true}).fill("Approved order");
+ await securePage.getByLabel("Message",{exact:true}).fill("Counsel-approved document");
+ await securePage.getByLabel(/I have reviewed/).check();
+ await securePage.getByRole("button",{name:"Publish approved release"}).click();
+ await securePage.getByRole("heading",{name:"Approved order",exact:true}).waitFor();
+ await securePage.getByRole("link",{name:"Client portal",exact:true}).click();
+ await securePage.getByRole("heading",{name:"Approved order",exact:true}).waitFor();
+ assert.doesNotMatch(await securePage.locator("body").innerText(),/Private Google draft|abcdefghijk|Internal facts/);
+ const downloadEvent=securePage.waitForEvent("download");
+ await securePage.getByRole("button",{name:"Download document",exact:true}).click();
+ const downloaded=await downloadEvent;
+ assert.equal(downloaded.suggestedFilename(),"review-order.pdf");
+ await securePage.getByRole("link",{name:"Manage releases",exact:true}).click();
+ const order=securePage.locator(".managed-row").filter({hasText:"Approved order"});
+ securePage.once("dialog",d=>d.accept());
+ await order.getByRole("button",{name:"Revoke",exact:true}).click();
+ await order.getByText("Revoked",{exact:true}).waitFor();
  await securePage.getByRole("link",{name:"Client portal",exact:true}).click();
  await securePage.getByText(/No updates have been released/).waitFor();
  assert.equal(workerRequests,0,"Authenticated portal must never load PGlite");

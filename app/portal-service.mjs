@@ -1,9 +1,24 @@
 import { authService } from "./portal-session.mjs";
+import { googleReference } from "../preview/ui/google-links.js";
 import { Problem, requireThat, providerJson, value, uuid } from "./common.mjs";
 
 const authorRoles = new Set(["review_operator", "attorney"]);
 const allowedKinds = ["update","milestone","fee","document"];
 const empty = () => ({ state:"signed_out" });
+const maxFileBytes=2097152;
+const fileMime=new Set(["application/pdf","image/png","image/jpeg"]);
+const validName=n=>typeof n==="string"&&n.length>=1&&n.length<=160&&!/[\x00-\x1f\x7f/\\]/.test(n);
+const fileData=p=>{
+  const name=value(p.name,160),mime=p.mime,base64=p.base64;
+  requireThat(validName(name)&&fileMime.has(mime)&&typeof base64==="string"&&base64.length<=2796204&&base64.length%4===0&&/^[A-Za-z0-9+/]+={0,2}$/.test(base64),400,"Choose a PDF, PNG or JPEG file under 2 MiB.");
+  const bytes=Buffer.from(base64,"base64");
+  const sig=mime==="application/pdf"?"255044462d":mime==="image/png"?"89504e470d0a1a0a":"ffd8ff";
+  requireThat(bytes.length>0&&bytes.length<=maxFileBytes&&bytes.toString("base64")===base64&&bytes.toString("hex",0,sig.length/2)===sig&&
+   (mime==="application/pdf"?/\.pdf$/i.test(name):mime==="image/png"?/\.png$/i.test(name):/\.jpe?g$/i.test(name)),400,"The file type or contents do not match.");
+  return {name,mime,base64};
+};
+const validDocument=x=>x&&(typeof x.text==="string"&&x.mime==="text/plain"||
+  fileMime.has(x.mime)&&typeof x.base64==="string"&&x.base64.length<=2796204);
 const isoDate = v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0,10) === v;
 const centavos = v => {
   requireThat(typeof v === "string" && /^\d{1,9}(\.\d{1,2})?$/.test(v),400,"Enter a valid peso amount.");
@@ -69,18 +84,37 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
       requireThat(!user.stepup,409,"Authentication has already been verified.");
       return auth.action(req,op,b);
     }
-    requireThat(["client","author","publish","revoke","document","office","office.action"].includes(op),404,"Unknown portal action.");
+    requireThat(["client","author","publish","revoke","document","office","office.action","office.detail","office.search","office.file","office.resource"].includes(op),404,"Unknown portal action.");
     requireThat(["review","live"].includes(b.scope),400,"Select a practice.");
     const {user,membership}=await scoped(req,b.scope);
     if(op==="client"||op==="document"){
       requireThat(["client","review_operator"].includes(membership.role),403,"This account has no recipient access.");
       const result=await rpc(user,op,{s:b.scope,...(op==="document"?{release:uuid(b.id)}:{})});
-      if(op==="document")requireThat(result&&typeof result.text==="string",404,"The document is unavailable or has been revoked.");
+      if(op==="document")requireThat(validDocument(result),404,"The document is unavailable or has been revoked.");
       return {result};
     }
     requireThat(authorRoles.has(membership.role),403,"Only an authorized release manager can perform this action.");
     if(op==="author")return {result:await rpc(user,"author",{s:b.scope})};
     if(op==="office")return {result:await rpc(user,"office",{s:b.scope})};
+    if(op==="office.detail")return {result:await rpc(user,"case_detail",{s:b.scope,target:uuid(b.id)})};
+    if(op==="office.search")return {result:await rpc(user,"search",{s:b.scope,term:value(b.term,120,2),exclude:b.exclude?uuid(b.exclude):null})};
+    if(op==="office.file"){
+      const result=await rpc(user,"file",{s:b.scope,target:uuid(b.id)});
+      requireThat(validDocument(result),404,"The private file is unavailable.");
+      return {result};
+    }
+    if(op==="office.resource"){
+      const p=b.payload,a=b.action;
+      requireThat(p&&typeof p==="object"&&!Array.isArray(p),400,"Invalid resource.");
+      const fields={caseId:uuid(p.caseId),id:uuid(p.id)};
+      if(a==="file.add")Object.assign(fields,fileData(p));
+      else if(a==="google.add"){
+        const normalized=googleReference(p.url);
+        requireThat(normalized,400,"Use a supported Google Docs, Sheets, Slides or Drive link.");
+        Object.assign(fields,{title:value(p.title,160),url:normalized.url});
+      }else if(a!=="google.remove")throw new Problem(404,"Unknown resource action.");
+      return {result:await rpc(user,"resource_action",{s:b.scope,op:a,b:fields})};
+    }
     if(op==="office.action"){
       const a=b.action,p=b.payload;
       requireThat(p&&typeof p==="object"&&!Array.isArray(p),400,"Invalid office record.");
@@ -112,6 +146,12 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
       return {ok:true};
     }
     requireThat(allowedKinds.includes(b.kind)&&b.confirmed===true,400,"Choose a release type and explicitly approve the snapshot.");
+    if(b.kind==="document"&&b.fileId){
+      requireThat(!b.documentText,400,"Choose exactly one approved document.");
+      const result=await rpc(user,"publish_file",{s:b.scope,target:uuid(b.recipient),heading:value(b.title,160),message:value(b.body,10000),case_id:uuid(b.caseId),file_id:uuid(b.fileId),confirmed:true,request_id:uuid(b.requestId)});
+      requireThat(typeof result==="string"&&/^[a-f\d-]{36}$/i.test(result),503,"The release could not be confirmed.");
+      return {ok:true,id:result};
+    }
     const common={s:b.scope,target:uuid(b.recipient),k:b.kind,heading:value(b.title,160),message:value(b.body,10000),
       amount:b.kind==="fee"?centavos(b.amount):null,doc:b.kind==="document"?value(b.documentText,100000):null,confirmed:true};
     let result;

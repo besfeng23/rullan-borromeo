@@ -36,14 +36,14 @@ export default async function handler(req,res){
     let body=req.body;
     if(body==null){
       let text="",size=0;
-      for await(const c of req){size+=Buffer.byteLength(c);if(size>160000)throw new Problem(413,"Request too large.");text+=c;}
+      for await(const c of req){size+=Buffer.byteLength(c);if(size>3000000)throw new Problem(413,"Request too large.");text+=c;}
       body=text;
     }
     if(typeof body==="string"||Buffer.isBuffer(body)){
-      if(Buffer.byteLength(body)>160000)throw new Problem(413,"Request too large.");
+      if(Buffer.byteLength(body)>3000000)throw new Problem(413,"Request too large.");
       try{body=JSON.parse(body.toString());}catch{throw new Problem(400,"Invalid JSON.");}
     }
-    if(Buffer.byteLength(JSON.stringify(body))>160000)throw new Problem(413,"Request too large.");
+    if(Buffer.byteLength(JSON.stringify(body))>3000000)throw new Problem(413,"Request too large.");
     const headers=new Headers();
     if(req.headers.cookie)headers.set("cookie",req.headers.cookie);
     const request=new Request(cfg.origin+"/api/client-portal",{method:"POST",headers});
