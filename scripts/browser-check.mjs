@@ -754,7 +754,7 @@ try {
  await securePage.getByRole("button",{name:"Revoke",exact:true}).click();
  await securePage.getByText("Revoked",{exact:true}).waitFor();
  await goPractice("Client portal");
- await securePage.getByText(/No updates have been released/).waitFor();
+ await securePage.getByRole("heading",{name:"No updates shared yet.",exact:true}).waitFor();
  await goPractice("Manage releases");
  await securePage.getByLabel("Engaged matter").selectOption(caseRows[0].id);
  await securePage.getByLabel("Release type").selectOption("file");
@@ -777,7 +777,7 @@ try {
  await order.getByRole("button",{name:"Revoke",exact:true}).click();
  await order.getByText("Revoked",{exact:true}).waitFor();
  await goPractice("Client portal");
- await securePage.getByText(/No updates have been released/).waitFor();
+ await securePage.getByRole("heading",{name:"No updates shared yet.",exact:true}).waitFor();
  stage="authenticated identity, workspace selection and role isolation (mock transport)";
  mockMemberships=[
    {scope:"live",role:"attorney",name:"QA live attorney",client_access:true},
@@ -857,10 +857,10 @@ try {
  await securePage.setViewportSize({width:390,height:844});
  await capture(securePage,"mobile-live-client-release");
  await chooseWorkspace("review");
- await securePage.getByText(/No updates have been released/).waitFor();
+ await securePage.getByRole("heading",{name:"No updates shared yet.",exact:true}).waitFor();
  assert.doesNotMatch(await securePage.locator("#portal-content").innerText(),/QA live client matter|Only live-scope approved content/);
  await securePage.reload();
- await securePage.getByText(/No updates have been released/).waitFor();
+ await securePage.getByRole("heading",{name:"No updates shared yet.",exact:true}).waitFor();
  assert.equal(new URL(securePage.url()).searchParams.get("scope"),"review");
  // This same principal loses the explicit capability: URL fields cannot restore it.
  mockMemberships=[{scope:"live",role:"attorney",name:"QA live attorney",client_access:false}];

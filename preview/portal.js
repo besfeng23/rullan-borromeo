@@ -48,6 +48,7 @@ function normalizeRoute(){
 }
 function closeOffice(){
   const d=el("office-dialog");if(d?.open)d.close();
+  for(const input of d?.querySelectorAll('input[type="password"]')||[])input.value="";
   officeForm=null;createdInvitationUrl="";document.documentElement.classList.remove("office-dialog-open");
   const trigger=restoreFocus;restoreFocus=null;if(trigger?.isConnected)trigger.focus();
 }

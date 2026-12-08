@@ -28,9 +28,11 @@ jobs:
           node scripts/serve.mjs > /tmp/calibugan-server.log 2>&1 &
           trap 'kill $! 2>/dev/null || true' EXIT
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
-          node scripts/browser-check.mjs
-          CALIBUGAN_QA_BROWSER=chromium node scripts/portal-completion-browser.mjs
-          CALIBUGAN_QA_BROWSER=webkit node scripts/portal-completion-browser.mjs
+          status=0
+          node scripts/browser-check.mjs || status=1
+          CALIBUGAN_QA_BROWSER=chromium node scripts/portal-completion-browser.mjs || status=1
+          CALIBUGAN_QA_BROWSER=webkit node scripts/portal-completion-browser.mjs || status=1
+          exit "$status"
       - name: Archive private screenshots and built preview
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

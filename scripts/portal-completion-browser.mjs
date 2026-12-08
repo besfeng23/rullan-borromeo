@@ -438,6 +438,8 @@ async function ownerScenarios(width, height) {
     await button(p, "Download encrypted copy").click(); await cancelBackup.wait(); await button(p, "Close").click();
     await responseAfter(p, "office.file.part", async () => cancelBackup.release()); await officeDialog(p).waitFor({ state: "hidden" });
     await status(p).getByText("Recovery copy cancelled.", { exact: true }).waitFor(); assert.equal(h.downloads.length, beforeCancel, "Cancelled recovery copy cannot create a partial archive");
+    assert.equal(await p.locator('#office-fields input[type="password"]').evaluateAll(inputs => inputs.every(input => input.value === "")), true,
+      "Closing a recovery form clears its passphrases from hidden DOM inputs");
     await button(p, "Recovery copy").click(); await officeDialog(p).waitFor({ state: "visible" });
     await field(p, "passphrase").fill(recoveryPassphrase); await field(p, "confirmation").fill(recoveryPassphrase);
     await capture(p, width, "encrypted-recovery-form"); const backupEvent = p.waitForEvent("download");
