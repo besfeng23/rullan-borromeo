@@ -292,12 +292,23 @@ async function accessScenarios(width, height) {
     assert.equal(await p.locator("#workspace-switch").isVisible(), false); assert.equal(count(h, "office"), 0);
     await p.reload(); await title(p, "Your matter updates").waitFor(); await openNav(p);
     assert.equal(await p.locator("#account-email").textContent(), clientEmail);
+    await follow(p, "Account details"); await title(p, "Account details").waitFor();
+    await p.locator("#practice-nav").waitFor({ state: "hidden" });
+    assert.equal(await p.locator("#practice-office-group").isVisible(), false);
+    await button(p, "Open navigation").click(); await p.locator("#practice-nav").waitFor({ state: "visible" });
+    await capture(p, width, "client-account-menu");
+    await button(p, "Close navigation").click(); await p.locator("#practice-nav").waitFor({ state: "hidden" });
+    assert.equal(await p.evaluate(() => document.activeElement?.id), "practice-menu-trigger", "Closing the client account menu restores its trigger");
+    await button(p, "Open navigation").click(); await p.locator("#practice-nav").waitFor({ state: "visible" });
+    await p.keyboard.press("Escape"); await p.locator("#practice-nav").waitFor({ state: "hidden" });
+    assert.equal(await p.evaluate(() => document.activeElement?.id), "practice-menu-trigger", "Client account navigation can reopen and dismiss at every width");
+    await openNav(p);
     await button(p, "Sign out").click(); await p.locator("#login-form").waitFor();
     await p.evaluate(() => { location.hash = "activate"; }); await title(p, "Open your invitation").waitFor();
     assert.equal(await p.locator("#invitation-form").count(), 0);
     assert.ok(!(await p.locator("body").innerText()).includes(clientEmail), "Logout clears prior flow email and invitation");
     await cleanBrowser(h);
-    receipts.push({ width, scenario: "recovery readiness; same-document invitation replacement; existing client activation and logout isolation", passed: true });
+    receipts.push({ width, scenario: "recovery readiness; same-document invitation replacement; existing client activation, account-menu reopen/close and logout isolation", passed: true });
 
     h.m.emailReady = true;
     await p.goto(origin + "/portal.html#recover"); await p.locator("#recovery-form").waitFor();

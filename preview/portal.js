@@ -65,7 +65,7 @@ function openOffice(op,id,trigger){
 const kindLabel=k=>({update:"Attorney update",milestone:"Confirmed date",fee:"Approved fee",document:"Released document"})[k]||"Update";
 const status=(message,error=false)=>{const n=el("portal-message");if(n){n.textContent=message;n.classList.toggle("error",error);}};
 const navDialog=el("practice-nav"),navTrigger=el("practice-menu-trigger"),moreTrigger=el("practice-more"),desktopNav=matchMedia("(min-width: 1000px)");
-const railNav=()=>desktopNav.matches&&view()!=="client"&&!accessRoutes.has(view());
+const railNav=()=>desktopNav.matches&&author()&&view()!=="client"&&!accessRoutes.has(view());
 let navRestore=null;
 function closePracticeNav(restore=false){
   if(navDialog.open)navDialog.close();
@@ -298,7 +298,8 @@ el("office-cancel").addEventListener("click",cancelOffice);
 el("office-form").addEventListener("submit",async e=>{
   e.preventDefault();if(busy||!officeForm)return;busy=true;
   const submit=el("office-submit"),error=el("office-error");submit.disabled=true;error.textContent="Saving…";
-  const form=officeForm,payload=Object.fromEntries(new FormData(e.target)),formEpoch=epoch,formScope=scope;
+  const form=officeForm,payload=Object.fromEntries(new FormData(e.target)),formScope=scope;
+  let formEpoch=epoch;
   try{
     if(form.action==="invitation.create"){
       const {result}=await request("invitation.create",{scope:formScope,caseId:payload.caseId,email:payload.email,requestId:payload.id,confirmed:e.target.elements.confirmed.checked});
@@ -327,7 +328,10 @@ el("office-form").addEventListener("submit",async e=>{
         const meter=el("document-transfer-progress");if(meter){meter.hidden=false;meter.max=progress.total;meter.value=progress.done;}
       }});
     }else await request(form.resource?"office.resource":"office.action",{scope:formScope,action:form.action,payload});
-    if(epoch===formEpoch){closeOffice();await records();status(form.action==="file.add"?"Document saved and verified.":"Record saved.");}
+    if(epoch===formEpoch){
+      closeOffice();formEpoch=++epoch;await records(formEpoch);
+      if(epoch===formEpoch)status(form.action==="file.add"?"Document saved and verified.":"Record saved.");
+    }
   }catch(err){
     if(epoch!==formEpoch)return;
     if(err.cancelled){closeOffice();status(form.action==="case.backup"?"Recovery copy cancelled.":"Upload cancelled.");}
@@ -423,7 +427,13 @@ document.addEventListener("click",async e=>{
   const b=e.target.closest("[data-op],#logout");if(!b||busy)return;
   const op=b.id==="logout"?"logout":b.dataset.op;
   busy=true;b.disabled=true;
-  const originalButton=b.innerHTML,operationEpoch=epoch,operationScope=scope;
+  const originalButton=b.innerHTML,operationScope=scope;
+  let operationEpoch=epoch;
+  const refreshCurrent=async()=>{
+    if(epoch!==operationEpoch)return false;
+    operationEpoch=++epoch;await records(operationEpoch);
+    return epoch===operationEpoch;
+  };
   try{
     if(op==="logout"){await request("auth.logout");signedOut();}
     else if(op==="copy-invitation"){
@@ -435,11 +445,10 @@ document.addEventListener("click",async e=>{
     }else if(op==="invitation-revoke"){
       if(!confirm("Revoke this unused invitation? A new invitation can be created if needed."))return;
       const result=await request("invitation.revoke",{scope:operationScope,id:b.dataset.id,confirmed:true});
-      if(epoch!==operationEpoch)return;
-      await records(operationEpoch);if(epoch===operationEpoch)status(result.ok===true?"Invitation revoked.":"The invitation was already accepted, revoked or unavailable. Current access is shown above.");
+      if(await refreshCurrent())status(result.ok===true?"Invitation revoked.":"The invitation was already accepted, revoked or unavailable. Current access is shown above.");
     }
     else if(op==="retry")await load();
-    else if(op==="refresh")await records();
+    else if(op==="refresh")await refreshCurrent();
 else if(op==="download"||op==="office-download"){
       const active={kind:"download",cancelled:false};transfer=active;
       b.dataset.op="cancel-download";b.disabled=false;b.textContent="Cancel download";
@@ -455,7 +464,8 @@ else if(op==="download"||op==="office-download"){
     }else if(op==="google-remove"){
       const link=officeData?.links.find(x=>x.id===b.dataset.id);
       if(!link||!confirm("Remove this reference? The original Google file is unchanged."))return;
-      await request("office.resource",{scope,action:"google.remove",payload:{id:link.id,caseId:link.case_id}});await records();status("Reference removed.");
+      await request("office.resource",{scope:operationScope,action:"google.remove",payload:{id:link.id,caseId:link.case_id}});
+      if(await refreshCurrent())status("Reference removed.");
     }else if(op==="matter-search"||op==="conflict-search"){
       const conflict=op==="conflict-search",target=el(conflict?"conflict-results":"matter-results");
       if(!target)return;
@@ -468,7 +478,8 @@ else if(op==="download"||op==="office-download"){
       }catch(err){target.textContent=err.message;}
     }else if(op==="revoke"){
       if(!confirm("Revoke this release? The recipient will no longer be able to access it."))return;
-      await request("revoke",{scope,id:b.dataset.id,confirmed:true});await records();status("Release revoked.");
+      await request("revoke",{scope:operationScope,id:b.dataset.id,confirmed:true});
+      if(await refreshCurrent())status("Release revoked.");
     }
   }catch(err){if(epoch!==operationEpoch)return;if(err.cancelled)status("Download cancelled.");else if(err.status===401)signedOut(err.message);else{status(err.message,true);if(!el("portal-message"))errorScreen(err.message);}}
   finally{transfer=null;busy=false;if(b.isConnected){b.disabled=false;if(b.dataset.op==="cancel-download"){b.dataset.op=op;b.innerHTML=originalButton;}}}
