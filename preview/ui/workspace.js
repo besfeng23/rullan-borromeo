@@ -1,0 +1,259 @@
+import { btn, empty, esc, heading, icon, link } from "./kit.js";
+import { googleReference, workspaceKind } from "./google-links.js";
+
+export async function workspaceRead() {
+  try {
+    const r = await fetch("/api/google-workspace?op=overview", {
+      cache: "no-store",
+      credentials: "same-origin",
+    });
+    const d = await r.json();
+    return r.ok && typeof d?.state === "string" ? d : { state: "unavailable" };
+  } catch {
+    return { state: "unavailable" };
+  }
+}
+export async function workspaceSignOut() {
+  const r = await fetch("/api/google-workspace?op=disconnect", {
+    method: "POST",
+    credentials: "same-origin",
+  });
+  if (!r.ok) throw Error("Could not end the Google Workspace session.");
+}
+export async function workspaceWriteRequest(kind, fields) {
+  const r = await fetch("/api/google-workspace?op=write", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...fields, kind }),
+  });
+  const d = await r.json().catch(() => ({ state: "result_not_verified" }));
+  if (!r.ok || !["created", "draft_saved"].includes(d.state)) {
+    throw Error(
+      {
+        invalid_details: "Check the fields and dates.",
+        permission_missing:
+          "Google did not grant this permission to your account.",
+        signed_out: "Reconnect your office Google account.",
+        result_not_verified:
+          "Could not verify the result in Google. Check there before retrying.",
+      }[d.state] || "This action is not available.",
+    );
+  }
+  return d;
+}
+export function workspaceResultLink(kind, url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return "";
+  }
+  if (u.username || u.password) return "";
+  if (kind === "document") return googleReference(url)?.url || "";
+  if (
+    kind === "event" &&
+    u.origin === "https://calendar.google.com" &&
+    u.pathname === "/calendar/"
+  )
+    return u.href;
+  if (
+    kind === "draft" &&
+    u.origin === "https://mail.google.com" &&
+    u.pathname === "/mail/u/0/" &&
+    u.hash === "#drafts"
+  )
+    return u.href;
+  return "";
+}
+const native = {
+  drive: ["Google Drive", "https://drive.google.com/", "folder"],
+  calendar: ["Google Calendar", "https://calendar.google.com/", "calendar"],
+  inbox: ["Gmail", "https://mail.google.com/", "mail"],
+};
+const anchor = (label, href) =>
+  '<a class="link-btn" href="' +
+  esc(href) +
+  '" target="_blank" rel="noopener noreferrer">' +
+  esc(label) +
+  icon("chevron") +
+  "</a>";
+const nativeLink = (key, value) => {
+  if (key === "drive") return googleReference(value)?.url || native.drive[1];
+  let u;
+  try {
+    u = new URL(value);
+  } catch {
+    return native[key][1];
+  }
+  if (u.username || u.password) return native[key][1];
+  if (
+    key === "calendar" &&
+    u.origin === "https://calendar.google.com" &&
+    /^\/calendar\//.test(u.pathname)
+  )
+    return u.href;
+  if (
+    key === "inbox" &&
+    u.origin === "https://mail.google.com" &&
+    /^\/mail\/[\w/]+$/.test(u.pathname) &&
+    /^#inbox\/[A-Za-z0-9_-]+$/.test(u.hash)
+  )
+    return u.href;
+  return native[key][1];
+};
+const eventTime = (v) => {
+  const date = new Date(v);
+  if (!Number.isFinite(date.getTime())) return "";
+  return new Intl.DateTimeFormat("en-PH", {
+    timeZone: "Asia/Manila",
+    dateStyle: "medium",
+    ...(String(v).includes("T") ? { timeStyle: "short" } : {}),
+  }).format(date);
+};
+function service(key, data, connected) {
+  const [label, origin, glyph] = native[key],
+    items = Array.isArray(data?.items) ? data.items : [];
+  const desc = {
+    drive:
+      "Recent files and folders you can access, including shared drives. Open originals in Google Docs, Sheets or Slides.",
+    calendar:
+      "Upcoming events from your Google Calendar, shown in Manila time.",
+    inbox:
+      "Recent inbox senders and subjects. Open a conversation in Gmail to read or reply.",
+  }[key];
+  const error = {
+    permission_missing: "Access was not granted for this service.",
+    access_restricted:
+      "This service is restricted by Google or your organization.",
+    session_expired: "Your session expired. Reconnect to refresh it.",
+    unavailable: "Google did not return this service. Refresh to try again.",
+  }[data?.status];
+  const row = (item) => {
+    const title =
+      key === "drive" ? item.name : key === "inbox" ? item.subject : item.title;
+    const meta =
+      key === "drive"
+        ? [workspaceKind[item.kind], item.sharedDrive ? "Shared drive" : ""]
+            .filter(Boolean)
+            .join(" · ")
+        : key === "inbox"
+          ? item.sender
+          : eventTime(item.date);
+    return (
+      "<li><div><strong>" +
+      esc(title || "Untitled") +
+      "</strong><small>" +
+      esc(meta) +
+      "</small></div>" +
+      anchor("Open", nativeLink(key, item.url)) +
+      "</li>"
+    );
+  };
+  return (
+    '<section class="office-google-service" aria-labelledby="office-google-' +
+    key +
+    '"><header><span class="office-google-icon">' +
+    icon(glyph) +
+    '</span><h2 id="office-google-' +
+    key +
+    '">' +
+    label +
+    "</h2>" +
+    anchor("Open " + label, origin) +
+    "</header><p>" +
+    desc +
+    "</p>" +
+    (connected
+      ? error
+        ? '<p class="office-google-service-state" role="status">' +
+          esc(error) +
+          "</p>"
+        : items.length
+          ? "<ul>" + items.map(row).join("") + "</ul>"
+          : empty("Nothing to show here yet.")
+      : "") +
+    "</section>"
+  );
+}
+export function workspaceBoard(state = { state: "loading" }) {
+  const condition = state.state,
+    connected = condition === "connected";
+  const failed = location.search.includes("workspace=not-connected");
+  let title,
+    description,
+    actions = "";
+  if (connected) {
+    title = "Signed in to Google Workspace";
+    description =
+      "Connected as " +
+      state.email +
+      ". Your files, calendar and mail stay in Google.";
+    actions =
+      btn("Refresh", "google-office-refresh", "", false, "refresh") +
+      link("End session", "google-office-end");
+  } else if (condition === "signed_out") {
+    title = "Connect your firm’s Google Workspace";
+    description = failed
+      ? "Google did not authorize an eligible firm account. Nothing was connected."
+      : "Use an approved firm account to bring your Drive, Calendar and Gmail into one office view.";
+    actions =
+      '<a class="btn primary" href="/api/google-workspace?op=connect">Continue with Google</a>';
+  } else if (condition === "loading") {
+    title = "Checking the connection";
+    description = "Looking for your office Workspace session.";
+  } else {
+    title = "Firm Google Workspace isn’t connected";
+    description =
+      condition === "not_configured"
+        ? "Google sign-in and the office feed are off until this firm authorizes its Workspace account. The links below open Google directly."
+        : "The office couldn’t reach the Workspace connection. The links below open Google directly.";
+    if (condition !== "not_configured")
+      actions = link("Try again", "google-office-refresh");
+  }
+  const quickActions =
+    connected && Array.isArray(state.actions)
+      ? state.actions
+          .map((k) =>
+            ({
+              document: "Create Google file",
+              event: "Add Calendar event",
+              draft: "Save Gmail draft",
+            })[k]
+              ? btn(
+                  {
+                    document: "Create Google file",
+                    event: "Add Calendar event",
+                    draft: "Save Gmail draft",
+                  }[k],
+                  "google-office-write",
+                  k,
+                  false,
+                  "plus",
+                )
+              : "",
+          )
+          .join("")
+      : "";
+  return (
+    '<div class="office-google-page">' +
+    heading("Office tools", "Google Workspace") +
+    '<section class="office-google-banner" aria-label="Google Workspace connection"><div><h2>' +
+    esc(title) +
+    "</h2><p>" +
+    esc(description) +
+    '</p></div><div class="office-google-banner-actions">' +
+    actions +
+    "</div></section>" +
+    (quickActions
+      ? '<div class="office-google-banner-actions office-google-quick" aria-label="Create in Google Workspace">' +
+        quickActions +
+        "</div>"
+      : "") +
+    '<div class="office-google-grid">' +
+    Object.keys(native)
+      .map((key) => service(key, state[key], connected))
+      .join("") +
+    "</div></div>"
+  );
+}

@@ -301,6 +301,7 @@ export const primaryNav = [
   ["clients", "Clients", "users"],
 ];
 export const secondaryNav = [
+  ["workspace", "Google Workspace", "folder"],
   ["billing", "Billing", "coins"],
   ["research", "Research", "files"],
   ["settings", "Settings", "settings"],

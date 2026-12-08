@@ -1592,3 +1592,31 @@
   .workspace-google-row { grid-template-columns: minmax(0,1fr); gap: 0; }
   .workspace-google-shortcut { align-items: start; }
 }
+
+.office-google-page .page-head { margin-bottom: 18px; }
+.office-google-banner {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 22px;
+  background: #edf2f6; color: var(--navy); border: 1px solid #cfdae3; border-radius: 8px;
+  padding: 15px 17px; margin-bottom: 18px;
+}
+.office-google-banner h2 { margin: 0; font: 680 18px/1.25 var(--sans); }
+.office-google-banner p, .office-google-service p { margin: 6px 0; font-size: 14px; line-height: 1.5; }
+.office-google-banner-actions { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.office-google-banner-actions .btn, .office-google-banner-actions .link-btn { min-height: 44px; }
+.office-google-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-items: start; gap: 15px; }
+.office-google-service { border-block: 1px solid var(--line); background: #fdfdfc; padding: 12px; min-width: 0; }
+.office-google-service header { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.office-google-service h2 { font: 650 16px/1.25 var(--sans); margin: 0; }
+.office-google-service header .link-btn { margin-left: auto; }
+.office-google-service .link-btn { min-height: 44px; display: inline-flex; align-items: center; }
+.office-google-icon { color: var(--navy); display: inline-flex; }
+.office-google-icon svg { width: 16px; height: 16px; }
+.office-google-service p, .office-google-service small { color: var(--slate); }
+.office-google-service ul { list-style: none; margin: 0; padding: 0; }
+.office-google-service li { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); padding-block: 5px; }
+.office-google-service li div { min-width: 0; overflow-wrap: anywhere; }
+.office-google-service li strong { font-size: 14px; }
+.office-google-service small { display: block; font-size: 12px; }
+.office-google-service li .link-btn { flex: none; }
+@media(max-width: 1050px) { .office-google-grid { grid-template-columns: minmax(0,1fr); } }
+.office-google-quick { margin-bottom: 16px; }

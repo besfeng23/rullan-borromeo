@@ -33,6 +33,7 @@ import { renderDraft } from "./editor.js";
 export const titleFor = (r) =>
   ({
     today: "Desk",
+    workspace: "Google Workspace",
     matters: "Matters",
     matter: "Matter file",
     docket: "Docket",
@@ -266,7 +267,7 @@ export function desk(m) {
     : empty("No scheduled items today.", "Open the docket to see other dates.");
   return (
     '<div class="desk-page">' +
-    heading(dateText(t, true), "Desk", "", "") +
+    heading(dateText(t, true), "Desk", link("Google Workspace", "nav", "workspace", "chevron"), "") +
     '<div class="desk-workgrid">' +
     queue +
     '<section class="desk-docket" aria-labelledby="desk-docket-title"><div class="work-section-head"><h2 id="desk-docket-title">Today’s docket</h2>' +

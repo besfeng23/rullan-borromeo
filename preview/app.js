@@ -48,6 +48,14 @@ import {
   intakeOwnerLabel,
 } from "./ui/pages.js";
 import { practicePage, practiceAction } from "./ui/practice.js";
+import {
+  workspaceBoard,
+  workspaceRead,
+  workspaceSignOut,
+  workspaceWriteRequest,
+  workspaceResultLink,
+} from "./ui/workspace.js";
+let googleOffice = { state: "loading" };
 const s = {
   route: "today",
   selected: "",
@@ -81,6 +89,7 @@ const activeRoutes = [
   "notes",
   "releases",
   "billing",
+  "workspace",
   "research",
   "settings",
   "site",
@@ -158,17 +167,19 @@ function render() {
   else if (surface === "client") el("app").innerHTML = clientPage(clientShared);
   else if (surface === "office") {
     const view =
-      s.route === "today"
-        ? desk(model)
-        : ["matters", "matter"].includes(s.route)
-          ? matterPage(model, s)
-          : s.route === "docket"
-            ? docket(model, s)
-            : s.route === "clients"
-              ? clients(model, s)
-              : ["documents", "notes", "releases"].includes(s.route)
-                ? collections(model, s)
-                : practicePage(model, s);
+      s.route === "workspace"
+        ? workspaceBoard(googleOffice)
+        : s.route === "today"
+          ? desk(model)
+          : ["matters", "matter"].includes(s.route)
+            ? matterPage(model, s)
+            : s.route === "docket"
+              ? docket(model, s)
+              : s.route === "clients"
+                ? clients(model, s)
+                : ["documents", "notes", "releases"].includes(s.route)
+                  ? collections(model, s)
+                  : practicePage(model, s);
     el("app").innerHTML = officeShell(view, s);
     if (model.practice?.mode === "firm") {
       const label = document.querySelector(".identity small");
@@ -244,8 +255,16 @@ async function load() {
       clientShared = [];
       model = data;
       surface = "office";
+      googleOffice = { state: "loading" };
     }
     render();
+    if (route === "workspace") {
+      const nextGoogle = await workspaceRead();
+      if (token === routeToken && s.route === "workspace") {
+        googleOffice = nextGoogle;
+        render();
+      }
+    }
     if (
       route === "matters" &&
       s.listScroll &&
@@ -374,6 +393,81 @@ function requestInfo() {
       return true;
     },
     { eyebrow: pub ? "Consultation intake" : "Inquiries & conflicts" },
+  );
+}
+function googleOfficeAction(kind) {
+  if (!googleOffice.actions?.includes(kind))
+    throw Error("This Google action is not available.");
+  const ops = {
+    document: {
+      title: "Create Google file",
+      action: "Create in Google Drive",
+      body: () =>
+        field("File name", "title", { max: 120 }) +
+        choice(
+          "File type",
+          "format",
+          [
+            ["document", "Google Docs"],
+            ["sheets", "Google Sheets"],
+            ["slides", "Google Slides"],
+          ],
+          "document",
+        ) +
+        note(
+          "Creates the file in the firm’s configured Drive folder. It keeps that folder’s existing permissions.",
+        ),
+      success: "Google file created",
+      link: "Open in Google",
+    },
+    event: {
+      title: "Add Calendar event",
+      action: "Save to office calendar",
+      body: () =>
+        field("Event title", "title", { max: 120 }) +
+        field("Starts (Manila time)", "start", { type: "datetime-local" }) +
+        field("Ends (Manila time)", "end", { type: "datetime-local" }) +
+        note(
+          "Creates a private event on the configured office calendar. No guests or invitations are added.",
+        ),
+      success: "Calendar event saved",
+      link: "Open Google Calendar",
+    },
+    draft: {
+      title: "Save Gmail draft",
+      action: "Save draft in Gmail",
+      body: () =>
+        field("Recipient", "to", { type: "email", max: 254 }) +
+        field("Subject", "subject", { max: 160 }) +
+        field("Message", "body", { type: "textarea", max: 6000 }) +
+        note("Saves an unsent draft. Nothing is sent."),
+      success: "Draft saved; not sent",
+      link: "Open Gmail drafts",
+    },
+  };
+  const op = ops[kind];
+  const request = crypto.randomUUID().replaceAll("-", "");
+  forms(
+    op.title,
+    op.body(),
+    op.action,
+    async (b) => {
+      const result = await workspaceWriteRequest(kind, { ...b, request });
+      const url = workspaceResultLink(kind, result.url);
+      sheet(
+        op.success,
+        url
+          ? '<a class="btn primary" href="' +
+              esc(url) +
+              '" target="_blank" rel="noopener noreferrer">' +
+              esc(op.link) +
+              "</a>"
+          : note("Open Google Workspace to view it."),
+        { eyebrow: "Google Workspace" },
+      );
+      return false;
+    },
+    { eyebrow: "Google Workspace" },
   );
 }
 function addGoogleLink(id) {
@@ -1301,6 +1395,18 @@ async function dispatch(act, id) {
     return;
   }
   if (surface !== "office") return;
+  if (act === "google-office-write" && s.route === "workspace") {
+    googleOfficeAction(id);
+    return;
+  }
+  if (
+    ["google-office-refresh", "google-office-end"].includes(act) &&
+    s.route === "workspace"
+  ) {
+    if (act === "google-office-end") await workspaceSignOut();
+    await load();
+    return;
+  }
   if (act === "phone-nav") {
     phoneNavigation();
     return;
