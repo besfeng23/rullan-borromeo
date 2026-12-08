@@ -126,6 +126,7 @@ test("the exact prior cumulative v4 data, approved statement, binary file and re
     );
     await pg.exec(await readFile("db/005.sql", "utf8"));
     await pg.exec(await readFile("db/006.sql", "utf8"));
+    await pg.exec(await readFile("db/007.sql", "utf8"));
     const role = (actor, email) => ({
         plane: "office",
         firm: f,

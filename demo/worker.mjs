@@ -5,6 +5,7 @@ import workingFiles from "../db/003.sql";
 import upstreamPracticeSchema from "../db/004.sql";
 import practiceSchema from "../db/005.sql";
 import intakeWorkflow from "../db/006.sql";
+import googleReferences from "../db/007.sql";
 import {
   publicPractice,
   downloadRelease,
@@ -50,6 +51,7 @@ async function run({ key, path, body }) {
     await pg.exec(upstreamPracticeSchema);
     await pg.exec(practiceSchema);
     await pg.exec(intakeWorkflow);
+    await pg.exec(googleReferences);
     const firms = await seedDemo(store);
     await pg.exec(
       "CREATE TABLE public.demo_session(firms jsonb,selected uuid,role text,expires timestamptz,client_email text NOT NULL DEFAULT 'client@example.test')",
@@ -96,6 +98,17 @@ async function run({ key, path, body }) {
     ).rows.length
   ) {
     await pg.exec(intakeWorkflow);
+    await pg.exec("CHECKPOINT");
+    await pg.syncToFs();
+  }
+  if (
+    !(
+      await pg.query(
+        "SELECT version FROM legal_platform.schema_version WHERE version=7",
+      )
+    ).rows.length
+  ) {
+    await pg.exec(googleReferences);
     await pg.exec("CHECKPOINT");
     await pg.syncToFs();
   }

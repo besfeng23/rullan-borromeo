@@ -1,3 +1,4 @@
+import { googleReference } from "../preview/ui/google-links.js";
 import {
   fixtureEmail,
   practiceSettingsAction,
@@ -153,6 +154,12 @@ export async function officeModel(db, ctx) {
       `SELECT w.* FROM work_items w JOIN assignments a ON a.firm=w.firm AND a.matter=w.matter WHERE w.firm=$1 AND a.actor=$2 AND (w.kind<>'note' OR $3) ORDER BY w.due NULLS LAST,w.created_at DESC`,
       [f, actor, has("lawyer", "associate")],
     );
+    if (has("lawyer", "associate"))
+      out.googleLinks = await many(
+        db,
+        "SELECT id,matter,title,kind,url FROM matter_google_links WHERE firm=$1 AND assigned(matter) ORDER BY created_at DESC,id",
+        [f],
+      );
     if (has("lawyer", "associate"))
       out.files = await many(
         db,
@@ -413,6 +420,52 @@ export async function officeAction(db, ctx, op, b) {
       ],
     );
     await audit(db, ctx, op, i.id);
+    return { ok: true };
+  }
+  if (["google.link.add", "google.link.remove"].includes(op)) {
+    await permission(db, ctx, ["lawyer", "associate"], true);
+    const assignedMatter = await matterAccess(db, ctx, b.matter, [
+      "lawyer",
+      "associate",
+    ]);
+    if (op === "google.link.add") {
+      const ref = googleReference(b.url);
+      requireThat(
+        ref,
+        400,
+        "Use a Google Docs, Sheets, Slides, Drive file or Drive folder link.",
+      );
+      const added = await one(
+        db,
+        `INSERT INTO matter_google_links
+        (firm,matter,id,google_id,kind,title,url,added_by)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(firm,matter,google_id) DO NOTHING RETURNING id`,
+        [
+          f,
+          assignedMatter.id,
+          randomUUID(),
+          ref.id,
+          ref.kind,
+          value(b.title, 120),
+          ref.url,
+          ctx.actor,
+        ],
+      );
+      requireThat(
+        added,
+        409,
+        "That Google file or folder is already linked to this matter.",
+      );
+      await audit(db, ctx, op, added.id);
+    } else {
+      const removed = await one(
+        db,
+        "DELETE FROM matter_google_links WHERE firm=$1 AND matter=$2 AND id=$3 RETURNING id",
+        [f, assignedMatter.id, uuid(b.id)],
+      );
+      requireThat(removed, 404, "This Google link is no longer available.");
+      await audit(db, ctx, op, removed.id);
+    }
     return { ok: true };
   }
   const m = await matterAccess(db, ctx, b.matter);

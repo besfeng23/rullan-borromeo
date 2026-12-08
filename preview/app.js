@@ -376,6 +376,51 @@ function requestInfo() {
     { eyebrow: pub ? "Consultation intake" : "Inquiries & conflicts" },
   );
 }
+function addGoogleLink(id) {
+  const x = mats().find((j) => j.id === id);
+  if (!x) throw Error("Matter unavailable.");
+  forms(
+    "Link a Google file or folder",
+    note(
+      "Paste a link to an existing Google file or folder. Nothing is copied or shared. Use a non-confidential link while live office accounts are inactive.",
+    ) +
+      field("File or folder name", "title", { max: 120 }) +
+      field("Google link", "url", {
+        type: "url",
+        max: 1600,
+        placeholder: "https://drive.google.com/…",
+      }),
+    "Save Google link",
+    async (b) => {
+      await action("google.link.add", {
+        matter: x.id,
+        title: b.title,
+        url: b.url,
+      });
+      await changed("Google link saved to this matter.");
+    },
+    { eyebrow: "Google Workspace" },
+  );
+}
+function removeGoogleLink(id) {
+  const selected = s.selected || mats()[0]?.id;
+  const ref = (model.googleLinks || []).find(
+    (d) => d.id === id && d.matter === selected,
+  );
+  if (!ref) throw Error("This link is no longer available.");
+  forms(
+    "Remove Google link",
+    "<p>Remove <strong>" +
+      esc(ref.title) +
+      "</strong> from this matter? The original file, folder and its Google permissions will stay unchanged.</p>",
+    "Remove link",
+    async () => {
+      await action("google.link.remove", { matter: ref.matter, id: ref.id });
+      await changed("Link removed from the matter.");
+    },
+    { eyebrow: "Google Workspace" },
+  );
+}
 function intakeFollowup(id) {
   const inquiry = (model.inquiries || []).find(
     (i) => i.id === id && !i.converted,
@@ -1298,6 +1343,14 @@ async function dispatch(act, id) {
           .join("") +
         "</div>",
     );
+    return;
+  }
+  if (act === "google-link-add") {
+    addGoogleLink(id);
+    return;
+  }
+  if (act === "google-link-remove") {
+    removeGoogleLink(id);
     return;
   }
   if (act === "intake-followup") {

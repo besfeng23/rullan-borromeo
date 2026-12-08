@@ -1,3 +1,4 @@
+import { googleReference, workspaceKind } from "./google-links.js";
 import {
   esc,
   btn,
@@ -395,6 +396,65 @@ export function releaseRows(m, id) {
         "Clients see only the items you explicitly release to them.",
       );
 }
+function googleWorkspace(m, x, expanded) {
+  if (!(m.roles || []).some((r) => ["lawyer", "associate"].includes(r)))
+    return "";
+  const files = (m.googleLinks || [])
+    .filter((d) => d.matter === x.id)
+    .map((d) => ({ ...d, ref: googleReference(d.url) }))
+    .filter((d) => d.ref);
+  if (!expanded)
+    return (
+      '<section class="workspace-google-shortcut" aria-label="Google Workspace">' +
+      "<div><strong>Google Workspace</strong><p>" +
+      (files.length
+        ? esc(
+            files.length +
+              (files.length === 1
+                ? " linked file or folder"
+                : " linked files and folders"),
+          )
+        : "Link the files you already work in.") +
+      "</p></div>" +
+      link("Google Workspace files", "matter-tab", "files") +
+      "</section>"
+    );
+  return (
+    '<section class="workspace-google" aria-labelledby="workspace-google-title">' +
+    '<div class="work-section-head"><h2 id="workspace-google-title">Google Workspace</h2>' +
+    btn("Link Google file or folder", "google-link-add", x.id, false, "plus") +
+    '</div><p class="workspace-google-copy">Keep documents in Google Drive. Open and edit them in Google with their existing access permissions.</p>' +
+    (files.length
+      ? '<ul class="workspace-google-list">' +
+        files
+          .map(
+            (d) =>
+              '<li class="workspace-google-row"><div class="workspace-google-file"><strong>' +
+              esc(d.title) +
+              "</strong><small>" +
+              esc(workspaceKind[d.ref.kind]) +
+              '</small></div><div class="workspace-google-actions">' +
+              '<a class="link-btn" href="' +
+              esc(d.ref.url) +
+              '" target="_blank" rel="noopener noreferrer" aria-label="Open ' +
+              esc(d.title) +
+              ' in Google (new tab)">Open in Google' +
+              icon("chevron") +
+              "</a>" +
+              ibtn(
+                "Remove Google link for " + d.title,
+                "google-link-remove",
+                "x",
+                d.id,
+              ) +
+              "</div></li>",
+          )
+          .join("") +
+        "</ul>"
+      : '<p class="workspace-google-empty">No links yet. Add an existing Docs, Sheets, Slides, Drive file, or shared folder.</p>') +
+    "</section>"
+  );
+}
 export function matterDetail(m, s, x) {
   if (!x)
     return (
@@ -481,6 +541,7 @@ export function matterDetail(m, s, x) {
         ? '<div class="work-clear"><p>No upcoming dates or tasks.</p></div>'
         : "") +
       "</section>" +
+      googleWorkspace(m, x, false) +
       (remaining.length
         ? group(
             "Other open work",
@@ -523,6 +584,7 @@ export function matterDetail(m, s, x) {
   if (tab === "files") {
     let f = files.find((j) => j.id === s.document);
     body =
+      googleWorkspace(m, x, true) +
       group(
         "Matter files",
         files.length

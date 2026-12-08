@@ -61,7 +61,7 @@ describe("Bohol private practice · assigned attorney and release-only client", 
     });
   before(async () => {
     pg = new PGlite();
-    await migrate(pg, [1, 2, 3, 4, 5, 6]);
+    await migrate(pg, [1, 2, 3, 4, 5, 6, 7]);
     store = { transaction: (fn) => pg.transaction(fn) };
     [f, other] = await seedDemo(store);
     lawyer = ctx(f.id, "lawyer");
@@ -149,6 +149,68 @@ describe("Bohol private practice · assigned attorney and release-only client", 
         .followup_state,
       "replied",
     );
+  });
+  test("Google links are matter links only, scoped to assigned office staff and never sent to clients", async () => {
+    const source =
+      "https://docs.google.com/document/u/0/d/FictionalDriveDoc123/edit?usp=sharing&resourcekey=0-fictional";
+    const payload = {
+      matter: matter.id,
+      title: "Fictional Estate Agreement",
+      url: source,
+    };
+    const otherCounsel = ctx(other.id, "lawyer");
+    const unassigned = ctx(f.id, "unassigned-associate");
+    await pg.query(
+      "INSERT INTO legal_platform.memberships(firm,actor,email,roles) VALUES($1,$2,$3,ARRAY['associate'])",
+      [f.id, unassigned.actor, unassigned.email],
+    );
+    await assert.rejects(
+      act(otherCounsel, "google.link.add", payload),
+      /Matter unavailable/,
+    );
+    await assert.rejects(
+      act(unassigned, "google.link.add", payload),
+      /Matter unavailable/,
+    );
+    await assert.rejects(
+      act(client, "google.link.add", payload),
+      /office permission/,
+    );
+    await assert.rejects(
+      act(lawyer, "google.link.add", {
+        ...payload,
+        url: "https://docs.google.com.evil.example/document/d/FictionalDriveDoc123/edit",
+      }),
+      /Use a Google Docs/,
+    );
+    await act(lawyer, "google.link.add", payload);
+    const link = (await model(lawyer)).googleLinks.find(
+      (x) => x.title === payload.title,
+    );
+    assert.equal(
+      link.url,
+      "https://docs.google.com/document/d/FictionalDriveDoc123/edit?resourcekey=0-fictional",
+    );
+    assert.equal(link.matter, matter.id);
+    assert.equal((await model(client)).googleLinks, undefined);
+    assert.equal(
+      (await model(otherCounsel)).googleLinks.some((x) => x.id === link.id),
+      false,
+    );
+    assert.equal(
+      (await model(unassigned)).googleLinks.some((x) => x.id === link.id),
+      false,
+    );
+    await assert.rejects(
+      act(lawyer, "google.link.add", payload),
+      /already linked/,
+    );
+    await assert.rejects(
+      act(lawyer, "google.link.remove", { matter: second.id, id: link.id }),
+      /no longer available/,
+    );
+    await act(lawyer, "google.link.remove", { matter: matter.id, id: link.id });
+    assert.equal((await model(lawyer)).googleLinks.length, 0);
   });
   test("public submission records consent and particulars, retries once and leaves different payloads untouched", async () => {
     const c = { plane: "intake", firm: f.id },
@@ -478,7 +540,7 @@ test("in-place v3 migration preserves pre-existing user data and grants; no shad
       "INSERT INTO releases(firm,matter,id,audience,recipient,body) VALUES($1,$2,$3,'client','client@example.test','Already approved before upgrade')",
       [f, m, g],
     );
-    await migrate(pg, [4, 5, 6]);
+    await migrate(pg, [4, 5, 6, 7]);
     const store = { transaction: (f) => pg.transaction(f) },
       l = ctx(f, "lawyer"),
       c = ctx(f, "client");
