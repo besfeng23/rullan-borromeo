@@ -97,6 +97,7 @@ export function officeShell(body, s) {
     primaryNav.map((n) => navigation(n, active, "rail-item")).join("") +
     '</nav><p class="rail-label later">Practice</p><nav aria-label="Practice operations">' +
     secondaryNav.map((n) => navigation(n, active, "rail-item")).join("") +
+    '<a class="rail-item" href="/portal.html#manage">' + icon("lock") + '<span>Manage client releases</span></a>' +
     '</nav><div class="rail-bottom">' +
     sampleNav() +
     '<div class="identity"><span class="initials">RC</span><span><strong>Atty. Calibugan</strong><small>Individual counsel</small></span></div></div></aside><div class="office-body"><header class="shell-bar"><div class="trail"><span class="tiny-monogram" aria-hidden="true">C.</span><span class="trail-prefix">Legal practice</span><span class="slash">/</span><strong class="desktop-crumb">' +
@@ -112,6 +113,7 @@ export function officeShell(body, s) {
     secondaryNav
       .map((n) => navigation(n, active, "switch-row secondary"))
       .join("") +
+    '<a class="switch-row secondary" href="/portal.html#manage">' + icon("lock") + '<span>Manage client releases</span></a>' +
     '</nav></div><footer class="phone-panel-foot">' +
     sampleNav() +
     '</footer></dialog></div></div><div class="bar-actions"><button class="search-trigger" type="button" data-act="search" aria-label="Command palette">' +
@@ -1074,7 +1076,10 @@ const surfaceLink = (label, route) =>
   '<a href="/#' + esc(route) + '" class="link-btn" data-act="surface" data-id="' +
   esc(route) + '">' + esc(label) + icon("chevron") + "</a>";
 
-export function publicPage(profile = {}) {
+export function publicPage(profile = {}, {reference = false} = {}) {
+  const accessLink = (label, route) => route === "client" && !reference
+    ? '<a class="link-btn" href="/portal.html#client">' + esc(label) + icon("chevron") + "</a>"
+    : surfaceLink(label, route);
   const pub = profile || {};
   const credentials = pub.credentialsOptIn && Array.isArray(pub.credentials)
     ? pub.credentials.filter(x => x?.label && x?.value) : [];
@@ -1088,7 +1093,7 @@ export function publicPage(profile = {}) {
   const questions = [
     ["Can I book an appointment here?", "This page is not accepting live inquiries or bookings. The form saves only in your browser and does not contact the attorney."],
     ["Should I upload my documents?", "No. Prepare a list of your documents and keep them confidential until an agreed channel is established."],
-    ["How do I access case updates?", "The client portal contains only records expressly released by the attorney to the intended recipient. Live client accounts are not active here."],
+    ["How do I access case updates?", "Sign in with an approved account. Only records expressly released to that recipient can be opened."],
   ];
   return `
     <div data-surface="public" class="public-site counsel-home">
@@ -1099,7 +1104,7 @@ export function publicPage(profile = {}) {
           ${jump("Preparation", "intake-preparation")}
         </nav>
         <div class="counsel-nav-access">
-          ${surfaceLink("Client portal", "client")}
+          ${accessLink("Client portal", "client")}
           ${surfaceLink("Attorney workspace", "today")}
         </div>
       </div></header>
@@ -1119,7 +1124,7 @@ export function publicPage(profile = {}) {
             <h2>A clear point<br>of contact.</h2>
             <div class="counsel-entry-links">
               <button type="button" data-act="public-jump" data-id="intake-preparation"><span class="counsel-entry-number">01</span><span><strong>New to the practice</strong><small>Prepare for a first consultation</small></span>${icon("chevron")}</button>
-              <a href="/#client" data-act="surface" data-id="client"><span class="counsel-entry-number">02</span><span><strong>Existing client</strong><small>Review released case updates</small></span>${icon("chevron")}</a>
+              <a ${reference ? 'href="/#client" data-act="surface" data-id="client"' : 'href="/portal.html#client"'}><span class="counsel-entry-number">02</span><span><strong>Existing client</strong><small>Review released case updates</small></span>${icon("chevron")}</a>
               <a href="/#today" data-act="surface" data-id="today"><span class="counsel-entry-number">03</span><span><strong>Attorney workspace</strong><small>Matters, docket and office records</small></span>${icon("chevron")}</a>
             </div>
             <p class="counsel-entry-foot">TAGBILARAN CITY <span></span> BOHOL, PHILIPPINES</p>
@@ -1137,7 +1142,7 @@ export function publicPage(profile = {}) {
         </section>
         ${credentials.length ? `<div class="counsel-wrap counsel-credentials">${group("Attorney credentials", '<dl class="facts">' + credentials.map(x => "<div><dt>"+esc(x.label)+"</dt><dd>"+esc(x.value)+"</dd></div>").join("") + "</dl>")}</div>` : ""}
       </main>
-      <footer class="counsel-footer"><div class="counsel-wrap"><div><strong>CALIBUGAN.</strong><p>Tagbilaran City, Bohol, Philippines</p></div><div class="counsel-footer-access">${surfaceLink("Client portal", "client")} ${surfaceLink("Attorney workspace", "today")}</div></div></footer>
+      <footer class="counsel-footer"><div class="counsel-wrap"><div><strong>CALIBUGAN.</strong><p>Tagbilaran City, Bohol, Philippines</p></div><div class="counsel-footer-access">${accessLink("Client portal", "client")} ${surfaceLink("Attorney workspace", "today")}</div></div></footer>
     </div>`;
 }
 

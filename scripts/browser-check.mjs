@@ -407,7 +407,57 @@ try {
  await pageHeading(clientPage,"Your matter updates").waitFor({timeout:5000});
  assert.equal(await clientPage.locator('[data-surface="office"],[data-act="download"]').count(),0);
  await clientContext.close();
- receipts.push({flow:"client portal opens and navigates on mobile while the database worker is silent",passed:true});
+ receipts.push({flow:"reference client view opens and navigates on mobile while the database worker is silent",passed:true});
+ stage="independent authenticated portal UI";
+ const secureContext=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ const securePage=await secureContext.newPage();
+ let authenticated=false,verified=false,releaseRows=[];
+ const reviewId="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
+ let workerRequests=0;
+ await securePage.route("**/assets/demo/worker.js*",route=>{workerRequests++;return route.abort();});
+ await securePage.route("**/api/client-portal",async route=>{
+   const b=route.request().postDataJSON();let data={};
+   if(b.op==="state")data=authenticated?(verified?{state:"ready",memberships:[{scope:"review",role:"review_operator",name:"QA review"}]}:{state:"mfa",hasAuthenticator:true}):{state:"signed_out"};
+   else if(b.op==="auth.password"){authenticated=true;data={state:"signed_in"};}
+   else if(b.op==="auth.mfa"){verified=true;data={};}
+   else if(b.op==="author")data={result:{recipients:[{id:reviewId,name:"QA review"}],releases:releaseRows}};
+   else if(b.op==="publish"){releaseRows.push({id:reviewId,kind:b.kind,title:b.title,body:b.body,matterLabel:b.matter,approved_at:"2026-12-08T00:00:00Z"});data={ok:true,id:reviewId};}
+   else if(b.op==="client")data={result:releaseRows.filter(x=>!x.revoked_at).map(x=>({...x,created_at:x.approved_at}))};
+   else if(b.op==="revoke"){releaseRows[0].revoked_at="2026-12-08T00:01:00Z";data={ok:true};}
+   else if(b.op==="auth.logout"){authenticated=false;verified=false;}
+   await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(data)});
+ });
+ await securePage.goto(origin+"/portal.html#client");
+ await securePage.getByRole("heading",{name:"Sign in",exact:true}).waitFor();
+ await securePage.getByLabel("Email address").fill("review@example.test");
+ await securePage.getByLabel("Password",{exact:true}).fill("synthetic-test-password");
+ await securePage.getByRole("button",{name:"Sign in",exact:true}).click();
+ await securePage.getByLabel("Authenticator code").fill("123456");
+ await securePage.getByRole("button",{name:"Verify and continue"}).click();
+ await securePage.getByRole("heading",{name:"Your matter updates"}).waitFor();
+ await securePage.getByRole("link",{name:"Manage releases"}).click();
+ await securePage.getByLabel("Authorized recipient").selectOption(reviewId);
+ await securePage.getByLabel("Matter label").fill("QA matter");
+ await securePage.getByLabel("Title",{exact:true}).fill("QA persistent release");
+ await securePage.getByLabel("Message",{exact:true}).fill("Only approved content.");
+ await securePage.getByLabel(/I have reviewed/).check();
+ await securePage.getByRole("button",{name:"Publish approved release"}).click();
+ await securePage.getByRole("heading",{name:"QA persistent release",exact:true}).waitFor();
+ await securePage.getByRole("link",{name:"Client portal",exact:true}).click();
+ await securePage.getByRole("heading",{name:"QA persistent release",exact:true}).waitFor();
+ await securePage.reload();
+ await securePage.getByRole("heading",{name:"QA persistent release",exact:true}).waitFor();
+ await widthCheck(securePage,"authenticated portal","mobile");
+ await capture(securePage,"mobile-authenticated-client");
+ await securePage.getByRole("link",{name:"Manage releases"}).click();
+ securePage.once("dialog",d=>d.accept());
+ await securePage.getByRole("button",{name:"Revoke",exact:true}).click();
+ await securePage.getByText("Revoked",{exact:true}).waitFor();
+ await securePage.getByRole("link",{name:"Client portal",exact:true}).click();
+ await securePage.getByText(/No updates have been released/).waitFor();
+ assert.equal(workerRequests,0,"Authenticated portal must never load PGlite");
+ await secureContext.close();
+ receipts.push({flow:"authenticated portal UI sign-in, MFA, release, reload, revoke (mock transport); zero browser database worker requests",passed:true});
  receipts.push({flow:"mobile silent-worker and blocked-storage recovery",passed:true});
  assert.deepEqual(errors,[],"No browser console or page errors");
  console.log("Calibugan browser acceptance passed on desktop, iPad, and iPhone sizes, including the sample legal release workflow.");

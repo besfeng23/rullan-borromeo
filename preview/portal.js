@@ -1,0 +1,137 @@
+const el=id=>document.getElementById(id);
+const content=el("portal-content");
+const escape=v=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+const fmtDate=v=>{if(!v)return "";const d=new Date(v.length===10?v+"T12:00:00Z":v);return Number.isFinite(+d)?new Intl.DateTimeFormat("en-PH",{day:"numeric",month:"long",year:"numeric",timeZone:"Asia/Manila"}).format(d):""};
+const peso=n=>new Intl.NumberFormat("en-PH",{style:"currency",currency:"PHP"}).format(Number(n)/100);
+const intro=(k,t,p)=>'<div class="portal-intro"><p class="eyebrow">'+escape(k)+'</p><h1>'+escape(t)+'</h1><p>'+escape(p)+'</p></div>';
+const request=async(op,fields={})=>{
+  const response=await fetch("/api/client-portal",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({op,...fields}),signal:AbortSignal.timeout(15000)});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw Object.assign(new Error(data.error||"Could not complete the request. Try again."),{status:response.status});
+  return data;
+};
+let state=null,scope="",role="",factor="",epoch=0,busy=false;
+const view=()=>location.hash==="#manage"?"manage":"client";
+const kindLabel=k=>({update:"Attorney update",milestone:"Confirmed date",fee:"Approved fee",document:"Released document"})[k]||"Update";
+const status=(message,error=false)=>{const n=el("portal-message");if(n){n.textContent=message;n.classList.toggle("error",error);}};
+function nav(){
+  const ready=state?.state==="ready";
+  el("logout").hidden=!ready&&state?.state!=="mfa";
+  el("client-nav").hidden=!ready||!["client","review_operator"].includes(role);
+  el("manage-nav").hidden=!ready||!["attorney","review_operator"].includes(role);
+}
+function signedOut(message=""){
+  state={state:"signed_out"};scope="";role="";factor="";nav();
+  content.innerHTML=intro("CONFIDENTIAL CLIENT ACCESS","Client portal","Use the account approved for this practice. Your records are stored securely on the server.")+
+    '<section class="auth-panel"><h2>Sign in</h2><form id="login-form"><label>Email address<input type="email" name="email" autocomplete="username" required maxlength="254"></label><label>Password<input type="password" name="password" autocomplete="current-password" required maxlength="512"></label><button class="primary" type="submit">Sign in</button><output id="portal-message" role="status"></output></form><p class="fine">Only authorized accounts can access the portal. Two-factor verification is required.</p></section>';
+  status(message,!!message);
+}
+function mfa(){
+  nav();
+  content.innerHTML=intro("ACCOUNT VERIFICATION","Verify your identity","Enter the six-digit code from your authenticator before opening confidential records.")+
+    '<section class="auth-panel"><h2>Authenticator</h2>'+
+    (state.hasAuthenticator||factor?'<form id="mfa-form"><label>Authenticator code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><button class="primary" type="submit">Verify and continue</button><output id="portal-message" role="status"></output></form>':
+    '<p>Set up an authenticator with your approved account.</p><button type="button" class="primary" data-op="enroll">Set up authenticator</button><div id="enroll-result"></div><output id="portal-message" role="status"></output>')+'</section>';
+}
+const notice=()=>scope==="review"?'<div class="review-notice">Authorized review account · fictional records only. Changes persist on the server.</div>':"";
+function errorScreen(message){
+  content.innerHTML=intro("CLIENT ACCESS","Client portal","Your records have not been changed.")+'<section class="auth-panel"><h2>Access could not be completed</h2><p>'+escape(message)+'</p><button class="primary" data-op="retry">Retry</button><output id="portal-message" role="status"></output></section>';
+}
+async function load(){
+  const token=++epoch;
+  try{
+    state=await request("state");
+    if(token!==epoch)return;
+    if(state.state==="signed_out"){signedOut();return;}
+    if(state.state==="mfa"){mfa();return;}
+    if(state.state!=="ready"||!state.memberships?.length)throw Error("No approved account access.");
+    const wanted=state.memberships.find(m=>m.scope===scope)||state.memberships.find(m=>m.scope==="live")||state.memberships[0];
+    scope=wanted.scope;role=wanted.role;nav();
+    if(view()==="manage"&&!["review_operator","attorney"].includes(role))location.hash="#client";
+    if(view()==="client"&&role==="attorney")location.hash="#manage";
+    await records(token);
+  }catch(e){if(token!==epoch)return;if(e.status===401)signedOut(e.message);else errorScreen(e.message);}
+}
+function item(x){
+  return '<article class="release-row"><div class="release-marker">'+escape(kindLabel(x.kind))+'</div><div><p class="matter-label">'+escape(x.matterLabel)+'</p><h3>'+escape(x.title)+'</h3>'+
+    (x.date?'<p class="date">'+escape(fmtDate(x.date))+'</p>':"")+'<p class="release-body">'+escape(x.body)+'</p>'+
+    (x.kind==="fee"&&Array.isArray(x.rows)?'<dl class="fee-lines">'+x.rows.map(r=>'<div><dt>'+escape(r.category)+'</dt><dd>'+escape(peso(r.centavos))+'</dd></div>').join("")+'</dl>':"")+
+    '<div class="release-foot"><small>Released '+escape(fmtDate(x.created_at))+'</small>'+
+    (x.kind==="document"?'<button type="button" class="secondary" data-op="download" data-id="'+escape(x.id)+'">Download document</button>':"")+'</div></div></article>';
+}
+async function records(token=++epoch){
+  if(state?.state!=="ready")return;
+  const managing=view()==="manage";
+  content.innerHTML=intro(managing?"ATTORNEY RELEASE CONTROL":"CONFIDENTIAL CLIENT ACCESS",managing?"Client releases":"Your matter updates",managing?"Publish only the exact information reviewed and approved for the selected recipient.":"Only dates, messages, approved fees and documents released to your account appear here.")+notice()+'<p role="status">Retrieving your records…</p>';
+  const {result}=await request(managing?"author":"client",{scope});
+  if(token!==epoch)return;
+  if(managing){manage(result);return;}
+  const rows=Array.isArray(result)?result:[];
+  const next=rows.filter(x=>x.kind==="milestone"&&x.date&&x.date>=new Date().toISOString().slice(0,10)).sort((a,b)=>a.date.localeCompare(b.date))[0];
+  const list=rows.filter(x=>x!==next);
+  content.innerHTML=intro("CONFIDENTIAL CLIENT ACCESS","Your matter updates","Your attorney’s expressly released records.")+notice()+
+    (next?'<section class="next-date"><p class="eyebrow">NEXT CONFIRMED DATE</p><h2>'+escape(fmtDate(next.date))+'</h2><p>'+escape(next.title)+'</p><p>'+escape(next.body)+'</p></section>':"")+
+    '<div class="section-head"><h2>Shared with you</h2><button class="text-button" type="button" data-op="refresh">Refresh</button></div><section class="release-list">'+(list.length?list.map(item).join(""):'<div class="empty"><h3>No '+(next?"other ":"")+'updates have been released.</h3><p>New approved records will appear here when counsel publishes them.</p></div>')+'</section><output id="portal-message" role="status"></output>';
+}
+function manage(data){
+  const recipients=Array.isArray(data?.recipients)?data.recipients:[];
+  const releases=Array.isArray(data?.releases)?data.releases:[];
+  const options=recipients.map(r=>'<option value="'+escape(r.id)+'">'+escape(r.name)+'</option>').join("");
+  content.innerHTML=intro("ATTORNEY RELEASE CONTROL","Client releases","Review and publish a recipient-specific record. Publication and revocation are saved to the server.")+notice()+
+    '<div class="manage-grid"><section class="publish-panel"><h2>Release a record</h2><form id="publish-form"><label>Authorized recipient<select name="recipient" required><option value="">Choose recipient</option>'+options+'</select></label>'+
+    '<label>Matter label<input name="matter" required maxlength="140"></label><label>Type<select name="kind" id="release-kind"><option value="update">Attorney update</option><option value="milestone">Confirmed date</option><option value="fee">Approved fee</option><option value="document">Approved text document</option></select></label>'+
+    '<label>Title<input name="title" required maxlength="160"></label><label>Message<textarea name="body" rows="4" required maxlength="10000"></textarea></label><div id="kind-fields"></div>'+
+    '<label class="approval"><input type="checkbox" name="confirmed" required><span>I have reviewed and explicitly approve this exact record for the selected recipient.</span></label><button class="primary" type="submit" '+(!recipients.length?"disabled":"")+'>Publish approved release</button><output id="portal-message" role="status"></output></form></section>'+
+    '<section class="managed-history"><div class="section-head"><h2>Release history</h2><button type="button" class="text-button" data-op="refresh">Refresh</button></div>'+
+    (releases.length?releases.map(x=>'<article class="managed-row"><div class="managed-meta"><span>'+escape(kindLabel(x.kind))+'</span><span class="'+(x.revoked_at?"revoked":"approved")+'">'+(x.revoked_at?"Revoked":"Published")+'</span></div><h3>'+escape(x.title)+'</h3><p>'+escape(x.matterLabel)+'</p><p class="release-body">'+escape(x.body)+'</p><div class="release-foot"><small>'+escape(fmtDate(x.approved_at))+'</small>'+(!x.revoked_at?'<button class="secondary" type="button" data-op="revoke" data-id="'+escape(x.id)+'">Revoke</button>':"")+'</div></article>').join(""):'<div class="empty">No releases yet.</div>')+'</section></div>';
+}
+function fields(){
+  const kind=el("release-kind")?.value;
+  const box=el("kind-fields");if(!box)return;
+  box.innerHTML=kind==="milestone"?'<label>Confirmed date<input type="date" name="date" required></label>':kind==="fee"?'<label>Approved amount (PHP)<input name="amount" inputmode="decimal" pattern="[0-9]+(\\.[0-9]{1,2})?" required></label>':kind==="document"?'<label>Approved document text<textarea name="documentText" rows="7" maxlength="100000" required></textarea></label>':"";
+}
+document.addEventListener("change",e=>{if(e.target.id==="release-kind")fields();});
+document.addEventListener("submit",async e=>{
+  const form=e.target;if(!["login-form","mfa-form","publish-form"].includes(form.id))return;
+  e.preventDefault();if(busy)return;busy=true;
+  const button=form.querySelector('button[type="submit"]');if(button)button.disabled=true;
+  const values=Object.fromEntries(new FormData(form));status("Processing…");
+  try{
+    if(form.id==="login-form"){await request("auth.password",{email:values.email,password:values.password});form.reset();await load();}
+    else if(form.id==="mfa-form"){await request("auth.mfa",{code:values.code,...(factor?{factor}:{})});factor="";await load();}
+    else{
+      await request("publish",{scope,...values,confirmed:form.elements.confirmed.checked});
+      await records();status("Release published and saved.");
+    }
+  }catch(err){status(err.message,true);}
+  finally{busy=false;if(button?.isConnected)button.disabled=false;}
+});
+document.addEventListener("click",async e=>{
+  const b=e.target.closest("[data-op],#logout");if(!b||busy)return;
+  const op=b.id==="logout"?"logout":b.dataset.op;
+  busy=true;b.disabled=true;
+  try{
+    if(op==="logout"){await request("auth.logout");signedOut();}
+    else if(op==="retry")await load();
+    else if(op==="refresh")await records();
+    else if(op==="enroll"){
+      const data=await request("auth.enroll");
+      if(!data.factor||!data.setupKey)throw Error("Authenticator setup unavailable.");
+      factor=data.factor;
+      const target=el("enroll-result");
+      target.innerHTML='<p>Add this setup key to your authenticator app. Do not share it.</p><code class="setup-key">'+escape(data.setupKey)+'</code><form id="mfa-form"><label>Authenticator code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label><button class="primary" type="submit">Verify and continue</button></form>';
+      b.hidden=true;
+    }else if(op==="download"){
+      const {result}=await request("document",{scope,id:b.dataset.id});
+      if(!result||typeof result.text!=="string")throw Error("Document unavailable.");
+      const url=URL.createObjectURL(new Blob([result.text],{type:"text/plain;charset=utf-8"}));
+      const a=document.createElement("a");a.href=url;a.download=String(result.name||"approved-document.txt").replace(/[\\/:*?"<>|]/g,"_");a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }else if(op==="revoke"){
+      if(!confirm("Revoke this release? The recipient will no longer be able to access it."))return;
+      await request("revoke",{scope,id:b.dataset.id,confirmed:true});await records();status("Release revoked.");
+    }
+  }catch(err){status(err.message,true);if(!el("portal-message"))errorScreen(err.message);}
+  finally{busy=false;if(b.isConnected)b.disabled=false;}
+});
+window.addEventListener("hashchange",()=>{if(state?.state==="ready"){if(view()==="manage"&&!["attorney","review_operator"].includes(role)){location.hash="#client";return;}if(view()==="client"&&role==="attorney"){location.hash="#manage";return;}records().catch(e=>errorScreen(e.message));}});
+load();

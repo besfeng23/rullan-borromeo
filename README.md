@@ -50,3 +50,8 @@ Source: private `besfeng23/Calibugan`, base commit `5559d14d01eecb848badb14f171e
 - `npm run build`: bundles the browser worker and local WASM/data, then copies the active HTML, styles, modules, fonts and font licenses.
 - `scripts/browser-check.mjs`: browser acceptance against the built preview on localhost. The workflow pins Playwright 1.58.2. To run locally, install the QA tool without changing the source lockfile, run `npx playwright install chromium`, start the server, then run `node scripts/browser-check.mjs`. The optional `CALIBUGAN_CHROMIUM` value chooses an existing Chromium executable.
 - No external access grant, real client information, live law-office authentication, payment collection or attorney approval is part of this release. No claim of hosted CI or physical Apple-device testing is implied by local verification.
+
+
+## Authenticated client portal
+
+The hosted client portal and release-management screen now use persistent recipient-scoped server records. See [authenticated portal documentation](docs/AUTHENTICATED-PORTAL.md). The original browser practice reference remains separate and must not contain confidential information.

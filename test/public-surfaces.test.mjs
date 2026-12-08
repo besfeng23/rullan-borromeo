@@ -9,9 +9,10 @@ test("landing explains inquiry-review steps without inventing practice claims or
   assert.match(page,/data-act="inquiry"/);
   assert.match(page,/data-id="intake-process"/);
   assert.match(page,/data-id="intake-preparation"/);
-  assert.match(page,/data-act="surface" data-id="client"/);
+  assert.match(page,/href="\/portal\.html#client"/);
+  assert.match(publicPage({}, {reference:true}),/data-act="surface" data-id="client"/);
   assert.match(page,/data-act="surface" data-id="today"/);
-  assert.match(page,/<a href="\/#client"[^>]*data-id="client"/);
+  assert.match(publicPage({}, {reference:true}),/<a href="\/#client"[^>]*data-id="client"/);
   assert.match(page,/<a href="\/#today"[^>]*data-id="today"/);
   assert.match(page,/counsel-home/);
   assert.doesNotMatch(page,/landing-emblem|landing-mast/);

@@ -1,6 +1,6 @@
-import { demoCall, useTemporaryWorkspace, workspaceStorageMode } from "/assets/demo-transport.js?v=practice-15";
-import startupModel from "/assets/demo/startup-model.js?v=practice-15";
-import startupClient from "/assets/demo/startup-client.js?v=practice-15";
+import { demoCall, useTemporaryWorkspace, workspaceStorageMode } from "/assets/demo-transport.js?v=practice-16";
+import startupModel from "/assets/demo/startup-model.js?v=practice-16";
+import startupClient from "/assets/demo/startup-client.js?v=practice-16";
 import {
   el,
   esc,
@@ -114,6 +114,8 @@ const activeRoutes = [
   "site",
   "client",
 ];
+const referencePortal = () => ["localhost","127.0.0.1","[::1]"].includes(location.hostname) ||
+  new URLSearchParams(location.search).get("workspace") === "reference";
 function readRoute() {
   const [original, raw = ""] = location.hash.slice(1).split("/");
   let r = original || "site",
@@ -137,6 +139,7 @@ function readRoute() {
   s.selected = r === "matter" ? id : "";
 }
 function move(r, id = "", replace = false) {
+  if (r === "client" && !referencePortal()) { location.assign("/portal.html#client"); return; }
   if (![...activeRoutes, "calendar", "tasks", "intake"].includes(r)) return;
   close();
   if (s.route === "matters") s.listScroll = window.scrollY;
@@ -193,7 +196,7 @@ async function session(path) {
 function render() {
   document.documentElement.dataset.workspaceStorage = workspaceStorageMode();
   document.documentElement.dataset.workspaceConnection = bootstrapActive ? (bootstrapError ? "offline" : "connecting") : "ready";
-  if (surface === "public") el("app").innerHTML = publicPage(profile);
+  if (surface === "public") el("app").innerHTML = publicPage(profile, { reference:referencePortal() });
   else if (surface === "client") {
     document.documentElement.dataset.clientConnection = clientConnection;
     el("app").innerHTML = clientPage(clientShared, { state: clientConnection, example: startupClient });
@@ -243,6 +246,7 @@ function render() {
 async function load({ retry = false } = {}) {
   const token = ++routeToken,
     route = s.route;
+  if (route === "client" && !referencePortal()) { location.replace("/portal.html#client"); return; }
   googleOffice = { state: "loading" };
   if (retry) bootstrapError = false;
   try {

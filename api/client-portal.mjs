@@ -1,0 +1,56 @@
+import { createPortalService } from "../app/portal-service.mjs";
+import { providerJson, Problem } from "../app/common.mjs";
+
+function configuration(req,env=process.env){
+  const host=String(req.headers.host||"").toLowerCase();
+  const expected=env.VERCEL_ENV==="preview"?String(env.VERCEL_URL||"").toLowerCase():"calibugan.vercel.app";
+  if(host!==expected||!expected)throw new Problem(404,"Unknown portal host.");
+  const authUrl=env.CALIBUGAN_AUTH_URL,authKey=env.CALIBUGAN_AUTH_KEY;
+  const encryption=Buffer.from(env.CALIBUGAN_SESSION_KEY||"","base64");
+  if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(authUrl||"")||!authKey||encryption.length!==32)
+    throw new Problem(503,"Portal configuration is unavailable.");
+  return {origin:"https://"+host,authUrl,authKey,encryption};
+}
+function reply(res,status,data,cookie){
+  res.statusCode=status;
+  res.setHeader("Content-Type","application/json; charset=utf-8");
+  res.setHeader("Cache-Control","no-store, private");
+  res.setHeader("X-Content-Type-Options","nosniff");
+  if(cookie)res.setHeader("Set-Cookie",cookie);
+  res.end(JSON.stringify(data));
+}
+export default async function handler(req,res){
+  try{
+    const cfg=configuration(req);
+    if(req.method==="GET"){
+      // Verify that the deployed identity/data endpoint is reachable and refuses anonymous access.
+      const r=await providerJson(cfg.authUrl+"/rest/v1/rpc/calibugan_portal_enrolled",{
+        method:"POST",headers:{apikey:cfg.authKey,"Content-Type":"application/json"},body:"{}"
+      });
+      if(![401,403].includes(r.status))throw new Problem(503,"Portal authorization health check failed.");
+      return reply(res,200,{status:"ready",anonymousAccess:"denied"});
+    }
+    if(req.method!=="POST")throw new Problem(405,"Method not allowed.");
+    if(req.headers.origin!==cfg.origin)throw new Problem(403,"Request origin rejected.");
+    if(!String(req.headers["content-type"]||"").startsWith("application/json"))throw new Problem(415,"JSON required.");
+    let body=req.body;
+    if(body==null){
+      let text="",size=0;
+      for await(const c of req){size+=Buffer.byteLength(c);if(size>160000)throw new Problem(413,"Request too large.");text+=c;}
+      body=text;
+    }
+    if(typeof body==="string"||Buffer.isBuffer(body)){
+      if(Buffer.byteLength(body)>160000)throw new Problem(413,"Request too large.");
+      try{body=JSON.parse(body.toString());}catch{throw new Problem(400,"Invalid JSON.");}
+    }
+    if(Buffer.byteLength(JSON.stringify(body))>160000)throw new Problem(413,"Request too large.");
+    const headers=new Headers();
+    if(req.headers.cookie)headers.set("cookie",req.headers.cookie);
+    const request=new Request(cfg.origin+"/api/client-portal",{method:"POST",headers});
+    const {cookie,...data}=await createPortalService(cfg).api(request,body);
+    return reply(res,200,data,cookie);
+  }catch(e){
+    const status=Number.isInteger(e?.status)&&e.status>=400&&e.status<600?e.status:503;
+    return reply(res,status,{error:status===503?"The portal service is unavailable. Your records have not been changed.":e.message||"The request was rejected."});
+  }
+}
