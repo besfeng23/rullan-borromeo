@@ -51,6 +51,6 @@ export default async function handler(req,res){
     return reply(res,200,data,cookie);
   }catch(e){
     const status=Number.isInteger(e?.status)&&e.status>=400&&e.status<600?e.status:503;
-    return reply(res,status,{error:status===503?"The portal service is unavailable. Your records have not been changed.":e.message||"The request was rejected."});
+    return reply(res,status,{error:status===503?"The portal service is unavailable. Refresh your records before retrying any interrupted change.":e.message||"The request was rejected."});
   }
 }

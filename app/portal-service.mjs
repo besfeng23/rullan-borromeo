@@ -19,8 +19,9 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
       headers:{apikey:cfg.authKey, Authorization:"Bearer "+user.access,"Content-Type":"application/json"},
       body:JSON.stringify(args)
     });
-    requireThat(result.ok,[401,403].includes(result.status)?403:result.status===400?400:503,
-      [401,403].includes(result.status)?"This account is not permitted to access those records.":result.status===400?"The record did not pass validation.":"The records service is unavailable.");
+    const conflict=["23505","40001"].includes(result.data?.code);
+    requireThat(result.ok,conflict?409:[401,403].includes(result.status)?403:result.status===400?400:503,
+      conflict?"The record changed or already exists. Refresh before continuing.":[401,403].includes(result.status)?"This account is not permitted to access those records.":result.status===400?"The record did not pass validation.":"The records service is unavailable.");
     return result.data;
   }
   async function enrolled(user) {
@@ -68,7 +69,7 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
       requireThat(!user.stepup,409,"Authentication has already been verified.");
       return auth.action(req,op,b);
     }
-    requireThat(["client","author","publish","revoke","document"].includes(op),404,"Unknown portal action.");
+    requireThat(["client","author","publish","revoke","document","office","office.action"].includes(op),404,"Unknown portal action.");
     requireThat(["review","live"].includes(b.scope),400,"Select a practice.");
     const {user,membership}=await scoped(req,b.scope);
     if(op==="client"||op==="document"){
@@ -79,18 +80,49 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
     }
     requireThat(authorRoles.has(membership.role),403,"Only an authorized release manager can perform this action.");
     if(op==="author")return {result:await rpc(user,"author",{s:b.scope})};
+    if(op==="office")return {result:await rpc(user,"office",{s:b.scope})};
+    if(op==="office.action"){
+      const a=b.action,p=b.payload;
+      requireThat(p&&typeof p==="object"&&!Array.isArray(p),400,"Invalid office record.");
+      let fields;
+      if(a==="case.create"){
+        fields={id:uuid(p.id),recipient:p.recipient?uuid(p.recipient):null,reference:value(p.reference,40),title:value(p.title,140),category:value(p.category,100),parties:value(p.parties,1000),summary:value(p.summary,4000)};
+      }else{
+        const caseId=uuid(p.caseId);
+        if(a==="case.transition")fields={caseId,expected:value(p.expected,40),stage:value(p.stage,40),reason:value(p.reason,2000)};
+        else if(a==="case.recipient")fields={caseId,recipient:uuid(p.recipient),reason:value(p.reason,2000)};
+        else if(a==="work.create"){
+          requireThat(["task","deadline","hearing","appointment"].includes(p.kind),400,"Select work type.");
+          requireThat(p.kind==="task"&&!p.due||isoDate(p.due),400,"Enter a valid date.");
+          fields={caseId,id:uuid(p.id),kind:p.kind,label:value(p.label,200),due:p.due||null,source:value(p.source,1000)};
+        }else if(a==="work.transition")fields={caseId,id:uuid(p.id),expected:value(p.expected,40),state:value(p.state,40),reason:value(p.reason,2000)};
+        else if(a==="work.revise"){
+          requireThat(isoDate(p.due),400,"Enter a valid revised date.");
+          fields={caseId,id:uuid(p.id),expected:value(p.expected,40),due:p.due,source:value(p.source,1000)};
+        }else if(a==="entry.add"){
+          requireThat(["note","draft","fee","expense"].includes(p.kind),400,"Select a record type.");
+          fields={caseId,id:uuid(p.id),kind:p.kind,title:value(p.title,160),body:value(p.body,10000),amount:["fee","expense"].includes(p.kind)?centavos(p.amount):null};
+        }else throw new Problem(404,"Unknown office action.");
+      }
+      return {result:await rpc(user,"office_action",{s:b.scope,op:a,b:fields})};
+    }
     if(op==="revoke"){
       requireThat(b.confirmed===true,400,"Confirm the revocation.");
       requireThat(await rpc(user,"revoke",{s:b.scope,release:uuid(b.id),confirmed:true})===true,404,"The release is already revoked or unavailable.");
       return {ok:true};
     }
     requireThat(allowedKinds.includes(b.kind)&&b.confirmed===true,400,"Choose a release type and explicitly approve the snapshot.");
-    const date=b.kind==="milestone"?b.date:null;
-    requireThat(date===null||isoDate(date),400,"Enter a confirmed date.");
-    const result=await rpc(user,"publish",{
-      s:b.scope,target:uuid(b.recipient),k:b.kind,matter:value(b.matter,140),heading:value(b.title,160),message:value(b.body,10000),
-      d:date,amount:b.kind==="fee"?centavos(b.amount):null,doc:b.kind==="document"?value(b.documentText,100000):null,confirmed:true
-    });
+    const common={s:b.scope,target:uuid(b.recipient),k:b.kind,heading:value(b.title,160),message:value(b.body,10000),
+      amount:b.kind==="fee"?centavos(b.amount):null,doc:b.kind==="document"?value(b.documentText,100000):null,confirmed:true};
+    let result;
+    if(b.caseId){
+      result=await rpc(user,"publish_case",{...common,case_id:uuid(b.caseId),work_id:b.kind==="milestone"?uuid(b.workId):null,request_id:uuid(b.requestId)});
+    }else{
+      requireThat(b.scope==="review",400,"An approved matter is required.");
+      const date=b.kind==="milestone"?b.date:null;
+      requireThat(date===null||isoDate(date),400,"Enter a confirmed date.");
+      result=await rpc(user,"publish",{...common,matter:value(b.matter,140),d:date});
+    }
     requireThat(typeof result==="string"&&/^[a-f\d-]{36}$/i.test(result),503,"The release could not be confirmed.");
     return {ok:true,id:result};
   };

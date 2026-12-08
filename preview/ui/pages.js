@@ -1077,21 +1077,21 @@ const surfaceLink = (label, route) =>
   esc(route) + '">' + esc(label) + icon("chevron") + "</a>";
 
 export function publicPage(profile = {}, {reference = false} = {}) {
-  const accessLink = (label, route) => route === "client" && !reference
-    ? '<a class="link-btn" href="/portal.html#client">' + esc(label) + icon("chevron") + "</a>"
+  const accessLink = (label, route) => !reference
+    ? '<a class="link-btn" href="/portal.html#' + (route==="client"?"client":"office") + '">' + esc(label) + icon("chevron") + "</a>"
     : surfaceLink(label, route);
   const pub = profile || {};
   const credentials = pub.credentialsOptIn && Array.isArray(pub.credentials)
     ? pub.credentials.filter(x => x?.label && x?.value) : [];
   const approvedFirm = pub.mode === "firm" && pub.displayName && pub.displayName !== fullName ? pub.displayName : "";
-  const jump = (name, id) => link(name, "public-jump", id);
+  const jump = (name, id) => reference ? link(name, "public-jump", id) : '<a class="link-btn" href="#'+esc(id)+'">'+esc(name)+icon("chevron")+'</a>';
   const steps = [
     ["01", "Tell us what brings you here.", "Identify the parties, the circumstances and any important dates."],
     ["02", "Allow time for review.", "Counsel reviews the information for potential conflicts before any engagement."],
     ["03", "Establish the next step.", "A consultation and the terms of representation are arranged separately."],
   ];
   const questions = [
-    ["Can I book an appointment here?", "This page is not accepting live inquiries or bookings. The form saves only in your browser and does not contact the attorney."],
+    ["Can I book an appointment here?", reference ? "This page is not accepting live inquiries or bookings. The form saves only in your browser and does not contact the attorney." : "This page is not accepting live inquiries or bookings. Please use the contact channel agreed with counsel."],
     ["Should I upload my documents?", "No. Prepare a list of your documents and keep them confidential until an agreed channel is established."],
     ["How do I access case updates?", "Sign in with an approved account. Only records expressly released to that recipient can be opened."],
   ];
@@ -1105,7 +1105,7 @@ export function publicPage(profile = {}, {reference = false} = {}) {
         </nav>
         <div class="counsel-nav-access">
           ${accessLink("Client portal", "client")}
-          ${surfaceLink("Attorney workspace", "today")}
+          ${accessLink("Attorney workspace", "today")}
         </div>
       </div></header>
       <main id="content" tabindex="-1">
@@ -1116,16 +1116,16 @@ export function publicPage(profile = {}, {reference = false} = {}) {
             <p class="counsel-profession">Member of the Philippine Bar${approvedFirm ? " · " + esc(approvedFirm) : ""}</p>
             <div class="counsel-intro-rule"></div>
             <p class="counsel-lede">Every legal matter begins with understanding the circumstances, the people involved, and the next steps available.</p>
-            <div class="counsel-actions">${btn("Open inquiry form", "inquiry", "", true, "arrow")} ${jump("How inquiries are reviewed", "intake-process")}</div>
+            <div class="counsel-actions">${reference ? btn("Open inquiry form", "inquiry", "", true, "arrow") : '<a class="btn primary" href="#intake-preparation">Consultation information'+icon("arrow")+'</a>'} ${jump("How inquiries are reviewed", "intake-process")}</div>
             <p class="counsel-disclaimer">${icon("lock")} <span>Not accepting live inquiries. Please do not enter confidential information.</span></p>
           </div>
           <aside class="counsel-entry" aria-label="Legal practice access">
             <p class="counsel-entry-kicker">CALIBUGAN / LEGAL DESK <span>01</span></p>
             <h2>A clear point<br>of contact.</h2>
             <div class="counsel-entry-links">
-              <button type="button" data-act="public-jump" data-id="intake-preparation"><span class="counsel-entry-number">01</span><span><strong>New to the practice</strong><small>Prepare for a first consultation</small></span>${icon("chevron")}</button>
+              ${reference ? '<button type="button" data-act="public-jump" data-id="intake-preparation">' : '<a href="#intake-preparation">'}<span class="counsel-entry-number">01</span><span><strong>New to the practice</strong><small>Prepare for a first consultation</small></span>${icon("chevron")}${reference?"</button>":"</a>"}
               <a ${reference ? 'href="/#client" data-act="surface" data-id="client"' : 'href="/portal.html#client"'}><span class="counsel-entry-number">02</span><span><strong>Existing client</strong><small>Review released case updates</small></span>${icon("chevron")}</a>
-              <a href="/#today" data-act="surface" data-id="today"><span class="counsel-entry-number">03</span><span><strong>Attorney workspace</strong><small>Matters, docket and office records</small></span>${icon("chevron")}</a>
+              <a ${reference ? 'href="/#today" data-act="surface" data-id="today"' : 'href="/portal.html#office"'}><span class="counsel-entry-number">03</span><span><strong>Attorney workspace</strong><small>Matters, docket and office records</small></span>${icon("chevron")}</a>
             </div>
             <p class="counsel-entry-foot">TAGBILARAN CITY <span></span> BOHOL, PHILIPPINES</p>
           </aside>
@@ -1142,7 +1142,7 @@ export function publicPage(profile = {}, {reference = false} = {}) {
         </section>
         ${credentials.length ? `<div class="counsel-wrap counsel-credentials">${group("Attorney credentials", '<dl class="facts">' + credentials.map(x => "<div><dt>"+esc(x.label)+"</dt><dd>"+esc(x.value)+"</dd></div>").join("") + "</dl>")}</div>` : ""}
       </main>
-      <footer class="counsel-footer"><div class="counsel-wrap"><div><strong>CALIBUGAN.</strong><p>Tagbilaran City, Bohol, Philippines</p></div><div class="counsel-footer-access">${accessLink("Client portal", "client")} ${surfaceLink("Attorney workspace", "today")}</div></div></footer>
+      <footer class="counsel-footer"><div class="counsel-wrap"><div><strong>CALIBUGAN.</strong><p>Tagbilaran City, Bohol, Philippines</p></div><div class="counsel-footer-access">${accessLink("Client portal", "client")} ${accessLink("Attorney workspace", "today")}</div></div></footer>
     </div>`;
 }
 

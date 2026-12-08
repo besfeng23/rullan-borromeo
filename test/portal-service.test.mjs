@@ -9,7 +9,7 @@ const id="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
 function fixture({identity=user,enrolled=true,role="review_operator"}={}){
  const calls=[];
  const auth={identify:async()=>{if(identity instanceof Error)throw identity;return identity;},action:async(_req,op)=>({cookie:"test=1; Secure",op})};
- const provider=async(url,opts)=>{const op=url.split("calibugan_portal_").at(-1);const args=JSON.parse(opts.body||"{}");calls.push({op,args});return {ok:true,status:200,data:op==="enrolled"?enrolled:op==="access"?[{scope:"review",role,name:"Test"}]:op==="client"?[{kind:"update",body:"Approved"}]:op==="publish"?id:op==="revoke"?true:op==="document"?{name:"record.txt",text:"Approved"}:{recipients:[],releases:[]}};};
+ const provider=async(url,opts)=>{const op=url.split("calibugan_portal_").at(-1);const args=JSON.parse(opts.body||"{}");calls.push({op,args});return {ok:true,status:200,data:op==="enrolled"?enrolled:op==="access"?[{scope:"review",role,name:"Test"}]:op==="client"?[{kind:"update",body:"Approved"}]:["publish","publish_case"].includes(op)?id:op==="revoke"?true:op==="document"?{name:"record.txt",text:"Approved"}:{recipients:[],releases:[]}};};
  return {api:createPortalService(cfg,{auth,provider}).api,calls};
 }
 test("anonymous clients cannot access persistent records",async()=>{
@@ -43,4 +43,18 @@ test("client cannot publish and explicit approval is required",async()=>{
  assert.equal(a.calls.find(x=>x.op==="publish").args.amount,1230);
  assert.ok(!a.calls.find(x=>x.op==="publish").args.author_id);
  await assert.rejects(a.api(req,{op:"revoke",scope:"review",id,confirmed:false}),e=>e.status===400);
+});
+
+test("office operations are authorized and use explicit allowlisted payloads",async()=>{
+ const c=fixture({role:"client"});
+ await assert.rejects(c.api(req,{op:"office",scope:"review"}),e=>e.status===403);
+ const a=fixture();
+ await a.api(req,{op:"office",scope:"review"});
+ await a.api(req,{op:"office.action",scope:"review",action:"case.create",payload:{id,reference:"QA-1",title:"QA estate",category:"Estate",parties:"QA parties",summary:"QA facts",owner_id:"forged"}});
+ assert.equal(a.calls.find(x=>x.op==="office_action").args.b.recipient,null);
+ assert.equal(Object.hasOwn(a.calls.find(x=>x.op==="office_action").args.b,"owner_id"),false);
+ await assert.rejects(a.api(req,{op:"office.action",scope:"review",action:"work.create",payload:{caseId:id,id,kind:"deadline",label:"QA deadline",due:"2026-02-30",source:"QA"}}),e=>e.status===400);
+ await a.api(req,{op:"publish",scope:"review",caseId:id,requestId:id,workId:id,recipient:id,kind:"milestone",title:"Verified date",body:"Approved",confirmed:true});
+ assert.equal(a.calls.find(x=>x.op==="publish_case").args.work_id,id);
+ assert.equal(a.calls.find(x=>x.op==="publish_case").args.request_id,id);
 });

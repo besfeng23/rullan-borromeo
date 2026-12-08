@@ -6,14 +6,15 @@ test("landing explains inquiry-review steps without inventing practice claims or
   const page = publicPage({mode:"firm", displayName:"Atty. Rudeza Sheena A. Calibugan",
     credentials:[{label:"Private number",value:"Do not display"}]});
   assert.match(page,/Not accepting live inquiries/);
-  assert.match(page,/data-act="inquiry"/);
-  assert.match(page,/data-id="intake-process"/);
-  assert.match(page,/data-id="intake-preparation"/);
+  assert.doesNotMatch(page,/data-act="inquiry"/);
+  assert.match(publicPage({}, {reference:true}),/data-act="inquiry"/);
+  assert.match(page,/href="#intake-process"/);
+  assert.match(page,/href="#intake-preparation"/);
   assert.match(page,/href="\/portal\.html#client"/);
   assert.match(publicPage({}, {reference:true}),/data-act="surface" data-id="client"/);
-  assert.match(page,/data-act="surface" data-id="today"/);
+  assert.match(page,/href="\/portal\.html#office"/);
   assert.match(publicPage({}, {reference:true}),/<a href="\/#client"[^>]*data-id="client"/);
-  assert.match(page,/<a href="\/#today"[^>]*data-id="today"/);
+  assert.match(publicPage({}, {reference:true}),/<a href="\/#today"[^>]*data-id="today"/);
   assert.match(page,/counsel-home/);
   assert.doesNotMatch(page,/landing-emblem|landing-mast/);
   assert.doesNotMatch(page,/Do not display|Practice focus|Firm name pending approval/);

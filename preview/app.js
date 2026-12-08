@@ -1,6 +1,6 @@
-import { demoCall, useTemporaryWorkspace, workspaceStorageMode } from "/assets/demo-transport.js?v=practice-16";
-import startupModel from "/assets/demo/startup-model.js?v=practice-16";
-import startupClient from "/assets/demo/startup-client.js?v=practice-16";
+import { demoCall, useTemporaryWorkspace, workspaceStorageMode } from "/assets/demo-transport.js?v=practice-17";
+import startupModel from "/assets/demo/startup-model.js?v=practice-17";
+import startupClient from "/assets/demo/startup-client.js?v=practice-17";
 import {
   el,
   esc,
@@ -59,7 +59,7 @@ import {
   workspaceResultLink,
 } from "./ui/workspace.js";
 let googleOffice = { state: "loading" };
-let bootstrapActive = false, bootstrapError = false, pendingContext = null;
+let bootstrapActive = false, bootstrapError = false, pendingContext = null, officeLoading = false;
 const readOnlyActions = new Set([
   "nav", "surface", "phone-nav", "phone-nav-close", "matter", "matter-back",
   "matter-tab", "clients-tab", "calendar-mode", "calendar-day", "calendar-today",
@@ -195,7 +195,7 @@ async function session(path) {
 }
 function render() {
   document.documentElement.dataset.workspaceStorage = workspaceStorageMode();
-  document.documentElement.dataset.workspaceConnection = bootstrapActive ? (bootstrapError ? "offline" : "connecting") : "ready";
+  document.documentElement.dataset.workspaceConnection = bootstrapError ? "offline" : (bootstrapActive || officeLoading) ? "connecting" : "ready";
   if (surface === "public") el("app").innerHTML = publicPage(profile, { reference:referencePortal() });
   else if (surface === "client") {
     document.documentElement.dataset.clientConnection = clientConnection;
@@ -216,7 +216,15 @@ function render() {
                 : ["documents", "notes", "releases"].includes(s.route)
                   ? collections(model, s)
                   : practicePage(model, s);
-    el("app").innerHTML = officeShell(view, s);
+    const markup=officeShell(view,s),existing=el("app").querySelector('[data-surface="office"]');
+    // A data refresh must not detach an open mobile navigation panel.
+    if(existing?.dataset.route===s.route && el("phone-nav")?.open){
+      const t=document.createElement("template");t.innerHTML=markup;
+      el("content").replaceWith(t.content.querySelector("#content"));
+    }else{
+      closePhoneNavigation(false);el("app").innerHTML=markup;
+      el("app").querySelector('[data-surface="office"]').dataset.route=s.route;
+    }
     if (bootstrapActive) {
       const status = document.createElement("section");
       status.className = "startup-record-status";
@@ -247,6 +255,8 @@ async function load({ retry = false } = {}) {
   const token = ++routeToken,
     route = s.route;
   if (route === "client" && !referencePortal()) { location.replace("/portal.html#client"); return; }
+  officeLoading = !["site","client"].includes(route);
+  if(officeLoading)document.documentElement.dataset.workspaceConnection="connecting";
   googleOffice = { state: "loading" };
   if (retry) bootstrapError = false;
   try {
@@ -328,6 +338,7 @@ async function load({ retry = false } = {}) {
     }
     bootstrapActive = false;
     bootstrapError = false;
+    officeLoading=false;
     ctx = context;
     if (role === "client") {
       model = {};
@@ -363,6 +374,7 @@ async function load({ retry = false } = {}) {
       requestAnimationFrame(() => window.scrollTo(0, s.listScroll));
   } catch (e) {
     if (token !== routeToken) return;
+    officeLoading=false;
     if (route === "client") {
       model = {};
       ctx = null;

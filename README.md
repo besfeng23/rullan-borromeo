@@ -55,3 +55,6 @@ Source: private `besfeng23/Calibugan`, base commit `5559d14d01eecb848badb14f171e
 ## Authenticated client portal
 
 The hosted client portal and release-management screen now use persistent recipient-scoped server records. See [authenticated portal documentation](docs/AUTHENTICATED-PORTAL.md). The original browser practice reference remains separate and must not contain confidential information.
+
+## Persistent office
+Use /portal.html#office for the authenticated practice and /portal.html#client for released client records. The browser reference is separate. See docs/AUTHENTICATED-PORTAL.md.

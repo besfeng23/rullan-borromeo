@@ -94,7 +94,7 @@ try {
   assert.equal(await p.locator('[data-surface="office"]').count(),0);
   await widthCheck(p,"public homepage",device);
   await capture(p,device+"-homepage");
-  await visible(p.getByRole("link",{name:"Attorney workspace",exact:true})).click();
+  await p.locator('a[data-act="surface"][data-id="today"]:visible').first().click();
   await pageHeading(p,"Desk").waitFor();
   await p.locator('html[data-workspace-connection="ready"]').waitFor({timeout:45000});
   stage=device+" decision order";
@@ -411,7 +411,8 @@ try {
  stage="independent authenticated portal UI";
  const secureContext=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
  const securePage=await secureContext.newPage();
- let authenticated=false,verified=false,releaseRows=[];
+ let authenticated=false,verified=false,releaseRows=[],caseRows=[],workRows=[],entryRows=[];
+ 
  const reviewId="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
  let workerRequests=0;
  await securePage.route("**/assets/demo/worker.js*",route=>{workerRequests++;return route.abort();});
@@ -420,8 +421,18 @@ try {
    if(b.op==="state")data=authenticated?(verified?{state:"ready",memberships:[{scope:"review",role:"review_operator",name:"QA review"}]}:{state:"mfa",hasAuthenticator:true}):{state:"signed_out"};
    else if(b.op==="auth.password"){authenticated=true;data={state:"signed_in"};}
    else if(b.op==="auth.mfa"){verified=true;data={};}
+   else if(b.op==="office")data={result:{cases:caseRows,work:workRows,entries:entryRows,recipients:[{id:reviewId,name:"QA review"}]}};
+   else if(b.op==="office.action"){
+     const a=b.action,p=b.payload;
+     if(a==="case.create")caseRows.push({id:p.id,recipient_id:p.recipient,file_ref:p.reference,title:p.title,category:p.category,parties:p.parties,summary:p.summary,stage:"pending_conflict"});
+     if(a==="case.transition"){const c=caseRows.find(c=>c.id===p.caseId);c.stage=p.stage;if(p.stage==="conflict_cleared")c.conflict_reason=p.reason;else c.engagement_reason=p.reason;}
+     if(a==="work.create")workRows.push({id:p.id,case_id:p.caseId,kind:p.kind,label:p.label,due:p.due,source:p.source,state:p.kind==="task"?"open":"proposed"});
+     if(a==="work.transition")workRows.find(w=>w.id===p.id).state=p.state;
+     if(a==="entry.add")entryRows.push({id:p.id,case_id:p.caseId,kind:p.kind,title:p.title,body:p.body});
+     data={result:{ok:true}};
+   }
    else if(b.op==="author")data={result:{recipients:[{id:reviewId,name:"QA review"}],releases:releaseRows}};
-   else if(b.op==="publish"){releaseRows.push({id:reviewId,kind:b.kind,title:b.title,body:b.body,matterLabel:b.matter,approved_at:"2026-12-08T00:00:00Z"});data={ok:true,id:reviewId};}
+   else if(b.op==="publish"){releaseRows.push({id:reviewId,kind:b.kind,title:b.title,body:b.body,matterLabel:caseRows.find(c=>c.id===b.caseId)?.title,approved_at:"2026-12-08T00:00:00Z"});data={ok:true,id:reviewId};}
    else if(b.op==="client")data={result:releaseRows.filter(x=>!x.revoked_at).map(x=>({...x,created_at:x.approved_at}))};
    else if(b.op==="revoke"){releaseRows[0].revoked_at="2026-12-08T00:01:00Z";data={ok:true};}
    else if(b.op==="auth.logout"){authenticated=false;verified=false;}
@@ -435,9 +446,44 @@ try {
  await securePage.getByLabel("Authenticator code").fill("123456");
  await securePage.getByRole("button",{name:"Verify and continue"}).click();
  await securePage.getByRole("heading",{name:"Your matter updates"}).waitFor();
- await securePage.getByRole("link",{name:"Manage releases"}).click();
- await securePage.getByLabel("Authorized recipient").selectOption(reviewId);
- await securePage.getByLabel("Matter label").fill("QA matter");
+ await securePage.getByRole("link",{name:"Attorney desk"}).click();
+ await securePage.getByRole("heading",{name:"Desk",exact:true}).waitFor();
+ await securePage.getByRole("button",{name:"New inquiry"}).click();
+ const od=securePage.locator("#office-dialog");
+ await od.getByLabel("File reference").fill("QA-001");
+ await od.getByLabel("Matter title").fill("QA estate matter");
+ await od.getByLabel("Category",{exact:true}).fill("Estate");
+ await od.getByLabel("Parties involved").fill("Fictional test parties");
+ await od.getByLabel("Initial facts").fill("Internal facts — not released");
+ await od.getByLabel("Authorized recipient").selectOption(reviewId);
+ await od.getByRole("button",{name:"Save inquiry"}).click();
+ await securePage.getByRole("button",{name:"Review conflict",exact:true}).click();
+ await od.getByLabel("Decision",{exact:true}).selectOption("conflict_cleared");
+ await od.getByLabel("Decision rationale").fill("Reviewed parties.");
+ await od.getByRole("button",{name:"Record decision"}).click();
+ await securePage.getByRole("button",{name:"Review engagement",exact:true}).click();
+ await od.getByLabel("Decision",{exact:true}).selectOption("engaged");
+ await od.getByLabel("Decision rationale").fill("Engagement approved.");
+ await od.getByRole("button",{name:"Record decision"}).click();
+ await securePage.getByRole("link",{name:"QA estate matter",exact:true}).click();
+ await securePage.getByRole("heading",{name:"QA estate matter",exact:true,level:1}).waitFor();
+ await securePage.getByRole("button",{name:"Add work",exact:true}).click();
+ await od.getByLabel("Work type").selectOption("deadline");
+ await od.getByLabel("Work item").fill("Check filing deadline");
+ await od.getByLabel("Due or scheduled date").fill("2030-06-01");
+ await od.getByLabel("Source / instructions").fill("Fictional written order");
+ await od.getByRole("button",{name:"Save work"}).click();
+ await securePage.getByRole("button",{name:"Confirm date",exact:true}).click();
+ await od.getByLabel("Verification rationale").fill("Reviewed original order.");
+ await od.getByRole("button",{name:"Confirm date",exact:true}).click();
+ await securePage.getByText("Confirmed",{exact:true}).waitFor();
+ await securePage.reload();
+ await securePage.getByRole("heading",{name:"QA estate matter",exact:true,level:1}).waitFor();
+ await securePage.getByText("Check filing deadline",{exact:true}).waitFor();
+ await widthCheck(securePage,"persistent matter","mobile");
+ await capture(securePage,"mobile-persistent-office");
+ await securePage.getByRole("link",{name:"Manage releases",exact:true}).click();
+ await securePage.getByLabel("Engaged matter").selectOption(caseRows[0].id);
  await securePage.getByLabel("Title",{exact:true}).fill("QA persistent release");
  await securePage.getByLabel("Message",{exact:true}).fill("Only approved content.");
  await securePage.getByLabel(/I have reviewed/).check();
@@ -445,6 +491,7 @@ try {
  await securePage.getByRole("heading",{name:"QA persistent release",exact:true}).waitFor();
  await securePage.getByRole("link",{name:"Client portal",exact:true}).click();
  await securePage.getByRole("heading",{name:"QA persistent release",exact:true}).waitFor();
+ assert.doesNotMatch(await securePage.locator("body").innerText(),/Internal facts — not released|Reviewed parties|Fictional written order/);
  await securePage.reload();
  await securePage.getByRole("heading",{name:"QA persistent release",exact:true}).waitFor();
  await widthCheck(securePage,"authenticated portal","mobile");
