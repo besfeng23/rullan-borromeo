@@ -1136,8 +1136,9 @@ export function publicPage(profile = {}) {
     </div>`;
 }
 
-export function clientPage(shared = []) {
-  const items = [...shared].sort((a, b) =>
+export function clientPage(shared = [], { state = "ready", example = [] } = {}) {
+  const ready = state === "ready";
+  const items = (ready ? [...shared] : []).sort((a, b) =>
     String(b.created_at || "").localeCompare(String(a.created_at || "")),
   );
   const matters = [...new Set(items.map((x) => x.matterLabel).filter(Boolean))];
@@ -1205,7 +1206,21 @@ export function clientPage(shared = []) {
           <p>Dates, messages and documents your attorney has shared with you.</p>
           <p class="client-notice">${icon("lock")} Live client accounts are not active on this site.</p>
         </div>
-        ${
+        ${!ready ? `
+        <section class="client-connection" role="status" aria-label="Client records status">
+          <h2>${state === "offline" ? "Saved updates are unavailable" : "Connecting to your shared updates"}</h2>
+          <p>${state === "offline" ? "Your saved records were not loaded. They have not been cleared or replaced." : "The portal is open. We are checking which records are released to this recipient."}</p>
+          <div class="client-connection-actions">${state === "offline" ? btn("Reconnect", "retry") : ""}${btn("Use temporary workspace", "temporary-workspace", "", true)}</div>
+          <p class="client-connection-note">A temporary workspace uses a separate fictional sample and does not change your saved records.</p>
+        </section>` : ""}
+        ${!ready && example.length ? `
+          <section class="client-example" aria-labelledby="client-example-title">
+            <p class="eyebrow">FICTIONAL EXAMPLE · NOT YOUR CASE</p>
+            <h2 id="client-example-title">How an attorney update appears</h2>
+            ${example.slice(0,2).map(x => `<article><h3>${esc(x.title || "Example update")}</h3><p>${esc(x.body || "Example of a message released by counsel.")}</p></article>`).join("")}
+            <p class="client-connection-note">This example is read-only and is not a record released to you.</p>
+          </section>` : ""}
+        ${ready ? `${
           next
             ? `
           <section class="client-next" aria-labelledby="client-next-title">
@@ -1227,8 +1242,8 @@ export function clientPage(shared = []) {
               : `
             <div class="client-empty">${icon("mail")}<div><h3>${next ? "No other updates yet." : "No items have been shared with you."}</h3><p>${next ? "New documents and messages will appear below your confirmed date." : "Updates, dates and documents appear here only after your attorney shares them."}</p></div></div>`
           }
-        </section>
+        </section>` : ""}
       </main>
-      <footer class="client-footer"><div class="client-frame"><span>${icon("lock")} Only items approved for the selected recipient are shown.</span>${sampleNav()}</div></footer>
+      <footer class="client-footer"><div class="client-frame"><span>${icon("lock")} ${ready ? "Only items approved for the selected recipient are shown." : "No saved client records are displayed until verified."}</span>${sampleNav()}</div></footer>
     </div>`;
 }

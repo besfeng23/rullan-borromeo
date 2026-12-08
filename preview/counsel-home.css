@@ -90,3 +90,13 @@
  .counsel-footer-access { flex-wrap:wrap; margin-top:14px; }
 }
 @media(max-width:350px) { .counsel-wrap { width:calc(100% - 32px); } .counsel-home .counsel-hero h1 { font-size:40px; } }
+
+/* Client records connection is a separate state, not a blocking splash. */
+.client-connection,.client-example { margin:24px 0 0; padding:19px 0; border-top:1px solid #cbd7d3; }
+.client-connection h2,.client-example h2 { font:650 18px/1.3 var(--sans); letter-spacing:-.02em; margin:0 0 8px; color:#203b36; }
+.client-connection p,.client-example p { font-size:14px; color:#465853; line-height:1.55; margin:6px 0 0; }
+.client-connection-actions { display:flex; flex-wrap:wrap; gap:8px; margin:15px 0 0; }
+.client-connection-actions .btn { min-height:44px; }
+.client-example article { margin:14px 0 0; padding:14px; border:1px solid #d6ded9; background:#fff; }
+.client-example article h3 { font-size:15px; }
+.client-connection-note { font-size:12px!important; }

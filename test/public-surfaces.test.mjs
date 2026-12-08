@@ -37,3 +37,15 @@ test("client page prioritizes the nearest shared date and keeps an ordered, esca
   assert.match(unshared,/No items have been shared with you/);
   assert.doesNotMatch(unshared,/Next confirmed date|Download document/);
 });
+
+test("client connecting and offline states show no actual, stale, or downloadable record", () => {
+  const stale = [{kind:"document",id:"private-id",title:"Private stale title",body:"private body"}];
+  for (const state of ["connecting","offline"]) {
+    const page = clientPage(stale,{state,example:[{title:"Fictional example",body:"<example>"}]});
+    assert.match(page,/Your matter updates/);
+    assert.match(page,/FICTIONAL EXAMPLE/);
+    assert.match(page,/&lt;example&gt;/);
+    assert.match(page,/data-act="temporary-workspace"/);
+    assert.doesNotMatch(page,/Private stale title|private body|private-id|data-act="download"|No items have been shared with you/);
+  }
+});

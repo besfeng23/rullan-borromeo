@@ -38,7 +38,7 @@ async function open(key, temporary, freshStart = false) {
     // never opened with an archive; preserve its saved database and migrations.
     if (freshStart) {
       try {
-        const response = await fetch("/assets/demo/sample-seed.tar.gz?v=practice-13");
+        const response = await fetch("/assets/demo/sample-seed.tar.gz?v=practice-15");
         if (!response.ok) throw Error("Sample archive unavailable");
         options = { loadDataDir: await response.blob() };
       } catch { /* retain the existing SQL initialization fallback */ }

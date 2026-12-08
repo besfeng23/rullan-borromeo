@@ -1,5 +1,6 @@
-import { demoCall, useTemporaryWorkspace, workspaceStorageMode } from "/assets/demo-transport.js?v=practice-14";
-import startupModel from "/assets/demo/startup-model.js?v=practice-14";
+import { demoCall, useTemporaryWorkspace, workspaceStorageMode } from "/assets/demo-transport.js?v=practice-15";
+import startupModel from "/assets/demo/startup-model.js?v=practice-15";
+import startupClient from "/assets/demo/startup-client.js?v=practice-15";
 import {
   el,
   esc,
@@ -92,6 +93,7 @@ let model = {},
   ctx = null,
   profile = {},
   clientShared = [],
+  clientConnection = "idle",
   surface = "loading",
   routeToken = 0,
   recording = false,
@@ -149,7 +151,7 @@ function move(r, id = "", replace = false) {
   window.scrollTo(0, 0);
   const pending = load();
   // Navigation through the static sample must not wait for a stalled worker.
-  return bootstrapActive ? undefined : pending;
+  return bootstrapActive || (surface === "client" && clientConnection === "connecting") ? undefined : pending;
 }
 function flash(text, error = false) {
   const t = el("toast");
@@ -192,7 +194,10 @@ function render() {
   document.documentElement.dataset.workspaceStorage = workspaceStorageMode();
   document.documentElement.dataset.workspaceConnection = bootstrapActive ? (bootstrapError ? "offline" : "connecting") : "ready";
   if (surface === "public") el("app").innerHTML = publicPage(profile);
-  else if (surface === "client") el("app").innerHTML = clientPage(clientShared);
+  else if (surface === "client") {
+    document.documentElement.dataset.clientConnection = clientConnection;
+    el("app").innerHTML = clientPage(clientShared, { state: clientConnection, example: startupClient });
+  }
   else if (surface === "office") {
     const view =
       s.route === "workspace"
@@ -266,7 +271,7 @@ async function load({ retry = false } = {}) {
           const p = await demoCall("public-profile");
           if (token !== routeToken || surface !== "public") return;
           profile = p;
-          render();
+          if (p.credentialsOptIn || (p.mode === "firm" && p.displayName && p.displayName !== "Atty. Rudeza Sheena A. Calibugan")) render();
         } catch { /* public identity is already rendered; no private fallback data */ }
       })();
       return;
@@ -283,23 +288,18 @@ async function load({ retry = false } = {}) {
       googleOffice = { state: "unavailable" };
       render();
       if (bootstrapError) return;
-    } else if (role === "client" && surface !== "client") {
+    } else if (role === "client") {
+      // Render the client-specific shell immediately. Never reuse an office model,
+      // a previously selected recipient, or a cached live release during startup.
       bootstrapActive = false;
+      bootstrapError = false;
       model = {};
+      ctx = null;
       clientShared = [];
-      surface = "loading";
-      el("app").innerHTML =
-        '<main class="loading startup-panel" id="content" tabindex="-1"><span class="skeleton" aria-hidden="true"></span><strong>Opening ' +
-        (role === "client" ? "client portal" : "workspace") +
-        '…</strong><p>Preparing the case workspace on this device.</p><div id="workspace-recovery" hidden><p>If browser storage is slow or unavailable, use a separate temporary workspace. Saved records will not be erased.</p>' +
-        btn("Open temporary workspace", "temporary-workspace", "", true) +
-        '</div></main>';
-      setTimeout(() => {
-        if (token === routeToken && surface === "loading") {
-          const recovery = el("workspace-recovery");
-          if (recovery) recovery.hidden = false;
-        }
-      }, 4500);
+      clearFiles();
+      clientConnection = "connecting";
+      surface = "client";
+      render();
     }
     const before = await initialContext();
     if (token !== routeToken) return;
@@ -311,14 +311,9 @@ async function load({ retry = false } = {}) {
     const context = await demoCall("context");
     if (context.role !== role)
       throw Error("The requested workspace could not be opened.");
-    let data;
-    try {
-      data = await demoCall("model");
-    } catch (e) {
-      if (role === "client" && e.status === 403)
-        data = { roles: ["client"], shared: [] };
-      else throw e;
-    }
+    const data = await demoCall("model");
+    if (role === "client" && (data?.roles?.length !== 1 || data.roles[0] !== "client" || !Array.isArray(data.shared)))
+      throw Error("The recipient's records could not be verified.");
     if (token !== routeToken) return;
     if (bootstrapActive && route === "matter" && !(data.matters || []).some(m => m.id === s.selected)) {
       const fixture = startupModel.matters?.find(m => m.id === s.selected);
@@ -332,7 +327,8 @@ async function load({ retry = false } = {}) {
     ctx = context;
     if (role === "client") {
       model = {};
-      clientShared = Array.isArray(data.shared) ? data.shared : [];
+      clientShared = data.shared;
+      clientConnection = "ready";
       surface = "client";
     } else {
       clientShared = [];
@@ -363,6 +359,15 @@ async function load({ retry = false } = {}) {
       requestAnimationFrame(() => window.scrollTo(0, s.listScroll));
   } catch (e) {
     if (token !== routeToken) return;
+    if (route === "client") {
+      model = {};
+      ctx = null;
+      clientShared = [];
+      clientConnection = "offline";
+      surface = "client";
+      render();
+      return;
+    }
     if (bootstrapActive && route !== "site" && route !== "client") {
       bootstrapError = true;
       render();
@@ -1456,10 +1461,10 @@ async function dispatch(act, id) {
   }
   if (act === "retry") {
     const pending = load({ retry: true });
-    if (!bootstrapActive) await pending;
+    if (!bootstrapActive && !(surface === "client" && clientConnection === "connecting")) await pending;
     return;
   }
-  if (act === "temporary-workspace" && (bootstrapActive || ["loading", "error"].includes(surface))) {
+  if (act === "temporary-workspace" && (bootstrapActive || ["loading", "error"].includes(surface) || (surface === "client" && clientConnection !== "ready"))) {
     ++routeToken;
     pendingContext = null;
     clearFiles();
@@ -1468,7 +1473,7 @@ async function dispatch(act, id) {
     bootstrapError = false;
     surface = "loading";
     const pending = load({ retry: true });
-    if (!bootstrapActive) await pending;
+    if (!bootstrapActive && !(surface === "client" && clientConnection === "connecting")) await pending;
     return;
   }
   // No mutation, release, export, or live Google action may use the static projection.
@@ -1503,6 +1508,8 @@ async function dispatch(act, id) {
     return;
   }
   if (act === "download" && surface === "client") {
+    if (clientConnection !== "ready" || !ctx || ctx.role !== "client" || !clientShared.some(x => x.kind === "document" && x.id === id))
+      throw Error("This document is not available to the current recipient.");
     const result = await demoCall("download", { id });
     const bytes =
       result.encoding === "base64"
