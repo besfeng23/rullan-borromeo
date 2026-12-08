@@ -3,7 +3,7 @@ on:
   push:
     branches: ["calibugan/private-chambers", "calibugan/workday-google"]
   pull_request:
-    branches: [main]
+    branches: [main, "calibugan/private-chambers"]
 permissions:
   contents: read
 jobs:

@@ -411,13 +411,24 @@ try {
  stage="independent authenticated portal UI";
  const secureContext=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
  const securePage=await secureContext.newPage(); current=securePage;
- let authenticated=false,releaseRows=[],caseRows=[],workRows=[],entryRows=[],fileRows=[],linkRows=[];
+ let authenticated=false,releaseRows=[],caseRows=[],workRows=[],entryRows=[],fileRows=[],linkRows=[],officeFailure=false,delayedOfficeFailure=null;
  
  const reviewId="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
  let workerRequests=0;
  await securePage.route("**/assets/demo/worker.js*",route=>{workerRequests++;return route.abort();});
  await securePage.route("**/api/client-portal",async route=>{
    const b=route.request().postDataJSON();let data={};
+   if(delayedOfficeFailure&&["office","office.detail"].includes(b.op)){
+     const delayed=delayedOfficeFailure;delayedOfficeFailure=null;
+     delayed.started();await delayed.release;
+     await route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({error:"Superseded matters request failed."})});
+     return;
+   }
+   if(officeFailure&&["office","office.detail"].includes(b.op)){
+     officeFailure=false;
+     await route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({error:"Records are temporarily unavailable."})});
+     return;
+   }
    if(b.op==="state")data=authenticated?{state:"ready",memberships:[{scope:"review",role:"review_operator",name:"QA review"}]}:{state:"signed_out"};
    else if(b.op==="auth.password"){authenticated=true;data={state:"signed_in"};}
    else if(["office","office.detail"].includes(b.op))data={result:{cases:caseRows,work:workRows,entries:entryRows,files:fileRows.map(({base64,...f})=>f),links:linkRows,activity:[],recipients:[{id:reviewId,name:"QA review"}]}};
@@ -455,13 +466,80 @@ try {
  await securePage.getByRole("heading",{name:"Your matter updates"}).waitFor();
  assert.equal(await securePage.locator("#mfa-form").count(),0);
  const goPractice=async name=>{
-   const trigger=securePage.getByRole("button",{name:"Open navigation",exact:true});
+   const direct=securePage.getByRole("link",{name:name==="Attorney desk"?"Desk":name,exact:true}).filter({visible:true}).first();
+   if(await direct.isVisible()){await direct.click();return;}
+   // Clients switch context deliberately before opening internal practice destinations.
+   const switcher=securePage.locator("#workspace-switch");
+   if(await switcher.isVisible()&&await switcher.getAttribute("href")==="#office"){
+     await switcher.click();
+     await securePage.getByRole("heading",{name:"Your desk",exact:true}).waitFor();
+     if(name==="Attorney desk")return;
+     if(await direct.isVisible()){await direct.click();return;}
+   }
+   const more=securePage.getByRole("button",{name:"More navigation",exact:true});
+   const trigger=await more.isVisible()?more:securePage.getByRole("button",{name:"Open navigation",exact:true});
    if(await trigger.isVisible()&&await trigger.getAttribute("aria-expanded")!=="true")await trigger.click();
-   const menu=securePage.locator("#practice-nav");
-   await menu.getByRole("link",{name,exact:true}).click();
+   await securePage.locator("#practice-nav").getByRole("link",{name,exact:true}).click();
  };
  await goPractice("Attorney desk");
- await securePage.getByRole("heading",{name:"Desk",exact:true}).waitFor();
+ await securePage.getByRole("heading",{name:"Your desk",exact:true}).waitFor();
+ await securePage.getByRole("heading",{name:"Start with an inquiry.",exact:true}).waitFor();
+ assert.equal(await securePage.locator(".desk-empty").count(),1,"An empty desk should have one purposeful first-use state");
+ assert.equal(await securePage.getByRole("button",{name:"New inquiry",exact:true}).count(),1,"The desk should have one primary inquiry action");
+ await widthCheck(securePage,"empty authenticated desk","mobile");
+ await capture(securePage,"mobile-authenticated-desk-empty");
+ await securePage.setViewportSize({width:320,height:740});
+ await widthCheck(securePage,"empty authenticated desk","small-phone");
+ const inquiryPosition=await securePage.getByRole("button",{name:"New inquiry",exact:true}).boundingBox();
+ assert.ok(inquiryPosition&&inquiryPosition.y+inquiryPosition.height<740,"First inquiry action should be reachable in the first small-phone viewport");
+ await capture(securePage,"small-phone-authenticated-desk-empty");
+ await securePage.setViewportSize({width:390,height:844});
+ const more=securePage.getByRole("button",{name:"More navigation",exact:true});
+ await more.click();
+ await securePage.locator("#practice-nav[open]").waitFor();
+ await widthCheck(securePage,"practice More sheet","mobile");
+ await capture(securePage,"mobile-practice-more");
+ await securePage.keyboard.press("Escape");
+ await securePage.locator("#practice-nav").waitFor({state:"hidden"});
+ assert.equal(await more.getAttribute("aria-expanded"),"false");
+ assert.equal(await securePage.evaluate(()=>document.activeElement?.id),"practice-more","Escape must restore focus to the More button");
+ for(const [destination,expected] of [["Intake","No inquiries awaiting review."],["Matters","No active matters in this view."],["Docket","No open docket items in this view."]]){
+   await goPractice(destination);
+   await securePage.getByRole("heading",{name:expected,exact:true}).waitFor();
+   await widthCheck(securePage,"empty "+destination,"mobile");
+   await capture(securePage,"mobile-empty-"+destination.toLowerCase());
+ }
+ stage="authenticated navigation ignores a superseded request failure (mock transport)";
+ let signalDelayedStart,releaseDelayedFailure;
+ const delayedStarted=new Promise(resolve=>{signalDelayedStart=resolve;});
+ const delayedRelease=new Promise(resolve=>{releaseDelayedFailure=resolve;});
+ delayedOfficeFailure={started:signalDelayedStart,release:delayedRelease};
+ await goPractice("Matters");
+ await delayedStarted;
+ const delayedResponse=securePage.waitForResponse(response=>response.url().endsWith("/api/client-portal")&&response.status()===503);
+ try{
+   const destinationResponse=securePage.waitForResponse(response=>response.url().endsWith("/api/client-portal")&&response.status()===200&&response.request().postDataJSON()?.op==="office");
+   await goPractice("Docket");
+   await (await destinationResponse).finished();
+   await securePage.getByRole("heading",{name:"No open docket items in this view.",exact:true}).waitFor();
+   await securePage.waitForFunction(()=>location.hash==="#docket"&&document.activeElement?.id==="portal-main");
+ }finally{releaseDelayedFailure();}
+ await (await delayedResponse).finished();
+ await securePage.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ assert.equal(new URL(securePage.url()).hash,"#docket");
+ assert.equal(await securePage.getByRole("heading",{name:"No open docket items in this view.",exact:true}).isVisible(),true,"An older failed request must not replace the successfully loaded destination");
+ assert.equal(await securePage.getByText("Superseded matters request failed.",{exact:true}).count(),0);
+ assert.equal(await securePage.evaluate(()=>document.activeElement?.id),"portal-main","A stale rejection must preserve the active route’s focus");
+ receipts.push({flow:"delayed mocked 503 from superseded Matters request preserves loaded Docket, route and focus",passed:true});
+ stage="independent authenticated portal UI";
+ await goPractice("Attorney desk");
+ await securePage.getByRole("heading",{name:"Your desk",exact:true}).waitFor();
+ officeFailure=true;
+ await securePage.getByRole("button",{name:"Refresh records",exact:true}).click();
+ await securePage.getByText("Records are temporarily unavailable.",{exact:true}).waitFor();
+ assert.equal(await securePage.locator(".desk-empty").count(),0,"An API failure must not appear as an empty desk");
+ await securePage.getByRole("button",{name:"Retry",exact:true}).click();
+ await securePage.getByRole("heading",{name:"Start with an inquiry.",exact:true}).waitFor();
  await securePage.getByRole("button",{name:"New inquiry"}).click();
  const od=securePage.locator("#office-dialog");
  await od.getByLabel("File reference").fill("QA-001");
@@ -498,6 +576,31 @@ try {
  await securePage.getByText("Check filing deadline",{exact:true}).waitFor();
  await widthCheck(securePage,"persistent matter","mobile");
  await capture(securePage,"mobile-persistent-office");
+ await goPractice("Attorney desk");
+ await securePage.getByRole("heading",{name:"Your desk",exact:true}).waitFor();
+ await securePage.getByRole("heading",{name:"Check filing deadline",exact:true}).waitFor();
+ assert.equal(await securePage.locator(".desk-empty").count(),0,"An active matter and confirmed work must populate the desk");
+ await widthCheck(securePage,"populated authenticated desk","mobile");
+ await capture(securePage,"mobile-authenticated-desk-populated");
+ await securePage.screenshot({path:output+"/mobile-authenticated-desk-populated-full.png",fullPage:true,animations:"disabled"});
+ await securePage.setViewportSize({width:1440,height:900});
+ await securePage.locator("#practice-nav[open]").waitFor();
+ await widthCheck(securePage,"populated authenticated desk","desktop");
+ await capture(securePage,"desktop-authenticated-desk-populated");
+ await securePage.setViewportSize({width:390,height:844});
+ await securePage.locator("#practice-nav").waitFor({state:"hidden"});
+ await securePage.getByRole("link",{name:"QA estate matter",exact:true}).first().click();
+ await securePage.getByRole("heading",{name:"QA estate matter",exact:true,level:1}).waitFor();
+ const originalTitle=caseRows[0].title;
+ caseRows[0].title="M".repeat(140);
+ await securePage.setViewportSize({width:320,height:740});
+ await securePage.reload();
+ await securePage.getByRole("heading",{name:caseRows[0].title,exact:true,level:1}).waitFor();
+ await widthCheck(securePage,"long matter title","small-phone");
+ caseRows[0].title=originalTitle;
+ await securePage.setViewportSize({width:390,height:844});
+ await securePage.reload();
+ await securePage.getByRole("heading",{name:originalTitle,exact:true,level:1}).waitFor();
  await securePage.getByRole("button",{name:"Upload document",exact:true}).click();
  await od.getByLabel("Document file").setInputFiles({name:"review-order.pdf",mimeType:"application/pdf",buffer:Buffer.from("%PDF-1.4\n%EOF\n")});
  await od.getByRole("button",{name:"Save document",exact:true}).click();
@@ -510,25 +613,38 @@ try {
  await securePage.reload();
  await securePage.getByRole("heading",{name:"review-order.pdf",exact:true}).waitFor();
  await securePage.getByRole("heading",{name:"Private Google draft",exact:true}).waitFor();
+ await goPractice("Documents");
+ await securePage.getByRole("heading",{name:"Documents & notes",exact:true,level:1}).waitFor();
+ const documentRow=securePage.getByRole("heading",{name:"review-order.pdf",exact:true});
+ await documentRow.waitFor();
+ await documentRow.scrollIntoViewIfNeeded();
+ const documentPosition=await documentRow.boundingBox();
+ assert.ok(documentPosition&&documentPosition.y>=0&&documentPosition.y+documentPosition.height<=844,"The document-register capture must show its uploaded document row");
  await widthCheck(securePage,"document register","mobile");
  await capture(securePage,"mobile-document-register");
- await goPractice("Google Workspace");
- await securePage.getByRole("heading",{name:"Google Workspace",exact:true,level:1}).waitFor();
+ await securePage.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+ await goPractice("Google links");
+ await securePage.waitForFunction(()=>window.scrollY===0&&document.activeElement?.id==="portal-main");
+ const skipRoute=await securePage.evaluate(()=>location.hash);
+ await securePage.locator(".skip").focus();
+ await securePage.locator(".skip").click();
+ assert.equal(await securePage.evaluate(()=>location.hash),skipRoute,"Skip to content must not switch workspaces");
+ await securePage.getByRole("heading",{name:"Google links",exact:true,level:1}).waitFor();
  await securePage.getByRole("heading",{name:"Private Google draft",exact:true}).waitFor();
- await securePage.getByText("Not connected",{exact:true}).waitFor();
+ await securePage.getByText("Saved links open in Google with their existing sharing permissions. Files, email and calendars are not synced here.",{exact:true}).waitFor();
  assert.equal(await securePage.locator(".office-tabs").count(),0);
  const bar=await securePage.locator(".portal-top").boundingBox();
  assert.ok(bar&&bar.height<=64,"Mobile app bar exceeds 64px");
- const fileHeading=await securePage.getByRole("heading",{name:"Matter-linked files",exact:true}).boundingBox();
- assert.ok(fileHeading&&fileHeading.y<280,"Matter-linked files must be near the top");
- await widthCheck(securePage,"compact Google Workspace","mobile");
+ const fileHeading=await securePage.getByRole("heading",{name:"Matter links",exact:true}).boundingBox();
+ assert.ok(fileHeading&&fileHeading.y<360,"Matter links must be near the top");
+ await widthCheck(securePage,"Google links","mobile");
  await capture(securePage,"mobile-workspace-compact");
- await securePage.getByRole("button",{name:"Open navigation",exact:true}).click();
+ await more.click();
  await securePage.locator("#practice-nav[open]").waitFor();
  await capture(securePage,"mobile-practice-menu");
  await securePage.keyboard.press("Escape");
  await securePage.locator("#practice-nav").waitFor({state:"hidden"});
- assert.equal(await securePage.getByRole("button",{name:"Open navigation",exact:true}).getAttribute("aria-expanded"),"false");
+ assert.equal(await more.getAttribute("aria-expanded"),"false");
  await securePage.setViewportSize({width:1440,height:900});
  await securePage.locator("#practice-nav[open]").waitFor();
  await widthCheck(securePage,"desktop practice navigation","desktop");
@@ -544,6 +660,12 @@ try {
  await securePage.getByRole("heading",{name:"QA persistent release",exact:true}).waitFor();
  await goPractice("Client portal");
  await securePage.getByRole("heading",{name:"QA persistent release",exact:true}).waitFor();
+ await securePage.getByRole("button",{name:/^Documents/}).click();
+ await securePage.getByRole("heading",{name:"No documents have been released.",exact:true}).waitFor();
+ assert.equal(await securePage.getByRole("heading",{name:"QA persistent release",exact:true}).count(),0);
+ await securePage.getByRole("button",{name:/^Updates/}).click();
+ await securePage.getByRole("heading",{name:"QA persistent release",exact:true}).waitFor();
+ await securePage.getByRole("button",{name:/^All records/}).click();
  assert.doesNotMatch(await securePage.locator("body").innerText(),/Internal facts — not released|Reviewed parties|Fictional written order/);
  await securePage.reload();
  await securePage.getByRole("heading",{name:"QA persistent release",exact:true}).waitFor();
@@ -580,7 +702,7 @@ try {
  await securePage.getByText(/No updates have been released/).waitFor();
  assert.equal(workerRequests,0,"Authenticated portal must never load PGlite");
  await secureContext.close();
- receipts.push({flow:"authenticated portal password-only sign-in, release, reload, revoke (mock transport); zero browser database worker requests",passed:true});
+ receipts.push({flow:"authenticated portal password-only sign-in, compact empty desk at 390px/320px, More focus restoration, empty routes, failed-load recovery, release, reload, revoke (mock transport); zero browser database worker requests",passed:true});
  receipts.push({flow:"mobile silent-worker and blocked-storage recovery",passed:true});
  assert.deepEqual(errors,[],"No browser console or page errors");
  console.log("Calibugan browser acceptance passed on desktop, iPad, and iPhone sizes, including the sample legal release workflow.");

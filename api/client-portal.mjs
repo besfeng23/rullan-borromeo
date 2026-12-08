@@ -1,10 +1,10 @@
 import { createPortalService } from "../app/portal-service.mjs";
 import { providerJson, Problem } from "../app/common.mjs";
+import { portalHosts } from "../app/portal-host.mjs";
 
 function configuration(req,env=process.env){
   const host=String(req.headers.host||"").toLowerCase();
-  const expected=env.VERCEL_ENV==="preview"?String(env.VERCEL_URL||"").toLowerCase():"calibugan.vercel.app";
-  if(host!==expected||!expected)throw new Problem(404,"Unknown portal host.");
+  if(!portalHosts(env).includes(host))throw new Problem(404,"Unknown portal host.");
   const authUrl=env.CALIBUGAN_AUTH_URL,authKey=env.CALIBUGAN_AUTH_KEY;
   const encryption=Buffer.from(env.CALIBUGAN_SESSION_KEY||"","base64");
   if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(authUrl||"")||!authKey||encryption.length!==32)
