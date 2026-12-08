@@ -262,7 +262,7 @@ export function practicePage(m, s) {
         ),
     ) +
     group(
-      "Sample Workspace",
+      "Workspace records",
       row(
         "Current records",
         "Fictional data in this browser session.",
@@ -277,7 +277,7 @@ export function practicePage(m, s) {
         ) +
         row(
           "Reset workspace",
-          "Remove local entries and restore the sample records.",
+          "Remove local entries and restore the starting records.",
           link("Reset workspace", "reset"),
           icon("refresh"),
         ),

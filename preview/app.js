@@ -288,9 +288,9 @@ function requestInfo() {
   const pub = surface === "public",
     request = crypto.randomUUID();
   const explanation =
-    "Use fictional details only. This saves a local record visible in the sample office on this browser. It does not contact the attorney, schedule a meeting, or create an attorney-client relationship. The session expires after 30 minutes; reset removes local entries.";
+    "Use fictional details only. The inquiry stays in this browser. Nothing is sent to the attorney, and no appointment or representation is arranged.";
   forms(
-    pub ? "Request a consultation" : "New inquiry",
+    pub ? "Consultation inquiry" : "New inquiry",
     note(explanation) +
       field("Contact name", "name", {
         max: 120,
@@ -338,11 +338,11 @@ function requestInfo() {
         placeholder: "What would you like to discuss?",
       }) +
       check(
-        "I have read the local sample notice. These are fictional details, not confidential information.",
+        "I’m entering fictional details only, with no confidential information.",
         "consent",
         true,
       ),
-    pub ? "Submit sample request" : "Save inquiry",
+    pub ? "Save in this browser" : "Save inquiry",
     async (b) => {
       if (!/^[^@\s]+@[^@\s]+\.(example|test)$/i.test(b.email))
         throw Error("Use a fictional email ending in .example or .test.");
@@ -358,10 +358,10 @@ function requestInfo() {
       });
       if (pub) {
         sheet(
-          "Request recorded",
+          "Inquiry saved in this browser",
           '<p class="receipt-marker">' +
             icon("check") +
-            'Saved in this sample workspace</p><p>Your receipt reference:</p><code class="receipt" data-testid="consultation-receipt">' +
+            'This inquiry has not been sent.</p><p>Local reference:</p><code class="receipt" data-testid="consultation-receipt">' +
             esc(r.receipt) +
             "</code><p>No message was sent to the attorney. No appointment or representation has been arranged.</p>",
           { eyebrow: "Consultation receipt" },
@@ -371,7 +371,7 @@ function requestInfo() {
       await changed("Inquiry saved to the local review queue.");
       return true;
     },
-    { eyebrow: pub ? "Private consultation preview" : "Inquiries & conflicts" },
+    { eyebrow: pub ? "Consultation intake" : "Inquiries & conflicts" },
   );
 }
 function review(id) {
@@ -952,7 +952,7 @@ function docView(id) {
         (f.review_note ? note("Internal review: " + f.review_note) : "")
       : loc
         ? (f.mime.startsWith("image/")
-            ? '<img alt="Selected sample attachment" class="attachment-image" src="' +
+            ? '<img alt="Selected attachment" class="attachment-image" src="' +
               esc(f.url) +
               '">'
             : "<p>Local PDF attachment. Open it in the browser’s PDF viewer.</p>") +
@@ -976,12 +976,12 @@ function docView(id) {
 function attach(id) {
   needMatter();
   forms(
-    "Attach a sample file",
+    "Attach a file",
     pickMatter(id) +
       note(
-        "Choose a fictional PDF or image. The file stays in this tab. It is not shared on attachment. An attorney can later release the entire file to a specific sample recipient.",
+        "Use a file with fictional information only. It stays in this tab and is not shared when attached. The attorney chooses whether to release it to a specific recipient.",
       ) +
-      '<label class="field">Choose a file<input type="file" name="file" accept="application/pdf,image/png,image/jpeg,image/webp"></label><label class="field">Or scan a sample photo<input type="file" name="camera" capture="environment" accept="image/*"></label>' +
+      '<label class="field">Choose a file<input type="file" name="file" accept="application/pdf,image/png,image/jpeg,image/webp"></label><label class="field">Or scan a photo<input type="file" name="camera" capture="environment" accept="image/*"></label>' +
       check(
         "This file contains no personal or confidential information.",
         "sample",
@@ -1023,11 +1023,11 @@ function attach(id) {
 }
 function sampleInfo() {
   sheet(
-    "Sample Workspace",
+    "Workspace status",
     note(
-      "Fictional records on this browser only. This is a local preview, not a live account. Anyone with this session can switch sample surfaces; do not enter client information.",
+      "Records stay in this browser. Live accounts and external delivery are not active. Anyone using this browser session can switch views. Do not enter real client information.",
     ) +
-      '<dl class="facts"><div><dt>Storage</dt><dd>This browser session</dd></div><div><dt>Expiry</dt><dd>30 minutes from start</dd></div><div><dt>External delivery</dt><dd>Off</dd></div></dl><h3>Preview surfaces</h3><div class="menu-list">' +
+      '<dl class="facts"><div><dt>Storage</dt><dd>This browser session</dd></div><div><dt>Expiry</dt><dd>30 minutes from start</dd></div><div><dt>External delivery</dt><dd>Off</dd></div></dl><h3>Switch view</h3><div class="menu-list">' +
       [
         ["today", "Attorney desk", "brief"],
         ["site", "Attorney profile", "globe"],
@@ -1036,7 +1036,7 @@ function sampleInfo() {
         .map(([k, n, i]) => btn(n, "surface", k, false, i))
         .join("") +
       "</div>",
-    { eyebrow: "Private preview" },
+    { eyebrow: "Workspace access" },
   );
 }
 function closePhoneNavigation(restoreFocus = false) {
@@ -1110,7 +1110,7 @@ function newItem(id) {
         ["Add work item", "add-work", "tasks"],
         ["Record a note", "add-note", "note"],
         ["New working document", "document", "files"],
-        ["Attach a sample file", "attach", "scan"],
+        ["Attach a file", "attach", "scan"],
       ]
         .map(([n, a, i]) => btn(n, a, id, false, i))
         .join("") +

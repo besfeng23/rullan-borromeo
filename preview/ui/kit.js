@@ -306,7 +306,7 @@ export const secondaryNav = [
   ["settings", "Settings", "settings"],
 ];
 export const sampleNav = () =>
-  '<button class="sample-control" type="button" data-act="sample"><i aria-hidden="true"></i>Sample Workspace' +
+  '<button class="sample-control" type="button" data-act="sample"><i aria-hidden="true"></i>Workspace status' +
   icon("chevron") +
   "</button>";
 export const brand = (sub = "LEGAL PRACTICE") =>

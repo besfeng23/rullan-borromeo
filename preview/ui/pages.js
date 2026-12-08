@@ -503,7 +503,7 @@ export function matterDetail(m, s, x) {
         link("New document", "document", x.id),
       ) +
       '<div class="inline-tools">' +
-      btn("Attach sample file", "attach", x.id, false, "scan") +
+      btn("Attach a file", "attach", x.id, false, "scan") +
       "</div>";
     if (f)
       body += group(
@@ -947,28 +947,28 @@ export function publicPage(profile = {}) {
     pub.mode === "firm"
       ? pub.displayName && pub.displayName !== fullName
         ? pub.displayName
-        : "Local partnership preview"
+        : "Firm name pending approval"
       : "";
   return (
     '<div data-surface="public" class="public-site"><div class="preview-band">' +
     icon("lock") +
-    'Private preview · Fictional submissions only</div><header class="surface-header">' +
+    'Office setup · Not accepting live inquiries</div><header class="surface-header">' +
     brand("ATTORNEY AT LAW") +
     link("Client portal", "surface", "client") +
     '</header><main id="content" tabindex="-1" class="public-main"><p class="eyebrow">Tagbilaran City · Bohol</p>' +
     (firm ? '<p class="firm-name">' + esc(firm) + "</p>" : "") +
     "<h1>" +
     esc(fullName) +
-    '</h1><p class="public-line">Member of the Philippine Bar</p><div class="public-consult"><div><h2>Request a consultation</h2><p>Tell the office who is involved and what you would like to discuss. Use fictional details in this preview.</p></div>' +
-    btn("Request a consultation", "inquiry", "", true, "arrow") +
+    '</h1><p class="public-line">Member of the Philippine Bar</p><div class="public-consult"><div><h2>Consultation inquiries</h2><p>See what the office would ask for before an attorney reviews an inquiry.</p></div>' +
+    btn("Open inquiry form", "inquiry", "", true, "arrow") +
     "</div>" +
     group(
       "What you can bring",
-      "<p>A short timeline, the names of the parties, and a list of the documents you have. Please do not upload anything confidential.</p>",
+      "<p>For an initial review, prepare a short timeline, the names of the parties, and a list of any relevant documents. Do not upload documents or share confidential information here.</p>",
     ) +
     group(
-      "Practice focus",
-      '<p class="small-note">Sample topics for attorney review, not a statement of services.</p><ul class="topic-list"><li>Property and land records</li><li>Estate and succession</li><li>Civil matters</li><li>Agreements and business concerns</li></ul>',
+      "How inquiries are reviewed",
+      "<p>The office identifies the parties first. An attorney checks for conflicts before deciding whether to accept a matter. An inquiry is not an appointment or an agreement for representation.</p>",
     ) +
     (cred.length
       ? group(
@@ -1036,14 +1036,14 @@ export function clientPage(shared = []) {
   return (
     '<div data-surface="client" class="portal"><div class="preview-band">' +
     icon("lock") +
-    'Private preview · Sample client</div><header class="surface-header">' +
+    'Office setup · Client accounts not active</div><header class="surface-header">' +
     brand("CLIENT PORTAL") +
     '</header><main id="content" tabindex="-1" class="portal-main">' +
     heading(
       "Client portal",
       "Your matter updates",
       "",
-      "Items your attorney has released to you.",
+      "Only information an attorney approves for a client appears here.",
     ) +
     summary +
     '<div class="portal-stream">' +
@@ -1103,7 +1103,7 @@ export function clientPage(shared = []) {
         )) +
     '</div></main><footer class="surface-footer"><span>' +
     icon("lock") +
-    "Shared with this sample recipient only</span>" +
+    "Shared only with the selected recipient</span>" +
     sampleNav() +
     "</footer></div>"
   );

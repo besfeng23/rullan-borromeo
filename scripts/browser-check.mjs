@@ -192,7 +192,7 @@ try {
  await textfield(enquiry,"otherParty").fill("Fictional Harbor Counterparty");
  await textfield(enquiry,"summary").fill("Synthetic matter for end-to-end review.");
  await textfield(enquiry,"consent").check();
- await btn(p,"Submit sample request",enquiry).click();
+ await btn(p,"Save in this browser",enquiry).click();
  await p.getByTestId("consultation-receipt").waitFor({state:"visible"});
  assert.match(await p.getByTestId("consultation-receipt").innerText(),/^[a-f0-9-]{36}$/i);
  await p.keyboard.press("Escape");await dialog(p).waitFor({state:"hidden"});
