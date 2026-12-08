@@ -1,4 +1,4 @@
-import {fileRows,linkRows,activityRows,workspaceTools,searchForm,size} from "./portal-resources.js?v=19";
+import {fileRows,linkRows,activityRows,workspaceTools,searchForm,size} from "./portal-resources.js?v=21";
 // Authenticated office UI. All records and mutations come from the scoped server API.
 export const officeRoutes = new Set(["office","intake","matters","matter","docket","documents","billing","workspace"]);
 export const officeTitles = {office:"Desk",intake:"Intake",matters:"Matters",matter:"Matter file",docket:"Docket",documents:"Documents & notes",billing:"Billing",workspace:"Google Workspace"};
@@ -25,7 +25,6 @@ const matterLink=(data,id)=>{const c=find(data,id);return c?'<a href="'+e(caseHr
 const caseRows=(data,rows)=>rows.length?rows.map(c=>'<article class="office-row"><div class="office-row-main"><p class="office-meta">'+e(c.file_ref)+' · '+e(c.category)+'</p><h3><a href="'+e(caseHref(c.id))+'">'+e(c.title)+'</a></h3><p class="office-meta">'+e(ownerName(data,c.recipient_id))+'</p></div><div class="office-row-actions">'+status(c.stage)+(c.stage==="pending_conflict"?btn("Review conflict","case.conflict",c.id):c.stage==="conflict_cleared"?btn("Review engagement","case.engage",c.id):"")+'</div></article>').join(""):empty("No records in this section.");
 const workRows=(data,rows)=>rows.length?rows.map(w=>'<article class="office-row work-row"><div class="office-date"><strong>'+e(w.due?date(w.due):"Undated")+'</strong><span>'+e(label(w.kind))+'</span></div><div class="office-row-main"><h3>'+e(w.label)+'</h3><p class="office-meta">'+matterLink(data,w.case_id)+'</p><p class="office-source">Source: '+e(w.source)+'</p></div><div class="office-row-actions">'+status(w.state)+(w.state==="proposed"?btn("Confirm date","work.confirm",w.id):["open","confirmed"].includes(w.state)?btn("Complete","work.complete",w.id):"")+((w.kind!=="task"&&["proposed","confirmed"].includes(w.state))?btn("Revise date","work.revise",w.id):"")+'</div></article>').join(""):empty("No docket items in this section.");
 const entries=(data,rows)=>rows.length?rows.map(x=>'<article class="office-row"><div class="office-row-main"><p class="office-meta">'+e(label(x.kind))+' · '+matterLink(data,x.case_id)+'</p><h3>'+e(x.title)+'</h3><p class="office-entry-body">'+e(x.body)+'</p><small class="office-meta">'+e(date(x.created_at))+'</small></div>'+(x.amount!=null?'<strong class="office-amount">'+e(pesos(x.amount))+'</strong>':"")+'</article>').join(""):empty("No internal entries yet.");
-function navigation(route){const items=[["office","Desk"],["intake","Intake"],["matters","Matters"],["docket","Docket"],["documents","Documents"],["billing","Billing"],["workspace","Workspace"],["manage","Client releases"]];return '<nav class="office-tabs" aria-label="Practice sections">'+items.map(([key,name])=>'<a href="#'+key+'"'+((route==="matter"?"matters":route)===key?' aria-current="page"':'')+'>'+name+'</a>').join("")+'</nav>';}
 export function normalizeOffice(raw){if(!raw||!["cases","work","entries","recipients"].every(k=>Array.isArray(raw[k])))throw Error("The office records response was incomplete.");return {...raw,files:Array.isArray(raw.files)?raw.files:[],links:Array.isArray(raw.links)?raw.links:[],activity:Array.isArray(raw.activity)?raw.activity:[]};}
 export function renderOffice(data,route,selected,notice){
   const active=engaged(data),queue=data.cases.filter(c=>["pending_conflict","conflict_cleared"].includes(c.stage));
@@ -56,27 +55,30 @@ export function renderOffice(data,route,selected,notice){
        section("Docket and tasks",workRows(data,data.work.filter(w=>w.case_id===c.id)),available?btn("Add work","work.create",c.id,true):"")+
        section("Internal notes and documents",entries(data,data.entries.filter(x=>x.case_id===c.id&&["note","draft"].includes(x.kind))),available?btn("Add note or draft","entry.document",c.id,true):"")+
        section("Matter documents",fileRows(data,data.files.filter(f=>f.case_id===c.id)),available?btn("Upload document","file.add",c.id,true):"")+
-       section("Google files & folders",linkRows(data,data.links.filter(x=>x.case_id===c.id)),available?btn("Add Google reference","google.add",c.id):"")+
+       section("Google files & folders",linkRows(data,data.links.filter(x=>x.case_id===c.id))+'<div class="context-tools"><a href="https://drive.google.com/" target="_blank" rel="noopener noreferrer">Open Drive ↗</a><a href="https://docs.google.com/document/" target="_blank" rel="noopener noreferrer">Open Docs ↗</a></div>',available?btn("Add Google reference","google.add",c.id):"")+
        section("Fee and expense ledger",entries(data,data.entries.filter(x=>x.case_id===c.id&&["fee","expense"].includes(x.kind))),available?btn("Record fee or expense","entry.ledger",c.id,true):"")+
        section("Matter activity",activityRows(data.activity.filter(x=>x.case_id===c.id)));
     }
   }else if(route==="docket"){
     intro="Verify legal dates against their original source before relying on them.";actions=active.length?btn("Add work","work.create","",true):"";
-    body=section("Dates awaiting confirmation",workRows(data,work.filter(w=>w.state==="proposed")))+section("Overdue",workRows(data,overdue))+section("Upcoming and today",workRows(data,upcoming))+section("Undated tasks",workRows(data,work.filter(w=>!w.due)))+section("Completed",workRows(data,data.work.filter(w=>w.state==="done")));
+    body=section("Dates awaiting confirmation",workRows(data,work.filter(w=>w.state==="proposed")))+section("Overdue",workRows(data,overdue))+section("Upcoming and today",workRows(data,upcoming))+section("Undated tasks",workRows(data,work.filter(w=>!w.due)))+section("Completed",workRows(data,data.work.filter(w=>w.state==="done")))+'<div class="context-tools"><a href="https://calendar.google.com/" target="_blank" rel="noopener noreferrer">Open Google Calendar ↗</a></div>';
   }else if(route==="documents"){
     intro="Working drafts and notes remain internal unless counsel expressly releases a separate snapshot.";actions=active.length?btn("Add note or draft","entry.document","",true):"";
     body=section("Document register",'<p class="office-form-note">PDF, PNG and JPEG · 2 MiB per file. '+e(size(data.file_bytes||0))+' of 20 MiB allocated. Files are downloadable, not rendered inline.</p>'+fileRows(data,data.files),active.length?btn("Upload document","file.add","",true):"")+
-      section("Private working records",entries(data,data.entries.filter(x=>["note","draft"].includes(x.kind))));
+      section("Private working records",entries(data,data.entries.filter(x=>["note","draft"].includes(x.kind))))+
+      section("Google files & folders",linkRows(data,data.links)+'<div class="context-tools"><a href="https://drive.google.com/" target="_blank" rel="noopener noreferrer">Open Drive ↗</a><a href="https://docs.google.com/document/" target="_blank" rel="noopener noreferrer">Open Docs ↗</a></div>',active.length?btn("Add Google reference","google.add","",true):"");
   }else if(route==="workspace"){
-    intro="Keep your matter references alongside your existing Google tools.";
-    body=workspaceTools()+section("Matter-linked Google files",linkRows(data,data.links),active.length?btn("Add Google reference","google.add","",true):"");
+    intro="Working files and folders, organized by matter.";
+    actions=active.length?btn("Link Google file","google.add","",true):"";
+    body=section("Matter-linked files",linkRows(data,data.links))+
+      workspaceTools();
   }else if(route==="billing"){
     const fees=data.entries.filter(x=>x.kind==="fee"),expenses=data.entries.filter(x=>x.kind==="expense");
     intro="Recorded fees and expenses are internal; this is not a payment collection service.";actions=active.length?btn("Record fee or expense","entry.ledger","",true):"";
     body='<dl class="ledger-summary"><div><dt>Recorded fees</dt><dd>'+e(pesos(fees.reduce((sum,x)=>sum+Number(x.amount||0),0)))+'</dd></div><div><dt>Recorded expenses</dt><dd>'+e(pesos(expenses.reduce((sum,x)=>sum+Number(x.amount||0),0)))+'</dd></div></dl><p class="office-form-note">Totals reflect loaded entries, not balances paid or outstanding.</p>'+section("Recorded professional fees",entries(data,fees))+section("Recorded expenses",entries(data,expenses));
   }
   const clipped=Number(data.case_count)>data.cases.length||Number(data.work_count)>data.work.length||Number(data.entry_count)>data.entries.length;
-  return navigation(route)+'<header class="office-page-head"><div><p class="eyebrow">CALIBUGAN / PRIVATE OFFICE</p><h1>'+e(title)+'</h1><p>'+e(intro)+'</p></div><div class="office-button-row">'+actions+'<button type="button" class="text-button" data-op="refresh">Refresh</button></div></header>'+notice+(clipped?'<p class="review-notice">Showing the latest bounded set of records. Older records are retained.</p>':"")+body+'<output id="portal-message" role="status"></output>';
+  return '<header class="office-page-head"><div><h1>'+e(title)+'</h1><p>'+e(intro)+'</p></div><div class="office-button-row">'+actions+'<button type="button" class="text-button" data-op="refresh">Refresh</button></div></header>'+notice+(clipped?'<p class="review-notice">Showing the latest bounded set of records. Older records are retained.</p>':"")+body+'<output id="portal-message" role="status"></output>';
 }
 export function formFor(data,op,id){
  const c=find(data,id),w=data.work.find(x=>x.id===id);

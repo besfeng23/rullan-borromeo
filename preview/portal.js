@@ -1,11 +1,11 @@
-import {searchRows} from "/portal-resources.js?v=19";
-import { officeRoutes,officeTitles,normalizeOffice,renderOffice,formFor } from "/portal-office.js?v=19";
+import {searchRows} from "/portal-resources.js?v=21";
+import { officeRoutes,officeTitles,normalizeOffice,renderOffice,formFor } from "/portal-office.js?v=21";
 const el=id=>document.getElementById(id);
 const content=el("portal-content");
 const escape=v=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
 const fmtDate=v=>{if(!v)return "";const d=new Date(v.length===10?v+"T12:00:00Z":v);return Number.isFinite(+d)?new Intl.DateTimeFormat("en-PH",{day:"numeric",month:"long",year:"numeric",timeZone:"Asia/Manila"}).format(d):""};
 const peso=n=>new Intl.NumberFormat("en-PH",{style:"currency",currency:"PHP"}).format(Number(n)/100);
-const intro=(k,t,p)=>'<div class="portal-intro"><p class="eyebrow">'+escape(k)+'</p><h1>'+escape(t)+'</h1><p>'+escape(p)+'</p></div>';
+const intro=(k,t,p)=>'<div class="portal-intro">'+(k?'<p class="eyebrow">'+escape(k)+'</p>':"")+'<h1>'+escape(t)+'</h1>'+(p?'<p>'+escape(p)+'</p>':"")+'</div>';
 const request=async(op,fields={})=>{
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
   try{
@@ -43,16 +43,61 @@ function openOffice(op,id,trigger){
 }
 const kindLabel=k=>({update:"Attorney update",milestone:"Confirmed date",fee:"Approved fee",document:"Released document"})[k]||"Update";
 const status=(message,error=false)=>{const n=el("portal-message");if(n){n.textContent=message;n.classList.toggle("error",error);}};
-function nav(){
-  const ready=state?.state==="ready";
-  el("logout").hidden=!ready;
-  el("client-nav").hidden=!ready||!["client","review_operator"].includes(role);
-  el("manage-nav").hidden=!ready||!author();
-  el("office-nav").hidden=!ready||!author();
-  for(const id of ["office-nav","manage-nav","client-nav"]) {
-    const active=id==="office-nav"?officeRoutes.has(view()):id==="manage-nav"?view()==="manage":view()==="client";
-    if(active)el(id).setAttribute("aria-current","page");else el(id).removeAttribute("aria-current");
+const navDialog=el("practice-nav"),navTrigger=el("practice-menu-trigger"),desktopNav=matchMedia("(min-width: 1000px)");
+function closePracticeNav(restore=false){
+  if(navDialog.open)navDialog.close();
+  document.documentElement.classList.remove("practice-nav-open");
+  navTrigger.setAttribute("aria-expanded","false");
+  if(restore&&!desktopNav.matches&&!navTrigger.hidden)navTrigger.focus();
+}
+function syncPracticeNav(){
+  if(state?.state!=="ready"){closePracticeNav();return;}
+  if(desktopNav.matches){
+    if(document.documentElement.classList.contains("practice-nav-open"))closePracticeNav();
+    if(!navDialog.open)navDialog.show();
+  }else if(navDialog.open&&!document.documentElement.classList.contains("practice-nav-open"))closePracticeNav();
+}
+navTrigger.addEventListener("click",()=>{
+  if(state?.state!=="ready"||desktopNav.matches||navDialog.open)return;
+  navDialog.showModal();
+  document.documentElement.classList.add("practice-nav-open");
+  navTrigger.setAttribute("aria-expanded","true");
+  const current=navDialog.querySelector('[aria-current="page"]:not([hidden])');
+  (current?.getClientRects().length?current:el("practice-nav-close")).focus({preventScroll:true});
+});
+el("practice-nav-close").addEventListener("click",()=>closePracticeNav(true));
+navDialog.addEventListener("cancel",e=>{e.preventDefault();closePracticeNav(true);});
+navDialog.addEventListener("close",()=>{
+  if(!navDialog.open){document.documentElement.classList.remove("practice-nav-open");navTrigger.setAttribute("aria-expanded","false");}
+});
+navDialog.addEventListener("click",e=>{
+  if(desktopNav.matches)return;
+  if(e.target.closest("a,#logout")){closePracticeNav();return;}
+  if(e.target===navDialog){
+    const r=navDialog.getBoundingClientRect();
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closePracticeNav(true);
   }
+});
+desktopNav.addEventListener("change",()=>{closePracticeNav();syncPracticeNav();});
+function nav(){
+  const ready=state?.state==="ready",route=view(),isAuthor=ready&&author(),clientView=route==="client";
+  document.documentElement.dataset.portalAccess=ready?"private":"public";
+  document.documentElement.dataset.portalView=clientView?"client":"office";
+  el("logout").hidden=!ready;
+  navTrigger.hidden=!ready;
+  el("public-profile-link").hidden=ready;
+  el("portal-context").hidden=!ready;
+  el("portal-context").textContent=clientView?"Client portal":route==="manage"?"Client releases":officeTitles[route]||"Private practice";
+  el("practice-office-group").hidden=!isAuthor;
+  el("practice-review-group").hidden=true;
+  el("practice-client-group").hidden=!ready||!["client","review_operator"].includes(role);
+  el("practice-scope").hidden=!ready||scope!=="review";
+  el("practice-nav-mode").textContent=clientView?"Client access":"Attorney workspace";
+  const activeRoute=route==="matter"?"matters":route;
+  for(const node of navDialog.querySelectorAll("[data-section]")){
+    if(node.dataset.section===activeRoute)node.setAttribute("aria-current","page");else node.removeAttribute("aria-current");
+  }
+  syncPracticeNav();
 }
 function signedOut(message=""){
   ++epoch;closeOffice();officeData=null;state={state:"signed_out"};scope="";role="";nav();
@@ -60,7 +105,7 @@ function signedOut(message=""){
     '<section class="auth-panel"><h2>Sign in</h2><form id="login-form"><label>Email address<input type="email" name="email" autocomplete="username" required maxlength="254"></label><label>Password<input type="password" name="password" autocomplete="current-password" required maxlength="512"></label><button class="primary" type="submit">Sign in</button><output id="portal-message" role="status"></output></form><p class="fine">Only approved accounts can access private practice records.</p></section>';
   status(message,!!message);
 }
-const notice=()=>scope==="review"?'<div class="review-notice">Authorized review account · fictional records only. Changes persist on the server.</div>':"";
+const notice=()=>scope==="review"?'<p class="scope-note"><span aria-hidden="true">•</span> Review account · fictional records only</p>':"";
 function errorScreen(message){
   content.innerHTML=intro("PRACTICE ACCESS",officeRoutes.has(view())||view()==="manage"?"Attorney workspace":"Client portal","Refresh your records before repeating any interrupted change.")+'<section class="auth-panel"><h2>Access could not be completed</h2><p>'+escape(message)+'</p><button class="primary" data-op="retry">Retry</button><output id="portal-message" role="status"></output></section>';
 }
@@ -87,7 +132,7 @@ async function records(token=++epoch){
   if(state?.state!=="ready")return;
   const route=view(),managing=route==="manage",isOffice=officeRoutes.has(route);
   nav();
-  content.innerHTML=intro(isOffice?"PRIVATE OFFICE":managing?"ATTORNEY RELEASE CONTROL":"CONFIDENTIAL CLIENT ACCESS",isOffice?officeTitles[route]:managing?"Client releases":"Your matter updates","Retrieving authorized server records.")+notice()+'<p role="status">Retrieving your records…</p>';
+  content.innerHTML=intro("",isOffice?officeTitles[route]:managing?"Client releases":"Your matter updates","")+notice()+'<p class="records-loading" role="status">Retrieving records…</p>';
   if(isOffice){
     const {result}=await request(route==="matter"?"office.detail":"office",{scope,...(route==="matter"?{id:selected()}: {})});if(token!==epoch)return;
     officeData=normalizeOffice(result);content.innerHTML=renderOffice(officeData,route,selected(),notice());return;
@@ -103,7 +148,7 @@ async function records(token=++epoch){
   officeData=null;const rows=result;
   const next=rows.filter(x=>x.kind==="milestone"&&x.date&&x.date>=new Intl.DateTimeFormat("en-CA",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:"Asia/Manila"}).format(new Date())).sort((a,b)=>a.date.localeCompare(b.date))[0];
   const list=rows.filter(x=>x!==next);
-  content.innerHTML=intro("CONFIDENTIAL CLIENT ACCESS","Your matter updates","Your attorney’s expressly released records.")+notice()+
+  content.innerHTML=intro("","Your matter updates","Updates and documents released by counsel.")+notice()+
     (next?'<section class="next-date"><p class="eyebrow">NEXT CONFIRMED DATE</p><h2>'+escape(fmtDate(next.date))+'</h2><p>'+escape(next.title)+'</p><p>'+escape(next.body)+'</p></section>':"")+
     '<div class="section-head"><h2>Shared with you</h2><button class="text-button" type="button" data-op="refresh">Refresh</button></div><section class="release-list">'+(list.length?list.map(item).join(""):'<div class="empty"><h3>No '+(next?"other ":"")+'updates have been released.</h3><p>New approved records will appear here when counsel publishes them.</p></div>')+'</section><output id="portal-message" role="status"></output>';
 }
@@ -113,8 +158,7 @@ function manage(data){
   const cases=officeData.cases.filter(c=>c.stage==="engaged"&&c.recipient_id&&recipients.some(r=>r.id===c.recipient_id));
   const options=cases.map(c=>'<option value="'+escape(c.id)+'"'+(c.id===selected()?' selected':'')+'>'+escape(c.file_ref+" · "+c.title)+'</option>').join("");
   publishRequest=crypto.randomUUID();
-  content.innerHTML=intro("ATTORNEY RELEASE CONTROL","Client releases","Review and publish an exact, recipient-bound snapshot. Internal records are never published automatically.")+notice()+
-    '<p class="office-button-row"><a class="office-link" href="#office">Back to desk</a><a class="office-link" href="#matters">Open matter register</a></p>'+
+  content.innerHTML=intro("","Client releases","Approve exactly what each client may see.")+notice()+
     '<div class="manage-grid"><section class="publish-panel"><h2>Release a record</h2><form id="publish-form"><label>Engaged matter<select aria-label="Engaged matter" id="release-case" name="caseId" required><option value="">Choose matter</option>'+options+'</select></label><p id="release-recipient" class="office-form-note">Choose a matter to see its authorized recipient.</p>'+
     '<label>Type<select aria-label="Release type" name="kind" id="release-kind"><option value="update">Attorney update</option><option value="milestone">Confirmed date</option><option value="fee">Approved fee</option><option value="document">Approved document</option><option value="file">Approved uploaded file</option></select></label>'+
     '<label>Title<input name="title" required maxlength="160"></label><label>Message<textarea name="body" rows="4" required maxlength="10000"></textarea></label><div id="kind-fields"></div>'+
@@ -214,5 +258,5 @@ else if(op==="download"||op==="office-download"){
   }catch(err){if(err.status===401)signedOut(err.message);else{status(err.message,true);if(!el("portal-message"))errorScreen(err.message);}}
   finally{busy=false;if(b.isConnected)b.disabled=false;}
 });
-window.addEventListener("hashchange",()=>{if(state?.state==="ready"){closeOffice();normalizeRoute();records().catch(e=>e.status===401?signedOut(e.message):errorScreen(e.message));}else if(state?.state==="signed_out")signedOut();});
+window.addEventListener("hashchange",()=>{if(state?.state==="ready"){if(!desktopNav.matches)closePracticeNav();closeOffice();normalizeRoute();records().catch(e=>e.status===401?signedOut(e.message):errorScreen(e.message));}else if(state?.state==="signed_out")signedOut();});
 load();
