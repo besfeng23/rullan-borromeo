@@ -2,9 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createPortalService } from "../app/portal-service.mjs";
 import { Problem } from "../app/common.mjs";
+import { DOCUMENT_OPERATIONS } from "../app/portal-documents.mjs";
 const req = new Request("https://calibugan.vercel.app/api/client-portal");
 const cfg={origin:"https://calibugan.vercel.app",authUrl:"https://example.supabase.co",authKey:"test"};
-const user={actor:"aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",email:"signed-in@example.test",access:"test-access",stepup:true,factors:[]};
+const user={actor:"aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",email:"signed-in@example.test",access:"test-access",aal:"aal2",factors:[{id:"bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb",factor_type:"totp",status:"verified",friendly_name:"Personal authenticator"}]};
 const id="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
 function fixture({identity=user,enrolled=true,role="review_operator",name="Test",scope="review",clientAccess}={}){
  const calls=[];
@@ -39,18 +40,23 @@ test("current account uses verified email when its own display label is blank",a
  const {api}=fixture({name:"   "});
  assert.deepEqual((await api(req,{op:"state"})).account,{email:"signed-in@example.test",name:"signed-in@example.test"});
 });
-test("password sessions open both review interfaces without a second factor; scope remains enforced",async()=>{
- const {api,calls}=fixture({identity:{...user,stepup:false}});
- assert.equal((await api(req,{op:"state"})).state,"ready");
- assert.deepEqual((await api(req,{op:"client",scope:"review"})).result,[{kind:"update",body:"Approved"}]);
- await api(req,{op:"office",scope:"review"});
- assert.ok(calls.some(x=>x.op==="office"));
- await assert.rejects(api(req,{op:"client",scope:"live"}),e=>e.status===403);
- await assert.rejects(api(req,{op:"auth.enroll"}),e=>e.status===404);
- await assert.rejects(api(req,{op:"auth.mfa"}),e=>e.status===404);
+test("AAL1 and stale AAL2 sessions reveal only MFA bootstrap and cannot call any private operation",async()=>{
+ for(const identity of [{...user,aal:"aal1"},{...user,aal:"aal1",factors:[]},{...user,factors:[]},{...user,factors:[{...user.factors[0],factor_type:"phone"}]}]){
+  const {api,calls}=fixture({identity});
+  const state=await api(req,{op:"state",aal:"aal2",stepup:true,factors:user.factors});
+  assert.equal(state.state,"mfa_required");
+  assert.deepEqual(state.account,{email:user.email});
+  assert.deepEqual(Object.keys(state).sort(),["account","mfa","state"]);
+  assert.equal(state.mfa.stage,identity.factors.some(f=>f.factor_type==="totp")?"challenge":"enroll");
+  for(const scope of ["review","live"])for(const op of ["client","author","publish","revoke","document","office","office.action","office.detail","office.search","office.file","office.resource","office.export",...DOCUMENT_OPERATIONS])
+   await assert.rejects(api(req,{op,scope,aal:"aal2",stepup:true}),e=>e.status===403&&e.publicCode==="MFA_REQUIRED",op);
+  assert.ok(calls.every(x=>x.op==="enrolled"),"No private RPC, including access, may run before MFA");
+  await assert.rejects(api(req,{op:"auth.enroll"}),e=>e.status===404);
+  await assert.rejects(api(req,{op:"auth.mfa"}),e=>e.status===404);
+ }
 });
-test("password-authenticated clients cannot access attorney records",async()=>{
- const {api}=fixture({identity:{...user,stepup:false},role:"client"});
+test("MFA-authenticated clients cannot access attorney records",async()=>{
+ const {api}=fixture({role:"client"});
  assert.equal((await api(req,{op:"state"})).state,"ready");
  await api(req,{op:"client",scope:"review"});
  await assert.rejects(api(req,{op:"office",scope:"review"}),e=>e.status===403);
