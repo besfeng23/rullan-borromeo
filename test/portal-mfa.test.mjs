@@ -63,7 +63,7 @@ function fixture(options = {}) {
       factors.push({ id, factor_type: "totp", status: "unverified", friendly_name: body.friendly_name });
       await options.onEnrolled?.();
       if (enrollmentLost) { enrollmentLost = false; throw new Error("synthetic provider diagnostic"); }
-      return ok({ id, type: "totp", totp: { qr_code: qrCode, secret, uri } });
+      return ok({ id, type: "totp", totp: { qr_code: options.qrCode || qrCode, secret, uri } });
     }
     if (path.endsWith("/challenge")) {
       if (options.challengeError) return failed(options.challengeError.status, options.challengeError.code);
@@ -131,6 +131,26 @@ test("password, one-time enrollment, provider challenge and verified AAL2 comple
   assert.deepEqual(challenge.body, {});
   assert.deepEqual(verification.body, { challenge_id: "11111111-1111-4111-a111-111111111111", code: "123456" });
   assert.ok(f.calls.every(x => x.method !== "DELETE"));
+});
+
+test("provider-sized SVG enrollment is accepted while QR responses remain bounded at one MiB", async () => {
+  // Synthetic markup only: actual GoTrue output can exceed 400 KiB even for
+  // an ordinary email. No real provider QR, key or account is retained here.
+  const large = '<?xml version="1.0"?>\n<!-- synthetic provider-shaped SVG -->\n<svg xmlns="http://www.w3.org/2000/svg">' +
+    '<rect x="0" y="0" width="3" height="3"/>'.repeat(11000) + '</svg>';
+  assert.ok(large.length >= 406128 && large.length <= 1048576);
+  const f = fixture({ qrCode: large });
+  await f.signIn();
+  const before = f.cookie(), setup = await f.send("auth.mfa.enroll");
+  assert.equal(setup.qrCode.length, large.length);
+  assert.equal(setup.qrCode, large);
+  assert.equal(setup.state, "mfa_required");
+  assert.equal(f.cookie(), before, "A large QR still cannot elevate or change the session");
+  assert.equal((await f.send("state")).qrCode, undefined);
+  const bounded = fixture({ qrCode: '<svg>' + 'x'.repeat(1048576) + '</svg>' });
+  await bounded.signIn();
+  await assert.rejects(bounded.send("auth.mfa.enroll"), e => e.status === 503);
+  assert.equal((await bounded.send("state")).state, "mfa_required");
 });
 
 test("existing verified authenticators are challenged and cannot be replaced by a password-only session", async () => {
