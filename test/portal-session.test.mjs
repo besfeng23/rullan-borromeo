@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {authService,hasMfa} from "../app/portal-session.mjs";
-import {seal} from "../app/common.mjs";
+import {authService,hasMfa,readSession} from "../app/portal-session.mjs";
+import {seal,unseal} from "../app/common.mjs";
 const cfg={origin:"https://calibugan.vercel.app",authUrl:"https://example.supabase.co",authKey:"test",encryption:Buffer.alloc(32,7)};
 const uid="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
 const claims={iss:cfg.authUrl+"/auth/v1",sub:uid,aud:"authenticated",role:"authenticated",aal:"aal1",is_anonymous:false,exp:Math.floor(Date.now()/1000)+300};
@@ -40,4 +40,28 @@ test("verified profile metadata is display-only and identity claims remain autho
  assert.equal((await fallback.identify(req(claims))).displayName,"Fictional Full Name");
  const empty=authService(cfg,async()=>({ok:true,data:{...base,user_metadata:{display_name:"x".repeat(121)}}}));
  assert.equal((await empty.identify(req(claims))).displayName,"");
+});
+test("AAL1 cookies expire within 15 minutes and verified AAL2 within 1 hour, respecting both provider limits",async()=>{
+ const sessionId="cccccccc-cccc-4ccc-cccc-cccccccccccc",factorId="bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
+ for(const [aal,expiresIn,jwtSeconds,ceiling] of [
+  ["aal1",7200,7200,900],["aal1",120,7200,120],["aal1",3600,60,60],
+  ["aal2",7200,7200,3600],["aal2",120,7200,120],["aal2",3600,60,60],
+ ]){
+  const expiry=Math.floor(Date.now()/1000)+jwtSeconds;
+  const access=bearer({...claims,aal,session_id:sessionId,exp:expiry});
+  const a=authService(cfg,async url=>{
+   if(url.endsWith("/user"))return provider();
+   if(url.endsWith("/challenge"))return {ok:true,data:{id:"dddddddd-dddd-4ddd-dddd-dddddddddddd"}};
+   return {ok:true,data:{access_token:access,expires_in:expiresIn}};
+  });
+  const before=Date.now();
+  const result=aal==="aal1"?await a.action(req(claims),"auth.password",{email:"approved@example.test",password:"synthetic-only"}):
+   await a.action(req({...claims,session_id:sessionId}),"auth.mfa.verify",{factorId,code:"123456"});
+  const maxAge=Number(result.cookie.match(/Max-Age=(\d+)/)[1]);
+  const saved=unseal(cfg.encryption,readSession(result.cookie),cfg.origin);
+  assert.ok(maxAge<=ceiling&&maxAge>=ceiling-2,`${aal}: cookie respects shortest lifetime`);
+  assert.ok(saved.exp<=expiry*1000,"Encrypted session never outlives the provider JWT");
+  assert.ok(saved.exp>=before+maxAge*1000&&saved.exp<=Date.now()+maxAge*1000,"Cookie and encrypted expiry use the same bounded lifetime");
+  assert.equal(saved.access,access);
+ }
 });
