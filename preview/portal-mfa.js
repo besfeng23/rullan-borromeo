@@ -1,16 +1,20 @@
 const escape = value => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 const identifier = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const maxRawQrLength = 1024 * 1024;
+// The provider's ASCII SVG can expand to three URI characters per source
+// character. Keep the encoded form bounded too, including its MIME prefix.
+const maxQrDataUriLength = maxRawQrLength * 3 + 64;
 
 // Enrollment material stays in this page's memory and DOM. It is never a link,
 // a request to an image service, browser storage, or an automatically copied key.
 export function normalizeMfaEnrollment(value) {
   if (!value || !identifier.test(value.factorId || "") || typeof value.secret !== "string" ||
-      !/^[A-Z2-7]{16,256}={0,6}$/i.test(value.secret) || typeof value.qrCode !== "string" || value.qrCode.length > 600064)
+      !/^[A-Z2-7]{16,256}={0,6}$/i.test(value.secret) || typeof value.qrCode !== "string" || value.qrCode.length > maxQrDataUriLength)
     throw Error("Authenticator setup was incomplete. Cancel and sign in again to restart safely.");
   let qrCode = value.qrCode;
   // GoTrue's SVG encoder includes an XML declaration and generator comment.
   // Match its complete image envelope, keeping it inside a non-executable img.
-  if (qrCode.length <= 200000 && /^\s*(?:<\?xml\b[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(qrCode))
+  if (qrCode.length <= maxRawQrLength && /^\s*(?:<\?xml\b[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(qrCode))
     qrCode = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(qrCode);
   if (!/^data:image\/svg\+xml(?:;(?:charset=)?utf-8)?(?:;base64)?,/i.test(qrCode))
     throw Error("Authenticator setup was incomplete. Cancel and sign in again to restart safely.");
