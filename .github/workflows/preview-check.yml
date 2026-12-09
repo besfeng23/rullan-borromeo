@@ -32,6 +32,10 @@ jobs:
           node scripts/browser-check.mjs || status=1
           CALIBUGAN_QA_BROWSER=chromium node scripts/portal-completion-browser.mjs || status=1
           CALIBUGAN_QA_BROWSER=webkit node scripts/portal-completion-browser.mjs || status=1
+          CALIBUGAN_QA_BROWSER=chromium node scripts/portal-session-browser.mjs || status=1
+          CALIBUGAN_QA_BROWSER=webkit node scripts/portal-session-browser.mjs || status=1
+          CALIBUGAN_QA_BROWSER=chromium node scripts/public-inquiry-browser.mjs || status=1
+          CALIBUGAN_QA_BROWSER=webkit node scripts/public-inquiry-browser.mjs || status=1
           exit "$status"
       - name: Archive private screenshots and built preview
         if: always()

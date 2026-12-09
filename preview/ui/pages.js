@@ -1091,7 +1091,7 @@ export function publicPage(profile = {}, {reference = false} = {}) {
     ["03", "Establish the next step.", "A consultation and the terms of representation are arranged separately."],
   ];
   const questions = [
-    ["Can I book an appointment here?", reference ? "This page is not accepting live inquiries or bookings. The form saves only in your browser and does not contact the attorney." : "This page is not accepting live inquiries or bookings. Please use the contact channel agreed with counsel."],
+    ["Can I book an appointment here?", reference ? "This page is not accepting live inquiries or bookings. The form saves only in your browser and does not contact the attorney." : "You can send a consultation request for counsel to review. An appointment is confirmed separately after the initial review."],
     ["Should I upload my documents?", "No. Prepare a list of your documents and keep them confidential until an agreed channel is established."],
     ["How do I access case updates?", "Sign in with an approved account. Only records expressly released to that recipient can be opened."],
   ];
@@ -1116,14 +1116,14 @@ export function publicPage(profile = {}, {reference = false} = {}) {
             <p class="counsel-profession">Member of the Philippine Bar${approvedFirm ? " · " + esc(approvedFirm) : ""}</p>
             <div class="counsel-intro-rule"></div>
             <p class="counsel-lede">Every legal matter begins with understanding the circumstances, the people involved, and the next steps available.</p>
-            <div class="counsel-actions">${reference ? btn("Open inquiry form", "inquiry", "", true, "arrow") : '<a class="btn primary" href="#intake-preparation">Consultation information'+icon("arrow")+'</a>'} ${jump("How inquiries are reviewed", "intake-process")}</div>
-            <p class="counsel-disclaimer">${icon("lock")} <span>${reference ? "Not accepting live inquiries. Please do not enter confidential information." : "This page does not accept inquiries or bookings. Keep confidential details private."}</span></p>
+            <div class="counsel-actions">${reference ? btn("Open inquiry form", "inquiry", "", true, "arrow") : '<a class="btn primary" href="/consultation.html">Request a consultation'+icon("arrow")+'</a>'} ${jump("How inquiries are reviewed", "intake-process")}</div>
+            <p class="counsel-disclaimer">${icon("lock")} <span>${reference ? "Not accepting live inquiries. Please do not enter confidential information." : "Send only a brief outline. An appointment or engagement requires separate confirmation."}</span></p>
           </div>
           <aside class="counsel-entry" aria-label="Legal practice access">
             <p class="counsel-entry-kicker">CALIBUGAN / LEGAL DESK <span>01</span></p>
             <h2>A clear point<br>of contact.</h2>
             <div class="counsel-entry-links">
-              ${reference ? '<button type="button" data-act="public-jump" data-id="intake-preparation">' : '<a href="#intake-preparation">'}<span class="counsel-entry-number">01</span><span><strong>New to the practice</strong><small>Prepare for a first consultation</small></span>${icon("chevron")}${reference?"</button>":"</a>"}
+              ${reference ? '<button type="button" data-act="public-jump" data-id="intake-preparation">' : '<a href="/consultation.html">'}<span class="counsel-entry-number">01</span><span><strong>New to the practice</strong><small>Request a first consultation</small></span>${icon("chevron")}${reference?"</button>":"</a>"}
               <a ${reference ? 'href="/#client" data-act="surface" data-id="client"' : 'href="/portal.html#client"'}><span class="counsel-entry-number">02</span><span><strong>Existing client</strong><small>Review released case updates</small></span>${icon("chevron")}</a>
               <a ${reference ? 'href="/#today" data-act="surface" data-id="today"' : 'href="/portal.html#office"'}><span class="counsel-entry-number">03</span><span><strong>Attorney workspace</strong><small>Matters, docket and office records</small></span>${icon("chevron")}</a>
             </div>

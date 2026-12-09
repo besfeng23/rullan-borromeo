@@ -74,7 +74,7 @@ test("live attorney cannot grant itself client access through request fields or 
    await assert.rejects(api(req,{op:"document",scope:"live",id,client_access:true,membership:{role:"client"}}),e=>e.status===403);
    assert.ok(calls.every(x=>["enrolled","access"].includes(x.op)),"No recipient RPC may run without the server capability");
    await api(req,{op:"office",scope:"live"});
-   assert.equal(calls.at(-1).op,"office");
+   assert.deepEqual(calls.slice(-2).map(x=>x.op),["office","inquiries"]);
  }
  const client=fixture({scope:"live",role:"client",clientAccess:false});
  await client.api(req,{op:"client",scope:"live"});

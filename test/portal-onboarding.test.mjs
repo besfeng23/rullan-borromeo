@@ -107,7 +107,7 @@ test("email proof uses PKCE, a fixed return URL and protected origin-bound cooki
   assert.ok(started.cookie[0].includes("HttpOnly; Secure; SameSite=Lax"));
   assert.ok(!started.cookie[0].includes("Domain="));
   const safe = await f.service.api(req(started.cookie), { op: "auth.flow" });
-  assert.deepEqual(safe, { state: "email_requested", flow: "invitation", email: address, emailReady: true });
+  assert.deepEqual(safe, { state: "email_requested", flow: "invitation", email: address, emailReady: true, returnTo: "client" });
   assert.equal(JSON.stringify(safe).includes(flow.verifier), false);
   assert.equal(JSON.stringify(safe).includes(token), false);
   const otherOrigin = fixture({ cfg: { origin: "https://another.example" } });
@@ -131,7 +131,7 @@ test("callback issues only a bounded password proof and exchanges each provider 
   assert.equal(f.calls.some(x => x.type === "signIn"), false);
   await assert.rejects(f.service.api(req(start.cookie), { op: "auth.callback", code }), e => e.status === 401);
   const safe = await f.service.api(req(proof.cookie), { op: "auth.flow" });
-  assert.deepEqual(safe, { state: "set_password", flow: "recovery", email: address, emailReady: true });
+  assert.deepEqual(safe, { state: "set_password", flow: "recovery", email: address, emailReady: true, returnTo: "client" });
   f.advance(600001);
   assert.equal((await f.service.api(req(proof.cookie), { op: "auth.flow" })).state, "idle");
 });
@@ -227,4 +227,33 @@ test("profile save changes only own display metadata with provider readback", as
   const unapproved = fixture({ enrolled: false });
   await assert.rejects(unapproved.service.api(request, { op: "profile.save", displayName: "Fictional" }), e => e.status === 403);
   assert.equal(unapproved.calls.some(x => x.method === "PUT"), false);
+});
+
+
+test("recovery preserves only its sealed office/client destination through pending flow, callback and finish", async () => {
+  for (const [supplied, expected] of [["office", "office"], ["client", "client"], ["https://attacker.example", "client"], ["office/../../manage", "client"], [undefined, "client"]]) {
+    const f = fixture();
+    const started = await f.service.api(req(), { op: "auth.recovery.request", email: address, returnTo: supplied });
+    assert.equal(started.returnTo, expected);
+    assert.equal(opened(started.cookie, flowName).returnTo, expected);
+    const pending = await f.service.api(req(started.cookie), { op: "auth.flow", returnTo: "malicious" });
+    assert.equal(pending.returnTo, expected);
+    const proof = await f.service.api(req(started.cookie), { op: "auth.callback", code, returnTo: "malicious" });
+    assert.equal(proof.returnTo, expected);
+    assert.equal(opened(proof.cookie, proofName).returnTo, expected);
+    assert.equal((await f.service.api(req(proof.cookie), { op: "auth.flow" })).returnTo, expected);
+    const result = await f.service.api(req(proof.cookie), { op: "auth.recovery.finish", password: secret, returnTo: expected === "office" ? "client" : "office" });
+    assert.equal(result.returnTo, expected, "finish request cannot override verified flow navigation");
+    assert.equal(new URL(f.calls.find(x => x.url?.includes("/recover?")).url).searchParams.get("redirect_to"), cfg.origin + "/portal.html");
+  }
+});
+
+test("invitation navigation remains client even when an office destination is supplied", async () => {
+  const f = fixture();
+  const started = await f.service.api(req(), { op: "invitation.start", token, email: address, consent: true, returnTo: "office" });
+  assert.equal(started.returnTo, "client");
+  const proof = await f.service.api(req(started.cookie), { op: "auth.callback", code, returnTo: "office" });
+  const done = await f.service.api(req(proof.cookie), { op: "invitation.finish", password: secret, displayName: "Synthetic Client", consent: true, returnTo: "office" });
+  assert.equal(done.returnTo, "client");
+  assert.equal(f.calls.some(x => x.type === "invitation_accept"), true);
 });

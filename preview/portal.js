@@ -4,24 +4,37 @@ import {refreshButton,switchChevron,releaseIdentity,recipientAccess} from "/port
 import {uploadDocument,downloadDocument} from "/portal-transfer.js?v=24";
 import {accountPage,recoveryRequestPage,invitationPage,emailPendingPage,passwordSetupPage,invitationReadyPage} from "/portal-account.js?v=24";
 import {createRecoveryCopy} from "/portal-backup.js?v=24";
+import {createSessionSync} from "/portal-session-sync.js?v=25";
 const el=id=>document.getElementById(id);
 const content=el("portal-content");
 const escape=v=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
 const fmtDate=v=>{if(!v)return "";const d=new Date(v.length===10?v+"T12:00:00Z":v);return Number.isFinite(+d)?new Intl.DateTimeFormat("en-PH",{day:"numeric",month:"long",year:"numeric",timeZone:"Asia/Manila"}).format(d):""};
 const peso=n=>new Intl.NumberFormat("en-PH",{style:"currency",currency:"PHP"}).format(Number(n)/100);
 const intro=(k,t,p)=>'<div class="portal-intro">'+(k?'<p class="eyebrow">'+escape(k)+'</p>':"")+'<h1>'+escape(t)+'</h1>'+(p?'<p>'+escape(p)+'</p>':"")+'</div>';
+let sessionGeneration=0;
 const request=async(op,fields={})=>{
+  const generation=sessionGeneration;
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
   try{
     const response=await fetch("/api/client-portal",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({op,...fields}),signal:controller.signal});
     const data=await response.json().catch(()=>({}));
+    if(generation!==sessionGeneration){
+      // Auth responses can set a session or recovery-proof cookie after logout.
+      // Clear every obsolete cookie-writing response before a later page load.
+      if(response.ok&&["auth.password","invitation.signin","invitation.finish","auth.recovery.finish","auth.callback","auth.recovery.request","invitation.start"].includes(op))await logoutSession();
+      throw Object.assign(new Error("Your session changed. Sign in again."),{cancelled:true,sessionChanged:true});
+    }
     if(!response.ok)throw Object.assign(new Error(data.error||"Could not complete the request. Try again."),{status:response.status,code:data.code});
     return data;
   }catch(err){if(err.name==="AbortError")throw Error("The connection did not respond. Refresh before repeating any record change.");throw err;}
   finally{clearTimeout(timer);}
 };
 let state=null,scope="",role="",epoch=0,busy=false,officeData=null,publishRequest="",officeForm=null,restoreFocus=null,clientRecords=[],clientFilter="all";
-let transfer=null;
+let transfer=null,privateSuspended=false,restoredPage=false,revalidation=null,suspendedFocus=null;
+const privateUrls=new Set();
+const sessionNotice=document.createElement("p");
+sessionNotice.className="portal-wrap";sessionNotice.setAttribute("role","status");sessionNotice.hidden=true;
+sessionNotice.textContent="Checking your sign-in session…";el("portal-main").before(sessionNotice);
 const accessRoutes=new Set(["activate","recover"]);
 let accessFlow={state:"idle",flow:null,emailReady:false},invitationMode="existing",invitationToken="",createdInvitationUrl="",accessFresh=false;
 function clearAccountFlow(){
@@ -37,6 +50,12 @@ function consumeInvitationLink(){
 }
 const view=()=>{const v=location.hash.slice(1).split("/")[0];return officeRoutes.has(v)||v==="manage"||v==="account"||accessRoutes.has(v)?v:"client";};
 const selected=()=>location.hash.split("/")[1]||"";
+const recoveryReturnTo=()=>{
+  const explicit=selected();
+  if(accessFresh&&["office","client"].includes(explicit))return explicit;
+  if(accessFlow.flow==="recovery"&&accessFlow.returnTo)return accessFlow.returnTo==="office"?"office":"client";
+  return explicit==="office"?"office":"client";
+};
 const author=()=>["attorney","review_operator"].includes(role);
 const membership=()=>state?.memberships?.find(m=>m.scope===scope);
 const recipient=()=>recipientAccess(membership());
@@ -48,7 +67,8 @@ function normalizeRoute(){
 }
 function closeOffice(){
   const d=el("office-dialog");if(d?.open)d.close();
-  for(const input of d?.querySelectorAll('input[type="password"]')||[])input.value="";
+  el("office-form").reset();el("office-fields").replaceChildren();
+  el("office-dialog-title").textContent="Record";el("office-error").textContent="";
   officeForm=null;createdInvitationUrl="";document.documentElement.classList.remove("office-dialog-open");
   const trigger=restoreFocus;restoreFocus=null;if(trigger?.isConnected)trigger.focus();
 }
@@ -145,12 +165,82 @@ function nav(){
   }
   if(!["office","matters","docket","client"].includes(activeRoute))moreTrigger.setAttribute("aria-current","page");else moreTrigger.removeAttribute("aria-current");
   syncPracticeNav();
+  if(privateSuspended)maskPrivateSurfaces();
+}
+function maskPrivateSurfaces(){
+  for(const id of ["portal-main","practice-nav","office-dialog","mobile-practice-nav"]){el(id).hidden=true;el(id).inert=true;}
+  sessionNotice.hidden=false;
+}
+function revealSurfaces(){
+  privateSuspended=false;sessionNotice.hidden=true;
+  for(const id of ["portal-main","practice-nav","office-dialog","mobile-practice-nav"]){el(id).hidden=false;el(id).inert=false;}
 }
 function signedOut(message=""){
-  ++epoch;closeOffice();clearAccountFlow();officeData=null;clientRecords=[];clientFilter="all";state={state:"signed_out"};scope="";role="";nav();
+  if(view()==="account"&&author())history.replaceState(null,"","#office");
+  else if(accessRoutes.has(view()))history.replaceState(null,"","#"+(view()==="recover"?recoveryReturnTo():"client"));
+  ++epoch;++sessionGeneration;restoredPage=false;revalidation=null;suspendedFocus=null;if(transfer)transfer.cancelled=true;transfer=null;busy=false;publishRequest="";
+  for(const url of privateUrls)URL.revokeObjectURL(url);privateUrls.clear();
+  restoreFocus=null;closeOffice();clearAccountFlow();officeData=null;clientRecords=[];clientFilter="all";state={state:"signed_out"};scope="";role="";
+  revealSurfaces();nav();
   content.innerHTML=intro(officeRoutes.has(view())||view()==="manage"?"PRIVATE PRACTICE":"CONFIDENTIAL CLIENT ACCESS",officeRoutes.has(view())||view()==="manage"?"Attorney workspace":"Client portal","A private space for your legal matters. Sign in with your approved account.")+
-    '<section class="auth-panel"><h2>Sign in</h2><form id="login-form"><label>Email address<input type="email" name="email" autocomplete="username" required maxlength="254"></label><label>Password<input type="password" name="password" autocomplete="current-password" required maxlength="512"></label><button class="primary" type="submit">Sign in</button><output id="portal-message" role="status"></output></form><a class="office-link" href="#recover" data-account-start>Forgot your password?</a><p class="fine">Only approved accounts can access private practice records.</p></section>';
+    '<section class="auth-panel"><h2>Sign in</h2><form id="login-form"><label>Email address<input type="email" name="email" autocomplete="username" required maxlength="254"></label><label>Password<input type="password" name="password" autocomplete="current-password" required maxlength="512"></label><button class="primary" type="submit">Sign in</button><output id="portal-message" role="status"></output></form><a class="office-link" href="#recover/'+(officeRoutes.has(view())||view()==="manage"?'office':'client')+'" data-account-start>Forgot your password?</a><p class="fine">Only approved accounts can access private practice records.</p></section>';
   status(message,!!message);
+}
+function suspendSession({discard=false}={}){
+  if(state?.state!=="ready")return;
+  if(discard){signedOut();restoredPage=true;return;}
+  if(!privateSuspended)suspendedFocus=document.activeElement;
+  privateSuspended=true;maskPrivateSurfaces();
+}
+function revalidateSession({restored=false}={}){
+  if(revalidation)return revalidation;
+  if(restoredPage){restoredPage=false;return load();}
+  if(state?.state!=="ready")return;
+  suspendSession();
+  const generation=sessionGeneration,identity=JSON.stringify([state.account,state.memberships]);
+  revalidation=(async()=>{
+    try{
+      const received=await request("state");
+      if(generation!==sessionGeneration)return;
+      if(received.state!=="ready"){signedOut("Your session ended. Sign in again.");return;}
+      if(restored||JSON.stringify([received.account,received.memberships])!==identity){
+        signedOut();await load();return;
+      }
+      state=received;
+      if(document.visibilityState!=="hidden"){
+        const focus=suspendedFocus;suspendedFocus=null;revealSurfaces();nav();
+        if(focus?.isConnected&&focus.getClientRects().length)focus.focus({preventScroll:true});
+      }
+    }catch(error){if(generation===sessionGeneration)signedOut(error.status===401?"Your session ended. Sign in again.":"Your session could not be verified. Sign in again.");}
+    finally{if(generation===sessionGeneration)revalidation=null;}
+  })();
+  return revalidation;
+}
+const sessionSync=createSessionSync({
+  invalidate(kind){const wasPrivate=state?.state==="ready";signedOut(kind==="logout"?"You signed out in another tab.":"Your account changed in another tab. Sign in to continue.");if(kind==="changed"&&wasPrivate)void load();},
+  suspend:suspendSession,revalidate:revalidateSession,
+});
+function downloadBlob(blob,name){
+  const url=URL.createObjectURL(blob);privateUrls.add(url);
+  const a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
+  setTimeout(()=>{URL.revokeObjectURL(url);privateUrls.delete(url);},30000);
+}
+async function logoutSession(){
+  signedOut();sessionSync.publish("logout");
+  const generation=sessionGeneration,form=el("login-form");
+  busy=true;for(const input of form.elements)input.disabled=true;status("Signing out…");
+  try{
+    await request("auth.logout");
+    if(generation!==sessionGeneration)return;
+    sessionSync.publish("logout");status("Signed out.");
+  }catch(error){
+    if(generation!==sessionGeneration)return;
+    status("Your private records are hidden, but sign-out could not be confirmed. Retry sign out before leaving this device.",true);
+    const retry=document.createElement("button");retry.type="button";retry.className="secondary";retry.dataset.op="logout";retry.textContent="Retry sign out";
+    form.after(retry);
+  }finally{
+    if(generation===sessionGeneration){busy=false;for(const input of form.elements)input.disabled=false;}
+  }
 }
 const notice=()=>scope==="review"?'<p class="scope-note"><span aria-hidden="true">•</span> Review workspace · fictional records</p>':'<p class="scope-note scope-live"><span aria-hidden="true">•</span> Live practice</p>';
 function errorScreen(message){
@@ -160,7 +250,7 @@ function renderAccessFlow(){
   nav();
   if(!accessFresh&&accessFlow.state==="set_password")content.innerHTML=passwordSetupPage(accessFlow);
   else if(!accessFresh&&accessFlow.state==="email_requested")content.innerHTML=emailPendingPage(accessFlow);
-  else if(view()==="recover")content.innerHTML=recoveryRequestPage({email:state?.account?.email||accessFlow.email||"",emailReady:accessFlow.emailReady});
+  else if(view()==="recover")content.innerHTML=recoveryRequestPage({email:state?.account?.email||accessFlow.email||"",emailReady:accessFlow.emailReady,returnTo:recoveryReturnTo()});
   else content.innerHTML=invitationPage({available:!!invitationToken,emailReady:accessFlow.emailReady,mode:invitationMode,email:accessFresh?"":accessFlow.email||""});
 }
 async function loadAccessFlow(token=++epoch){
@@ -169,9 +259,10 @@ async function loadAccessFlow(token=++epoch){
   try{const result=await request("auth.flow");if(token!==epoch||view()!==route)return;accessFlow=result;renderAccessFlow();}
   catch(error){if(token===epoch&&view()===route)errorScreen(error.message);}
 }
-function afterAccountSignIn(result={}){
+function afterAccountSignIn(result={},returnTo="client"){
   clearAccountFlow();
-  const url=new URL(location.href);url.hash="client";
+  sessionSync.publish("changed");
+  const url=new URL(location.href);url.hash=returnTo==="office"?"office":"client";
   if(["live","review"].includes(result.scope))url.searchParams.set("scope",result.scope);
   history.replaceState(null,"",url);return load();
 }
@@ -202,7 +293,7 @@ async function records(token=++epoch){
   if(state?.state!=="ready")return;
   const route=view(),managing=route==="manage",isOffice=officeRoutes.has(route);
   nav();
-  if(route==="account"){officeData=null;content.innerHTML=accountPage(state.account);return;}
+  if(route==="account"){officeData=null;content.innerHTML=accountPage(state.account,author()?"office":"client");return;}
   if(accessRoutes.has(route)){await loadAccessFlow(token);return;}
   content.innerHTML=intro("",isOffice?officeTitles[route]:managing?"Client releases":"Your matter updates","")+notice()+'<div class="records-loading" role="status"><span class="loading-line"></span><span class="loading-line short"></span><p>Retrieving your records…</p></div>';
   if(isOffice){
@@ -270,6 +361,7 @@ el("workspace-scope").addEventListener("change",async e=>{
   if(busy||state?.state!=="ready"){chooser.value=scope;return;}
   const wanted=state.memberships.find(m=>m.scope===chooser.value&&["live","review"].includes(m.scope));
   if(!wanted||wanted.scope===scope){chooser.value=scope;return;}
+  const operationSession=sessionGeneration;
   busy=true;chooser.disabled=true;
   closePracticeNav();closeOffice();
   scope=wanted.scope;role=wanted.role;officeData=null;clientRecords=[];clientFilter="all";
@@ -287,7 +379,7 @@ el("workspace-scope").addEventListener("change",async e=>{
     if(epoch===navigationEpoch&&state?.state==="ready"){
       if(err.status===401)signedOut(err.message);else errorScreen(err.message);
     }
-  }finally{busy=false;chooser.disabled=false;}
+  }finally{if(operationSession===sessionGeneration)busy=false;chooser.disabled=false;}
 });
 function cancelOffice(){
   if(transfer?.kind==="upload"){transfer.cancelled=true;el("office-error").textContent="Stopping the transfer…";return;}
@@ -299,6 +391,7 @@ el("office-cancel").addEventListener("click",cancelOffice);
 el("office-form").addEventListener("submit",async e=>{
   e.preventDefault();if(busy||!officeForm)return;busy=true;
   const submit=el("office-submit"),error=el("office-error");submit.disabled=true;error.textContent="Saving…";
+  const operationSession=sessionGeneration;
   const form=officeForm,payload=Object.fromEntries(new FormData(e.target)),formScope=scope;
   let formEpoch=epoch;
   try{
@@ -319,7 +412,7 @@ el("office-form").addEventListener("submit",async e=>{
       }});
       payload.passphrase="";payload.confirmation="";e.target.reset();
       if(epoch!==formEpoch||active.cancelled)return;
-      const url=URL.createObjectURL(result.blob),a=document.createElement("a");a.href=url;a.download=result.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+      downloadBlob(result.blob,result.name);
       closeOffice();status("Encrypted recovery copy downloaded. Keep its passphrase separately.");return;
     }else if(form.action==="file.add"){
       const active={kind:"upload",cancelled:false};transfer=active;
@@ -338,28 +431,30 @@ el("office-form").addEventListener("submit",async e=>{
     if(err.cancelled){closeOffice();status(form.action==="case.backup"?"Recovery copy cancelled.":"Upload cancelled.");}
     else if(err.status===401)signedOut(err.message);else if(el("office-dialog").open)error.textContent=err.message;else errorScreen(err.message);
   }
-  finally{transfer=null;busy=false;submit.disabled=false;}
+  finally{if(operationSession===sessionGeneration){transfer=null;busy=false;}submit.disabled=false;}
 });
 document.addEventListener("submit",async e=>{
   const form=e.target;if(!["login-form","publish-form"].includes(form.id))return;
   e.preventDefault();if(busy)return;busy=true;
   const button=form.querySelector('button[type="submit"]');if(button)button.disabled=true;
+  const operationSession=sessionGeneration,formEpoch=epoch;
   const values=Object.fromEntries(new FormData(form));status("Processing…");
   try{
-    if(form.id==="login-form"){await request("auth.password",{email:values.email,password:values.password});form.reset();clearAccountFlow();await load();}
+    if(form.id==="login-form"){await request("auth.password",{email:values.email,password:values.password});form.reset();if(operationSession!==sessionGeneration||formEpoch!==epoch||!form.isConnected)return;clearAccountFlow();sessionSync.publish("changed");await load();}
     else{
       const c=officeData?.cases.find(x=>x.id===values.caseId);
       if(!c?.recipient_id)throw Error("Choose an engaged matter with an authorized recipient.");
       await request("publish",{scope,...values,kind:values.kind==="file"?"document":values.kind,recipient:c.recipient_id,requestId:publishRequest,confirmed:form.elements.confirmed.checked});
+      if(operationSession!==sessionGeneration||formEpoch!==epoch)return;
       await records();status("Release published and saved.");
     }
-  }catch(err){if(err.status===401&&form.id!=="login-form")signedOut(err.message);else status(err.message,true);}
-  finally{busy=false;if(button?.isConnected)button.disabled=false;}
+  }catch(err){if(operationSession!==sessionGeneration)return;if(err.status===401&&form.id!=="login-form")signedOut(err.message);else status(err.message,true);}
+  finally{values.password="";if(operationSession===sessionGeneration)busy=false;if(button?.isConnected)button.disabled=false;}
 });
 document.addEventListener("submit",async event=>{
   const form=event.target,kind=form.dataset.accountForm;if(!kind)return;
   event.preventDefault();if(busy||form.dataset.accountBlocked==="true")return;busy=true;
-  const formEpoch=epoch,formRoute=view(),current=()=>epoch===formEpoch&&view()===formRoute&&form.isConnected;
+  const operationSession=sessionGeneration,formEpoch=epoch,formRoute=view(),current=()=>epoch===formEpoch&&view()===formRoute&&form.isConnected;
   let passwordAttempted=false;
   const button=form.querySelector('[type="submit"]'),values=Object.fromEntries(new FormData(form));button.disabled=true;status("Processing…");
   try{
@@ -367,7 +462,7 @@ document.addEventListener("submit",async event=>{
       await request("profile.save",{displayName:values.displayName});if(!current())return;
       const nextEpoch=epoch+1;await load();if(epoch===nextEpoch&&view()===formRoute)status("Your name is saved.");
     }else if(kind==="recovery"){
-      const result=await request("auth.recovery.request",{email:values.email});if(!current())return;
+      const result=await request("auth.recovery.request",{email:values.email,returnTo:recoveryReturnTo()});if(!current())return;
       accessFlow={...result,email:values.email,emailReady:true};accessFresh=false;renderAccessFlow();
     }else if(kind==="invitation"){
       if(!invitationToken)throw Error("Reopen the original invitation link to continue.");
@@ -380,10 +475,10 @@ document.addEventListener("submit",async event=>{
       }
     }else if(kind==="password"){
       if(values.password!==values.confirmation)throw Error("The passwords do not match.");
-      const invited=form.dataset.flow==="invitation";
+      const invited=form.dataset.flow==="invitation",returnTo=invited?"client":recoveryReturnTo();
       passwordAttempted=true;
       const result=await request(invited?"invitation.finish":"auth.recovery.finish",{password:values.password,...(invited?{displayName:values.displayName,consent:form.elements.consent.checked}:{})});
-      form.reset();if(!current())return;await afterAccountSignIn(result);
+      form.reset();if(!current())return;await afterAccountSignIn(result,returnTo);
     }
   }catch(error){
     if(!current())return;
@@ -396,11 +491,11 @@ document.addEventListener("submit",async event=>{
       const next=document.createElement("p");next.className="auth-note";
       next.innerHTML=form.dataset.flow==="invitation"?
         'Reopen the original invitation and choose “I have an account” with your chosen password. If that password is rejected, verify your email again from that invitation. <a class="office-link" href="#client">Sign in</a>':
-        '<a class="office-link" href="#client">Sign in</a> · <a class="office-link" href="#recover" data-account-start>Start a new recovery request</a>';
+        '<a class="office-link" href="#'+recoveryReturnTo()+'">Sign in</a> · <a class="office-link" href="#recover/'+recoveryReturnTo()+'" data-account-start>Start a new recovery request</a>';
       form.append(next);
     }
   }finally{
-    busy=false;if(button.isConnected&&form.dataset.accountBlocked!=="true")button.disabled=false;
+    if(operationSession===sessionGeneration)busy=false;if(button.isConnected&&form.dataset.accountBlocked!=="true")button.disabled=false;
     if(!form.isConnected){for(const name of ["password","confirmation"])if(form.elements[name])form.elements[name].value="";}
     values.password="";values.confirmation="";
   }
@@ -425,8 +520,11 @@ document.addEventListener("click",async e=>{
   }
   const officeButton=e.target.closest("[data-office]");
   if(officeButton){if(!busy){try{openOffice(officeButton.dataset.office,officeButton.dataset.id,officeButton);}catch(err){status(err.message,true);}}return;}
-  const b=e.target.closest("[data-op],#logout");if(!b||busy)return;
+  const b=e.target.closest("[data-op],#logout");if(!b)return;
   const op=b.id==="logout"?"logout":b.dataset.op;
+  if(op==="logout"){await logoutSession();return;}
+  if(busy)return;
+  const operationSession=sessionGeneration;
   busy=true;b.disabled=true;
   const originalButton=b.innerHTML,operationScope=scope;
   let operationEpoch=epoch;
@@ -436,8 +534,7 @@ document.addEventListener("click",async e=>{
     return epoch===operationEpoch;
   };
   try{
-    if(op==="logout"){await request("auth.logout");signedOut();}
-    else if(op==="copy-invitation"){
+    if(op==="copy-invitation"){
       if(!createdInvitationUrl)throw Error("Create a new invitation to copy its link.");
       await navigator.clipboard.writeText(createdInvitationUrl);el("office-error").textContent="Private invitation copied. Share it only with the intended recipient.";
     }else if(op==="open-invitation"){
@@ -460,8 +557,7 @@ else if(op==="download"||op==="office-download"){
         status(progress.phase+"…");
       }});
       if(active.cancelled||epoch!==operationEpoch)return;
-      const url=URL.createObjectURL(blob);
-      const a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);status("Document downloaded.");
+      downloadBlob(blob,name);status("Document downloaded.");
     }else if(op==="google-remove"){
       const link=officeData?.links.find(x=>x.id===b.dataset.id);
       if(!link||!confirm("Remove this reference? The original Google file is unchanged."))return;
@@ -475,15 +571,15 @@ else if(op==="download"||op==="office-download"){
         const term=el(conflict?"conflict-term":"matter-term").value.trim();
         if(term.length<2)throw Error("Enter at least two characters.");
         const {result}=await request("office.search",{scope,term,exclude:conflict?b.dataset.id:null});
-        target.innerHTML=searchRows(result,conflict);
-      }catch(err){target.textContent=err.message;}
+        if(epoch===operationEpoch)target.innerHTML=searchRows(result,conflict);
+      }catch(err){if(epoch===operationEpoch)target.textContent=err.message;}
     }else if(op==="revoke"){
       if(!confirm("Revoke this release? The recipient will no longer be able to access it."))return;
       await request("revoke",{scope:operationScope,id:b.dataset.id,confirmed:true});
       if(await refreshCurrent())status("Release revoked.");
     }
   }catch(err){if(epoch!==operationEpoch)return;if(err.cancelled)status("Download cancelled.");else if(err.status===401)signedOut(err.message);else{status(err.message,true);if(!el("portal-message"))errorScreen(err.message);}}
-  finally{transfer=null;busy=false;if(b.isConnected){b.disabled=false;if(b.dataset.op==="cancel-download"){b.dataset.op=op;b.innerHTML=originalButton;}}}
+  finally{if(operationSession===sessionGeneration){transfer=null;busy=false;}if(b.isConnected){b.disabled=false;if(b.dataset.op==="cancel-download"){b.dataset.op=op;b.innerHTML=originalButton;}}}
 });
 document.querySelector(".skip").addEventListener("click",event=>{
   event.preventDefault();el("portal-main").focus({preventScroll:true});el("portal-main").scrollIntoView({block:"start"});
@@ -523,7 +619,7 @@ async function startPortal(){
     try{
       const result=await request("auth.callback",{code});if(token!==epoch)return;
       accessFlow={...result,emailReady:true};accessFresh=false;
-      const current=new URL(location.href);current.hash=accessFlow.flow==="invitation"?"activate":"recover";history.replaceState(null,"",current);renderAccessFlow();
+      const current=new URL(location.href);current.hash=accessFlow.flow==="invitation"?"activate":"recover/"+recoveryReturnTo();history.replaceState(null,"",current);renderAccessFlow();
     }catch(error){if(token!==epoch)return;await loadAccessFlow(token);if(token===epoch)status(error.message,true);}
     return;
   }

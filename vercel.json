@@ -30,7 +30,7 @@
       ]
     },
     {
-      "source": "/portal.html",
+      "source": "/(portal|consultation).html",
       "headers": [
         {
           "key": "Content-Security-Policy",

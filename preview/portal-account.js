@@ -1,15 +1,16 @@
 const e=v=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
 const heading=(title,copy)=>'<div class="portal-intro"><p class="eyebrow">PRIVATE PRACTICE</p><h1>'+e(title)+'</h1><p>'+e(copy)+'</p></div>';
+const returnDestination=v=>v==="office"?"office":"client";
 const message='<output id="portal-message" role="status"></output>';
 const passwordFields='<label>New password<input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="72" required aria-describedby="password-help"></label><p class="fine" id="password-help">Use at least 12 characters. A longer, memorable passphrase works well.</p><label>Confirm new password<input type="password" name="confirmation" autocomplete="new-password" minlength="12" maxlength="72" required></label>';
 
-export function accountPage(account={}){
+export function accountPage(account={},returnTo="client"){
   const name=account.displayName||account.name||"";
-  return heading("Account details","Choose how your name appears in this portal.")+'<section class="auth-panel"><form id="profile-form" data-account-form="profile"><label>Display name<input name="displayName" autocomplete="name" maxlength="80" required value="'+e(name===account.email?"":name)+'"></label><div class="account-email-detail"><span>Sign-in email</span><strong>'+e(account.email)+'</strong><p class="fine">Your name does not change your sign-in email or practice access.</p></div><button type="submit" class="primary">Save name</button>'+message+'</form><a class="office-link" href="#recover">Reset password</a></section>';
+  return heading("Account details","Choose how your name appears in this portal.")+'<section class="auth-panel"><form id="profile-form" data-account-form="profile"><label>Display name<input name="displayName" autocomplete="name" maxlength="80" required value="'+e(name===account.email?"":name)+'"></label><div class="account-email-detail"><span>Sign-in email</span><strong>'+e(account.email)+'</strong><p class="fine">Your name does not change your sign-in email or practice access.</p></div><button type="submit" class="primary">Save name</button>'+message+'</form><a class="office-link" href="#recover/'+returnDestination(returnTo)+'" data-account-start>Reset password</a></section>';
 }
 
-export function recoveryRequestPage({email="",emailReady=false}={}){
-  return heading("Reset your password","Use the email address linked to your approved account.")+'<section class="auth-panel">'+(emailReady?'<form id="recovery-form" data-account-form="recovery"><label>Email address<input type="email" name="email" autocomplete="username" maxlength="254" required value="'+e(email)+'"></label><button type="submit" class="primary">Send recovery email</button>'+message+'</form>':'<h2>Email recovery is not available yet.</h2><p class="auth-note">The practice’s email delivery has not been activated. Your existing password still works.</p>'+message)+'<a class="office-link" href="#client">Return to sign in</a></section>';
+export function recoveryRequestPage({email="",emailReady=false,returnTo="client"}={}){
+  return heading("Reset your password","Use the email address linked to your approved account.")+'<section class="auth-panel">'+(emailReady?'<form id="recovery-form" data-account-form="recovery"><label>Email address<input type="email" name="email" autocomplete="username" maxlength="254" required value="'+e(email)+'"></label><button type="submit" class="primary">Send recovery email</button>'+message+'</form>':'<h2>Email recovery is not available yet.</h2><p class="auth-note">The practice’s email delivery has not been activated. Your existing password still works.</p>'+message)+'<a class="office-link" href="#'+returnDestination(returnTo)+'">Return to sign in</a></section>';
 }
 
 export function invitationPage({available=false,emailReady=false,mode="existing",email=""}={}){
@@ -20,7 +21,7 @@ export function invitationPage({available=false,emailReady=false,mode="existing"
 }
 
 export function emailPendingPage(flow={}){
-  return heading("Check your email",flow.flow==="invitation"?"Continue from the verification link to finish setting up your account.":"If the account is eligible, a recovery email will let you choose a new password.")+'<section class="auth-panel"><h2>Continue in this browser</h2><p class="auth-note">Open the link from your email in this same browser. It is private and expires after a short time.</p>'+(flow.email?'<p class="auth-email">'+e(flow.email)+'</p>':'')+'<p class="fine">If it does not arrive, check your spam folder. A new request replaces the previous browser verification flow.</p><a class="office-link" data-account-start href="'+(flow.flow==="invitation"?'#activate':'#recover')+'">Back</a>'+message+'</section>';
+  return heading("Check your email",flow.flow==="invitation"?"Continue from the verification link to finish setting up your account.":"If the account is eligible, a recovery email will let you choose a new password.")+'<section class="auth-panel"><h2>Continue in this browser</h2><p class="auth-note">Open the link from your email in this same browser. It is private and expires after a short time.</p>'+(flow.email?'<p class="auth-email">'+e(flow.email)+'</p>':'')+'<p class="fine">If it does not arrive, check your spam folder. A new request replaces the previous browser verification flow.</p><a class="office-link" data-account-start href="'+(flow.flow==="invitation"?'#activate':'#recover/'+returnDestination(flow.returnTo))+'">Back</a>'+message+'</section>';
 }
 
 export function passwordSetupPage(flow={}){
