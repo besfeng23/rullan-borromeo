@@ -110,10 +110,16 @@ test("password sessions remain bound to the exact alias and use secure host-only
     await withEnvironment({}, async () => {
       const signed = await request(production, { body: { op: "auth.password", email: "approved@example.test", password: "synthetic-test-only" } });
       assert.equal(signed.statusCode, 200);
-      const cookie = signed.headers["Set-Cookie"];
+      const cookies = signed.headers["Set-Cookie"];
+      assert.equal(cookies.length, 3, "Password sign-in replaces the ordinary session and clears both verification cookies");
+      const cookie = cookies[0];
       assert.match(cookie, /^__Host-calibugan-portal=/);
-      assert.match(cookie, /; Path=\/; HttpOnly; Secure; SameSite=Lax;/);
-      assert.doesNotMatch(cookie, /Domain=/i);
+      for (const value of cookies) {
+        assert.match(value, /; Path=\/; HttpOnly; Secure; SameSite=Lax;/);
+        assert.doesNotMatch(value, /Domain=/i);
+      }
+      assert.match(cookies[1], /^__Host-calibugan-auth-flow=;.*Max-Age=0$/);
+      assert.match(cookies[2], /^__Host-calibugan-auth-proof=;.*Max-Age=0$/);
       const headers = { cookie: cookie.split(";")[0] };
       const sameHost = await request(production, { headers });
       assert.equal(sameHost.statusCode, 200);

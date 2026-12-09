@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { chromium } from "playwright";
 
 const origin = process.env.CALIBUGAN_QA_ORIGIN || "http://127.0.0.1:4173";
@@ -413,6 +414,9 @@ try {
  const securePage=await secureContext.newPage(); current=securePage;
  securePage.on("pageerror",error=>errors.push(error.message));
  let authenticated=false,releaseRows=[],caseRows=[],workRows=[],entryRows=[],fileRows=[],linkRows=[],officeFailure=false,delayedOfficeFailure=null;
+ const uploadRows=new Map();
+ const digest=bytes=>createHash("sha256").update(bytes).digest("hex");
+ const fileDescriptor=file=>file?.transfer==="chunks"?{name:file.name,mime:file.mime,transfer:"chunks",size:file.bytes,sha256:file.sha256,chunkSize:1048576,parts:Math.ceil(file.bytes/1048576)}:file;
  const mockAccount={email:"review@example.test",name:"QA reviewer"};
  let mockMemberships=[{scope:"review",role:"review_operator",name:mockAccount.name,client_access:false}];
  
@@ -429,7 +433,7 @@ try {
    if(b.op!=="state"&&!b.op.startsWith("auth.")){
      const member=mockMemberships.find(m=>m.scope===b.scope);
      const officeOp=b.op.startsWith("office")||["author","publish","revoke"].includes(b.op);
-     const recipientOp=["client","document"].includes(b.op);
+     const recipientOp=["client","document","document.part"].includes(b.op);
      const canAuthor=member&&["attorney","review_operator"].includes(member.role);
      const canReceive=member&&(member.role==="client"||(member.scope==="review"&&member.role==="review_operator")||(member.scope==="live"&&member.role==="attorney"&&member.client_access===true));
      if(!authenticated||!member||(officeOp&&!canAuthor)||(recipientOp&&!canReceive)){
@@ -446,6 +450,7 @@ try {
        if(["office","office.detail"].includes(b.op))data={result:{cases:b.op==="office.detail"?liveCaseRows.filter(c=>c.id===b.id):liveCaseRows,work:[],entries:[],files:[],links:[],activity:[],recipients:[{id:reviewId,name:member.name}]}};
        else if(b.op==="client")data={result:liveReleaseRows};
        else if(b.op==="author")data={result:{recipients:[{id:reviewId,name:member.name}],releases:liveReleaseRows}};
+       else if(b.op==="invitation.list")data={result:[]};
        else{
          await route.fulfill({status:400,contentType:"application/json",body:JSON.stringify({error:"Unexpected live-scope operation in this read-only UI fixture."})});
          return;
@@ -476,8 +481,30 @@ try {
      if(b.action==="google.remove")linkRows=linkRows.filter(x=>x.id!==p.id);
      data={result:{id:p.id}};
    }
-   else if(b.op==="office.file")data={result:fileRows.find(f=>f.id===b.id)};
-   else if(b.op==="document"){const rel=releaseRows.find(x=>x.id===b.id&&!x.revoked_at);data={result:rel?fileRows.find(f=>f.id===rel.fileId):null};}
+   else if(b.op==="invitation.list")data={result:[]};
+   else if(b.op==="office.upload.begin"){
+     if(!uploadRows.has(b.id))uploadRows.set(b.id,{...b,parts:new Map()});
+     const upload=uploadRows.get(b.id);
+     data={result:{id:b.id,state:fileRows.some(f=>f.id===b.id)?"complete":"uploading",chunkSize:1048576,size:upload.size,received:[...upload.parts.keys()]}};
+   }
+   else if(b.op==="office.upload.part"){
+     uploadRows.get(b.id).parts.set(b.index,Buffer.from(b.base64,"base64"));
+     data={result:{id:b.id,index:b.index,received:true}};
+   }
+   else if(b.op==="office.upload.complete"){
+     const upload=uploadRows.get(b.id),bytes=Buffer.concat([...upload.parts.entries()].sort((a,b)=>a[0]-b[0]).map(([,part])=>part));
+     assert.equal(bytes.length,upload.size);assert.equal(digest(bytes),upload.sha256);
+     if(!fileRows.some(f=>f.id===b.id))fileRows.push({id:b.id,case_id:upload.caseId,name:upload.name,mime:upload.mime,bytes:bytes.length,sha256:upload.sha256,transfer:"chunks"});
+     data={result:{id:b.id,state:"complete"}};
+   }
+   else if(b.op==="office.upload.cancel"){uploadRows.delete(b.id);data={result:{id:b.id,state:"cancelled"}};}
+   else if(b.op==="office.file")data={result:fileDescriptor(fileRows.find(f=>f.id===b.id))};
+   else if(b.op==="document"){const rel=releaseRows.find(x=>x.id===b.id&&!x.revoked_at);data={result:rel?fileDescriptor(fileRows.find(f=>f.id===rel.fileId)):null};}
+   else if(["office.file.part","document.part"].includes(b.op)){
+     const fileId=b.op==="office.file.part"?b.id:releaseRows.find(x=>x.id===b.id&&!x.revoked_at)?.fileId;
+     const part=uploadRows.get(fileId)?.parts.get(b.index);
+     data={result:part?{index:b.index,base64:part.toString("base64"),sha256:digest(part),bytes:part.length}:null};
+   }
    else if(b.op==="office.action"){
      const a=b.action,p=b.payload;
      if(a==="case.create")caseRows.push({id:p.id,recipient_id:p.recipient,file_ref:p.reference,title:p.title,category:p.category,parties:p.parties,summary:p.summary,stage:"pending_conflict"});
@@ -727,7 +754,7 @@ try {
  await securePage.getByRole("button",{name:"Revoke",exact:true}).click();
  await securePage.getByText("Revoked",{exact:true}).waitFor();
  await goPractice("Client portal");
- await securePage.getByText(/No updates have been released/).waitFor();
+ await securePage.getByRole("heading",{name:"No updates shared yet.",exact:true}).waitFor();
  await goPractice("Manage releases");
  await securePage.getByLabel("Engaged matter").selectOption(caseRows[0].id);
  await securePage.getByLabel("Release type").selectOption("file");
@@ -750,7 +777,7 @@ try {
  await order.getByRole("button",{name:"Revoke",exact:true}).click();
  await order.getByText("Revoked",{exact:true}).waitFor();
  await goPractice("Client portal");
- await securePage.getByText(/No updates have been released/).waitFor();
+ await securePage.getByRole("heading",{name:"No updates shared yet.",exact:true}).waitFor();
  stage="authenticated identity, workspace selection and role isolation (mock transport)";
  mockMemberships=[
    {scope:"live",role:"attorney",name:"QA live attorney",client_access:true},
@@ -775,7 +802,7 @@ try {
  assert.doesNotMatch(await securePage.locator("#portal-content").innerText(),/QA estate matter|Check filing deadline/);
  await openAccountMenu();
  assert.equal(await securePage.locator("#account-email").textContent(),mockAccount.email);
- assert.equal(await securePage.locator("#account-name").textContent(),"QA live attorney");
+ assert.equal(await securePage.locator("#account-name").textContent(),mockAccount.name,"The provider account name remains consistent when switching practice scope");
  assert.equal(await securePage.locator("#account-access").textContent(),"Attorney and client access");
  const workspaceSelector=securePage.getByRole("combobox",{name:"Workspace",exact:true});
  assert.equal(await workspaceSelector.inputValue(),"live");
@@ -830,10 +857,10 @@ try {
  await securePage.setViewportSize({width:390,height:844});
  await capture(securePage,"mobile-live-client-release");
  await chooseWorkspace("review");
- await securePage.getByText(/No updates have been released/).waitFor();
+ await securePage.getByRole("heading",{name:"No updates shared yet.",exact:true}).waitFor();
  assert.doesNotMatch(await securePage.locator("#portal-content").innerText(),/QA live client matter|Only live-scope approved content/);
  await securePage.reload();
- await securePage.getByText(/No updates have been released/).waitFor();
+ await securePage.getByRole("heading",{name:"No updates shared yet.",exact:true}).waitFor();
  assert.equal(new URL(securePage.url()).searchParams.get("scope"),"review");
  // This same principal loses the explicit capability: URL fields cannot restore it.
  mockMemberships=[{scope:"live",role:"attorney",name:"QA live attorney",client_access:false}];

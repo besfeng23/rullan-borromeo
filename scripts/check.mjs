@@ -11,7 +11,7 @@ async function walk(dir) {
 }
 const paths = (
   await Promise.all(
-    ["app", "preview", "demo", "scripts", "src", "web", "test"].map(walk),
+    ["api", "app", "preview", "demo", "scripts", "src", "web", "test"].map(walk),
   )
 )
   .flat()

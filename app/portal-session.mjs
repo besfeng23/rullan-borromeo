@@ -53,7 +53,11 @@ export function authService(cfg, provider = providerJson) {
       401,
       "Your session expired. Sign in again.",
     );
-    const result = await call("user", null, s.access);
+    return verifyAccess(s.access);
+  }
+  async function verifyAccess(access) {
+    requireThat(typeof access === "string" && access.length <= 16000, 401, "Invalid session.");
+    const result = await call("user", null, access);
     requireThat(
       result.ok && result.data.id && result.data.email_confirmed_at && result.data.is_anonymous !== true,
       401,
@@ -61,7 +65,7 @@ export function authService(cfg, provider = providerJson) {
     );
     let claims;
     try {
-      claims = JSON.parse(Buffer.from(s.access.split(".")[1], "base64url"));
+      claims = JSON.parse(Buffer.from(access.split(".")[1], "base64url"));
     } catch {
       throw new Problem(401, "Invalid session.");
     }
@@ -76,15 +80,20 @@ export function authService(cfg, provider = providerJson) {
       401,
       "Invalid session.",
     );
+    const metadata = result.data.user_metadata || {};
+    const suppliedName = [metadata.display_name, metadata.full_name].find(v =>
+      typeof v === "string" && v.trim().length > 0 && v.trim().length <= 120 && !/[\x00-\x1f\x7f]/.test(v));
     return {
       actor: result.data.id,
       email: email(result.data.email),
       verified: true,
-      access: s.access,
+      access,
+      displayName: suppliedName?.trim() || "",
     };
   }
   return {
     identify,
+    verifyAccess,
     async action(req, op, b) {
       requireThat(
         cfg.authUrl && cfg.authKey && cfg.encryption,
