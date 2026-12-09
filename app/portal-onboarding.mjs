@@ -1,11 +1,11 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { authService } from "./portal-session.mjs";
+import { authService, mfaState, requireMfa, sessionCookie, signInState } from "./portal-session.mjs";
 import { Problem, digest, email, providerJson, requireThat, seal, unseal, uuid, value } from "./common.mjs";
 
 export const onboardingOperations = new Set([
   "invitation.create", "invitation.list", "invitation.revoke", "invitation.signin",
   "invitation.start", "invitation.finish", "auth.callback", "auth.flow",
-  "auth.recovery.request", "auth.recovery.finish", "profile.save",
+  "auth.recovery.request", "auth.recovery.finish", "auth.proof.mfa.verify", "profile.save",
 ]);
 const flowName = "__Host-calibugan-auth-flow";
 const proofName = "__Host-calibugan-auth-proof";
@@ -73,6 +73,37 @@ export function createPortalOnboarding(cfg, { auth = authService(cfg), provider 
     requireThat(user.email === address, 401, "Verified email does not match.");
     return { user, cookie: result.cookie };
   }
+  const needsProofMfa = user => user.aal !== "aal2" && user.factors?.some(f => f.status === "verified");
+  function proofState(proof, user) {
+    const base = { flow: proof.kind, email: user.email, returnTo: returnDestination(proof.returnTo) };
+    if (!needsProofMfa(user)) return { state: "set_password", ...base };
+    const mfa = mfaState(user);
+    if (mfa.mfa.stage !== "challenge") throw publicProblem(503, "MFA_UNAVAILABLE", "The authenticator needed for this email verification is unavailable. Contact the practice.");
+    return { ...mfa, ...base };
+  }
+  async function proofIdentity(proof) {
+    const user = await auth.verifyAccess(proof.access);
+    requireThat(user.actor === proof.actor && user.email === proof.email, 401, "Verified identity changed. Start again.");
+    return user;
+  }
+  async function verifyProof(req, b) {
+    const proof = pending(req, proofName);
+    requireThat(proof, 401, "Verify your email again before continuing.");
+    const user = await proofIdentity(proof);
+    // Only a factor that was already verified may elevate an email proof. No
+    // enrollment or ordinary portal cookie is available from this ceremony.
+    requireThat(user.factors?.some(f => f.id === b.factorId && f.factor_type === "totp" && f.status === "verified"),
+      403, "Use an existing authenticator for this verified email.");
+    const elevated = await auth.verifyProofMfa(proof.access, { factorId: b.factorId, code: b.code });
+    requireThat(elevated.user.actor === proof.actor && elevated.user.email === proof.email &&
+      elevated.user.sessionId === user.sessionId, 401, "Verified identity changed. Start again.");
+    requireMfa(elevated.user);
+    const seconds = Math.floor((proof.exp - now()) / 1000);
+    requireThat(seconds > 0, 401, "Your email verification expired. Start again.");
+    const renewed = { ...proof, access: elevated.access };
+    return { ...proofState(renewed, elevated.user),
+      cookie: [cookie(proofName, seal(cfg.encryption, renewed, purpose(proofName)), seconds)] };
+  }
   const checkInvite = (hash, address, forEmail = false) => rpc("invitation_check", { v: hash, address, for_email: forEmail });
   async function startEmail(req, b, kind) {
     if (cfg.emailReady !== true) throw publicProblem(503, "EMAIL_NOT_READY", "Email verification is not available yet. An existing approved account can still sign in.");
@@ -109,8 +140,8 @@ export function createPortalOnboarding(cfg, { auth = authService(cfg), provider 
     requireThat(user.email === flow.email, 401, "Verified email does not match this request.");
     const nonce = randomBytes(32).toString("base64url");
     await rpc("finish_begin", { k: flow.kind, v: digest(nonce), invitation: flow.invitation }, user);
-    return { state: "set_password", flow: flow.kind, email: user.email, returnTo: returnDestination(flow.returnTo),
-      cookie: [cookie(flowName, "", 0), storeCookie(proofName,
+    return { ...proofState(flow, user),
+      cookie: [sessionCookie("", 0), cookie(flowName, "", 0), storeCookie(proofName,
         { kind: flow.kind, email: user.email, actor: user.actor, access: user.access, invitation: flow.invitation, nonce, returnTo: returnDestination(flow.returnTo) }, 600)] };
   }
   async function finish(req, b, kind) {
@@ -119,8 +150,8 @@ export function createPortalOnboarding(cfg, { auth = authService(cfg), provider 
     const secret = password(b.password);
     const name = kind === "invitation" ? displayName(b.displayName) : null;
     if (kind === "invitation") requireThat(b.consent === true, 400, "Accept the invitation to continue.");
-    const user = await auth.verifyAccess(proof.access);
-    requireThat(user.actor === proof.actor && user.email === proof.email, 401, "Verified identity changed. Start again.");
+    const user = await proofIdentity(proof);
+    if (needsProofMfa(user)) throw publicProblem(403, "AUTH_PROOF_MFA_REQUIRED", "Verify your existing authenticator before changing your password.");
     if (kind === "invitation") await checkInvite(proof.invitation, user.email);
     // Consume before the credential change. Any ambiguous provider outcome
     // requires a new email proof rather than replaying a password mutation.
@@ -135,22 +166,30 @@ export function createPortalOnboarding(cfg, { auth = authService(cfg), provider 
     requireThat(signed.user.actor === user.actor, 401, "Verified identity changed. Start again.");
     if (kind === "invitation") {
       const accepted = await rpc("invitation_accept", { v: proof.invitation, display: name, consent: true }, signed.user);
-      return { state: "signed_in", scope: accepted.scope, returnTo: "client", cookie: [signed.cookie, ...clearOnboardingCookies()] };
+      return { ...signInState(signed.user), scope: accepted.scope, returnTo: "client", cookie: [signed.cookie, ...clearOnboardingCookies()] };
     }
     requireThat(await rpc("enrolled", {}, signed.user) === true, 403, "This account has no approved practice access.");
-    return { state: "signed_in", returnTo: returnDestination(proof.returnTo), cookie: [signed.cookie, ...clearOnboardingCookies()] };
+    return { ...signInState(signed.user), returnTo: returnDestination(proof.returnTo), cookie: [signed.cookie, ...clearOnboardingCookies()] };
   }
   return {
+    async revokeProof(req) {
+      const proof = pending(req, proofName);
+      if (!proof) return;
+      const user = await proofIdentity(proof);
+      await authCall("logout?scope=local", {}, user.access);
+    },
     async api(req, b) {
       requireThat(b && typeof b === "object" && onboardingOperations.has(b.op), 404, "Unknown account action.");
       requireThat(cfg.authUrl && cfg.authKey && cfg.encryption, 503, "Account services are unavailable.");
       if (b.op === "auth.flow") {
         const proof = pending(req, proofName), flow = pending(req, flowName);
+        if (proof) return { ...proofState(proof, await proofIdentity(proof)), emailReady: cfg.emailReady === true };
         return { state: proof ? "set_password" : flow ? "email_requested" : "idle", flow: proof?.kind || flow?.kind || null,
           email: proof?.email || flow?.email || "", emailReady: cfg.emailReady === true,
           ...(proof || flow ? { returnTo: returnDestination((proof || flow).returnTo) } : {}) };
       }
       if (b.op === "auth.callback") return callback(req, b);
+      if (b.op === "auth.proof.mfa.verify") return verifyProof(req, b);
       if (b.op === "auth.recovery.request") return startEmail(req, b, "recovery");
       if (b.op === "invitation.start") return startEmail(req, b, "invitation");
       if (b.op === "auth.recovery.finish") return finish(req, b, "recovery");
@@ -161,9 +200,9 @@ export function createPortalOnboarding(cfg, { auth = authService(cfg), provider 
         await checkInvite(hash, address);
         const signed = await signIn(address, b.password);
         const accepted = await rpc("invitation_accept", { v: hash, display: name, consent: true }, signed.user);
-        return { state: "signed_in", scope: accepted.scope, returnTo: "client", cookie: [signed.cookie, ...clearOnboardingCookies()] };
+        return { ...signInState(signed.user), scope: accepted.scope, returnTo: "client", cookie: [signed.cookie, ...clearOnboardingCookies()] };
       }
-      const user = await enrolled(req);
+      const user = requireMfa(await enrolled(req));
       if (b.op === "profile.save") {
         const name = displayName(b.displayName);
         const result = await authCall("user", { data: { display_name: name } }, user.access, "PUT");

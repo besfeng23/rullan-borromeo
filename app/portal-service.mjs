@@ -1,4 +1,4 @@
-import { authService } from "./portal-session.mjs";
+import { authService, hasMfa, mfaState, requireMfa, signInState } from "./portal-session.mjs";
 import { DOCUMENT_OPERATIONS,documentAction,documentError,isChunkedDocument } from "./portal-documents.mjs";
 import { onboardingOperations,createPortalOnboarding,clearOnboardingCookies } from "./portal-onboarding.mjs";
 import { recoveryExport,recoveryError } from "./portal-recovery-bundle.mjs";
@@ -50,7 +50,7 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
   }
   async function identity(req) { return enrolled(await auth.identify(req)); }
   async function scoped(req, scope) {
-    const user=await identity(req);
+    const user=requireMfa(await identity(req));
     const memberships=await rpc(user,"access");
     const membership=Array.isArray(memberships)&&memberships.find(m=>m.scope===scope);
     requireThat(membership,403,"This account has no access to this practice.");
@@ -64,6 +64,7 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
       let user;
       try { user=await identity(req); }
       catch(e){ if(e.status===401) return empty(); throw e; }
+      if(!hasMfa(user))return mfaState(user);
       const memberships=await rpc(user,"access");
       requireThat(Array.isArray(memberships)&&memberships.length,403,"No approved practice access.");
       const name=user.displayName||memberships.find(m=>typeof m?.name==="string"&&m.name.trim())?.name.trim()||user.email;
@@ -73,17 +74,29 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
       const result=await auth.action(req,op,b);
       requireThat(result.cookie,401,"Sign-in was rejected.");
       const signed=new Request(cfg.origin,{headers:{cookie:result.cookie.split(";")[0]}});
-      await identity(signed);
-      return {state:"signed_in",cookie:[result.cookie,...clearOnboardingCookies()]};
+      const user=await identity(signed);
+      return {...signInState(user),cookie:[result.cookie,...clearOnboardingCookies()]};
     }
-    if(op==="auth.logout"){
+    if(op==="auth.logout"||op==="auth.mfa.cancel"){
       // Clear this application's session even if the identity provider is unavailable.
+      try { await onboarding.revokeProof(req); } catch {}
       try {
         const user=await auth.identify(req);
         await provider(cfg.authUrl+"/auth/v1/logout?scope=local",{method:"POST",headers:{apikey:cfg.authKey,Authorization:"Bearer "+user.access}});
       } catch {}
+      const result=await auth.action(req,"auth.logout",b);
+      return {...result,state:"signed_out",cookie:[result.cookie,...clearOnboardingCookies()]};
+    }
+    if(op==="auth.mfa.enroll"||op==="auth.mfa.verify"){
+      // Enrollment approval is checked before any factor mutation. AAL1 can
+      // reach only this bounded authentication branch, never practice RPCs.
+      await identity(req);
       const result=await auth.action(req,op,b);
-      return {...result,cookie:[result.cookie,...clearOnboardingCookies()]};
+      if(op==="auth.mfa.enroll")return result;
+      requireThat(result.cookie,401,"Authenticator sign-in could not be completed.");
+      const signed=new Request(cfg.origin,{headers:{cookie:result.cookie.split(";")[0]}});
+      requireMfa(await identity(signed));
+      return {state:"signed_in",cookie:[result.cookie,...clearOnboardingCookies()]};
     }
     requireThat(DOCUMENT_OPERATIONS.has(op)||["client","author","publish","revoke","document","office","office.action","office.detail","office.search","office.file","office.resource","office.export"].includes(op),404,"Unknown portal action.");
     requireThat(["review","live"].includes(b.scope),400,"Select a practice.");
