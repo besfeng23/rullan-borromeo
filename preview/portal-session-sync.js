@@ -25,6 +25,9 @@ export function createSessionSync({ invalidate, suspend, revalidate }, target = 
   const pagehide = () => suspend({ discard: true });
   const pageshow = event => { if (event.persisted) revalidate({ restored: true }); };
   target.addEventListener("storage", storage);
+  // WebKit subscribes this document to storage events only after its storage
+  // area is opened. Listening alone leaves the fallback disconnected.
+  try { target.localStorage.getItem(key); } catch { /* Foreground checks remain available. */ }
   target.addEventListener("focus", focus);
   target.document.addEventListener("visibilitychange", visibility);
   target.addEventListener("pagehide", pagehide);
