@@ -26,7 +26,7 @@ export async function recoveryExport(body, { membership, rpc, requireReviewHisto
     413, "This matter is too large for a complete recovery copy. No partial copy was created.");
   // A rollout with an older database must fail visibly instead of presenting
   // a pre-review export as complete. Only the server configuration sets this.
-  requireThat((!requireReviewHistory && process.env.CALIBUGAN_MATTER_REVIEW !== "true") || Object.hasOwn(result, "reviewHistory"),
+  requireThat((!requireReviewHistory && process.env.CALIBUGAN_MATTER_REVIEW !== "true") || result.reviewHistory?.version === 2,
     503, "The matter review history is unavailable. No partial copy was created.");
   try { validateRecoverySnapshot(result); }
   catch { throw new Problem(503, "The complete matter records could not be verified. No partial copy was created."); }

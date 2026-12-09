@@ -1,5 +1,12 @@
 // Local aggregate metrics only. No free text, names, timestamps or matter IDs.
-const methods = ["existing", "alternative", "calibugan"];
+const allMethods = ["existing", "alternative", "calibugan"];
+const reviewCounts = [
+  "correctionMinutes",
+  "propositionsChecked",
+  "unsupportedPropositions",
+  "assigneeConfirmed",
+  "ownerConfirmed",
+];
 const keys = [
   "completed",
   "elapsedMinutes",
@@ -42,12 +49,27 @@ const sum = (rows, key) => rows.reduce((n, row) => n + row[key], 0);
 export function evaluatePilot(data) {
   exact(data, ["version", "scenarios", "returnUse", "buyer"]);
   check(
-    data.version === 1 &&
+    (data.version === 1 || data.version === 2) &&
       Array.isArray(data.scenarios) &&
       data.scenarios.length > 0 &&
       data.scenarios.length <= 10000,
   );
-  exact(data.buyer, ["monthlyPriceCentavos", "response"]);
+  const extended = data.version === 2;
+  // A missing comparison is different from a failed attempt. Omit the
+  // alternative from the entire v2 file only if unavailable to the firm.
+  const methods =
+    extended && !Object.hasOwn(data.returnUse ?? {}, "alternative")
+      ? ["existing", "calibugan"]
+      : allMethods;
+  const buyerFacts = ["agreementSigned", "activated", "paymentCollected"];
+  exact(data.buyer, [
+    "monthlyPriceCentavos",
+    "response",
+    ...(extended ? buyerFacts : []),
+  ]);
+  if (extended)
+    for (const key of buyerFacts)
+      check(data.buyer[key] === null || typeof data.buyer[key] === "boolean");
   check(["yes", "no", "undecided", "not_asked"].includes(data.buyer.response));
   if (data.buyer.response === "not_asked")
     check(data.buyer.monthlyPriceCentavos === null);
@@ -74,7 +96,14 @@ export function evaluatePilot(data) {
   }
   const seen = new Set();
   for (const scenario of data.scenarios) {
-    exact(scenario, ["sequence", "affected", "unaffected", ...methods]);
+    exact(scenario, [
+      "sequence",
+      "affected",
+      "unaffected",
+      ...(extended ? ["actionsRequired"] : []),
+      ...methods,
+    ]);
+    if (extended) count(scenario.actionsRequired);
     count(scenario.sequence, 10000);
     check(scenario.sequence > 0 && !seen.has(scenario.sequence));
     seen.add(scenario.sequence);
@@ -82,7 +111,21 @@ export function evaluatePilot(data) {
     count(scenario.unaffected);
     for (const method of methods) {
       const row = scenario[method];
-      exact(row, keys);
+      exact(
+        row,
+        extended ? [...keys, ...reviewCounts, "assessment", "coached"] : keys,
+      );
+      if (extended) {
+        for (const key of reviewCounts) count(row[key]);
+        check(
+          ["reviewed", "abstained", "failed"].includes(row.assessment) &&
+            typeof row.coached === "boolean" &&
+            row.correctionMinutes <= row.effortMinutes &&
+            row.unsupportedPropositions <= row.propositionsChecked &&
+            row.assigneeConfirmed <= scenario.actionsRequired &&
+            row.ownerConfirmed <= row.assigneeConfirmed,
+        );
+      }
       check(typeof row.completed === "boolean");
       for (const key of keys.slice(1))
         count(row[key], key.endsWith("Centavos") ? 1e9 : 1e6);
@@ -98,6 +141,7 @@ export function evaluatePilot(data) {
   const matched = all.filter((s) => methods.every((m) => s[m].completed));
   const affected = sum(all, "affected"),
     unaffected = sum(all, "unaffected");
+  const required = extended ? sum(all, "actionsRequired") : null;
   const results = {};
   for (const method of methods) {
     const rows = all.map((s) => s[method]),
@@ -138,23 +182,63 @@ export function evaluatePilot(data) {
         ].map((key) => [key, median(matched.map((s) => s[method][key]))]),
       ),
     };
+    if (extended) {
+      const propositionsChecked = sum(rows, "propositionsChecked");
+      const unsupportedPropositions = sum(rows, "unsupportedPropositions");
+      const ownerConfirmed = sum(rows, "ownerConfirmed");
+      results[method].review = {
+        totalEffortMinutes: sum(rows, "effortMinutes"),
+        correctionMinutes: sum(rows, "correctionMinutes"),
+        propositionsChecked,
+        unsupportedPropositions,
+        unsupportedRate: rate(unsupportedPropositions, propositionsChecked),
+        abstained: rows.filter((r) => r.assessment === "abstained").length,
+        failed: rows.filter((r) => r.assessment === "failed").length,
+        coached: rows.filter((r) => r.coached).length,
+        actionsRequired: required,
+        assigneeConfirmed: sum(rows, "assigneeConfirmed"),
+        ownerConfirmed,
+        outstanding: required - ownerConfirmed,
+        followThroughRate: rate(ownerConfirmed, required),
+        independentlyCompleted: rows.filter(
+          (r, i) =>
+            !r.coached &&
+            r.completed &&
+            r.ownerConfirmed === all[i].actionsRequired,
+        ).length,
+      };
+    }
   }
-  const pairedDifferences = {};
-  for (const baseline of ["existing", "alternative"]) {
-    pairedDifferences[baseline] = Object.fromEntries(
-      [
-        "elapsedMinutes",
-        "effortMinutes",
-        "unbillableMinutes",
-        "corrections",
-      ].map((key) => [
-        key,
-        median(matched.map((s) => s.calibugan[key] - s[baseline][key])),
-      ]),
+  const pairedDifferences = (scenarios) =>
+    Object.fromEntries(
+      methods
+        .filter((m) => m !== "calibugan")
+        .map((baseline) => [
+          baseline,
+          Object.fromEntries(
+            [
+              "elapsedMinutes",
+              "effortMinutes",
+              "unbillableMinutes",
+              "corrections",
+              ...(extended ? ["correctionMinutes"] : []),
+            ].map((key) => [
+              key,
+              median(scenarios.map((s) => s.calibugan[key] - s[baseline][key])),
+            ]),
+          ),
+        ]),
     );
-  }
+  const independent = extended
+    ? matched.filter((s) =>
+        methods.every(
+          (m) => !s[m].coached && s[m].ownerConfirmed === s.actionsRequired,
+        ),
+      )
+    : [];
   return {
-    version: 1,
+    version: data.version,
+    ...(extended ? { comparisonMethods: methods } : {}),
     currency: "PHP",
     scenarios: all.length,
     completedByAll: matched.length,
@@ -162,10 +246,21 @@ export function evaluatePilot(data) {
     affected,
     unaffected,
     results,
-    medianCalibuganMinusBaseline: pairedDifferences,
+    medianCalibuganMinusBaseline: pairedDifferences(matched),
+    ...(extended
+      ? {
+          independentFollowThrough: {
+            completedByAll: independent.length,
+            medianCalibuganMinusBaseline: pairedDifferences(independent),
+          },
+        }
+      : {}),
     buyer: {
       monthlyPriceCentavos: data.buyer.monthlyPriceCentavos,
       response: data.buyer.response,
+      ...(extended
+        ? Object.fromEntries(buyerFacts.map((k) => [k, data.buyer[k]]))
+        : {}),
     },
   };
 }

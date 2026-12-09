@@ -47,7 +47,11 @@ export default async function handler(req,res){
     if(Buffer.byteLength(JSON.stringify(body))>3000000)throw new Problem(413,"Request too large.");
     const headers=new Headers();
     if(req.headers.cookie)headers.set("cookie",req.headers.cookie);
-    const request=new Request(cfg.origin+"/api/client-portal",{method:"POST",headers});
+    const lifetime=new AbortController();
+    // Stop external reads when the browser leaves. Database mutations retain their own idempotency receipts.
+    req.once?.("aborted",()=>lifetime.abort());
+    res.once?.("close",()=>{if(!res.writableEnded)lifetime.abort();});
+    const request=new Request(cfg.origin+"/api/client-portal",{method:"POST",headers,signal:lifetime.signal});
     const {cookie,...data}=await createPortalService(cfg).api(request,body);
     return reply(res,200,data,cookie);
   }catch(e){

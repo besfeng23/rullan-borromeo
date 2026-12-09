@@ -1,4 +1,5 @@
 import { mkdir, copyFile, cp, readdir, readFile, writeFile } from "node:fs/promises";
+import { gunzipSync } from "node:zlib";
 import { buildDemo } from "./build-demo.mjs";
 import { buildSample } from "./build-sample.mjs";
 import { publicPage } from "../preview/ui/pages.js";
@@ -40,6 +41,18 @@ for (const [source, asset] of [
   ["build/pdf.worker.min.mjs", "assets/pdf-worker.js"],
   ["LICENSE", "notices/PDFjs-Apache-2.0.txt"],
 ]) await copyFile("node_modules/pdfjs-dist/" + source, "dist/" + asset);
+// Build one static worker. Its CSP forbids connections and nested workers.
+// Neither font selection nor the OCR language may be supplied by a document.
+await cp("node_modules/pdfjs-dist/standard_fonts", "dist/assets/pdf-fonts", {recursive:true});
+const engine = await readFile("node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js", "utf8");
+const english = await readFile("node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz");
+const size = gunzipSync(english, {maxOutputLength: 6 * 1024 * 1024}).length;
+const wrapper = await readFile("scripts/order-ocr.js", "utf8");
+await writeFile("dist/assets/order-ocr.js", [
+  "// Calibugan. Tesseract.js-core with embedded English data. See /notices/OCR.txt.",
+  engine, 'const englishSize = ' + size + ';', 'const englishData = "' + english.toString("base64") + '";', wrapper,
+].join("\n"));
+await copyFile("node_modules/tesseract.js-core/LICENSE", "dist/notices/Tesseract-Apache-2.0.txt");
 console.log("Calibugan built in dist/.");
 
 // Permit only the protected production domain or the exact generated preview.

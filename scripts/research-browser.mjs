@@ -26,25 +26,30 @@ let failed=false;
 const call=async(op,b)=>{
  requests.push({op,b});
  if(op==="list")return {items:rows};
+ if(op==="official")return {code:b.code,title:"Synthetic rule, not a live authority",edition:"2024-11-26",retrievedAt:new Date().toISOString(),version:"a".repeat(64),sections:[{section:1,heading:"Coverage",body:"Placeholder for section one."},{section:2,heading:"Record checks",body:"This is a synthetic passage for checking an electronic record. "+"Long text. ".repeat(160)}]};
+ if(op==="capture"){rows.unshift({id:b.id,body:b.quote,title:"Synthetic public passage",locator:"Philippines · sec. 2 · edition 2024-11-26",kind:"authority",url:"https://elibrary.judiciary.gov.ph/thebookshelf/showdocs/11/99055",createdAt:new Date().toISOString()});return {id:b.id};}
  if(op==="add"){rows.unshift({...b,createdAt:new Date().toISOString()});return {id:b.id};}
  if(op==="draft"&&!failed){failed=true;throw new Error("Connection interrupted.");}
  if(op==="draft")return {id:b.id};
  throw new Error(op);
 };
 const caseId="5ef57cd7-2675-4c2a-b6dd-85115e7a2ebf";
-await mountResearch(document.querySelector("#panel"),{call,caseId,detail:{cases:[{id:caseId,stage:"engaged",file_ref:"REG-12",title:"Estate of Cruz",summary:"A short summary."}]},saveDraft:async()=>{},refresh:async()=>{}});
+await mountResearch(document.querySelector("#panel"),{call,caseId,detail:{entries:[{case_id:caseId,kind:"draft",id:"e428d1d7-7040-4cb4-8ecb-2b97850777fa",created_at:"2026-12-09",title:"Existing private draft",body:"Earlier counsel text."}],cases:[{id:caseId,stage:"engaged",file_ref:"REG-12",title:"Estate of Cruz",summary:"A short summary."}]},saveDraft:async()=>{},refresh:async()=>{}});
 </script></html>`;
 try {
   await mkdir(out, { recursive: true });
-  for (const width of [320, 390, 1280]) {
-    const page = await browser.newPage({ viewport: { width, height: 940 } });
+  for (const width of [320, 390, 820, 1280]) {
+    const page = await browser.newPage({
+      serviceWorkers: "block",
+      viewport: { width, height: 940 },
+    });
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     page.setDefaultTimeout(5500);
     await page.route("**/*", async (route) => {
       const url = new URL(route.request().url()),
         path = url.pathname;
-      if (url.origin !== "https://practice.test") return route.abort();
+      if (url.origin !== "http://127.0.0.1:28762") return route.abort();
       if (path === "/")
         return route.fulfill({
           status: 200,
@@ -52,7 +57,7 @@ try {
           body: sample,
         });
       if (
-        !/^\/(?:portal(?:-research)?\.(?:js|css)|fonts\/[a-z]+\.woff2)$/.test(
+        !/^\/(?:portal(?:-research|-authorities|-revisions)?\.(?:js|css)|fonts\/[a-z]+\.woff2)$/.test(
           path,
         )
       )
@@ -66,7 +71,7 @@ try {
         body: await readFile("preview" + path),
       });
     });
-    await page.goto("https://practice.test/");
+    await page.goto("http://127.0.0.1:28762/");
     const btn = (name) => page.getByRole("button", { name, exact: true }),
       fit = async () =>
         assert.equal(
@@ -118,6 +123,65 @@ try {
     );
     assert.deepEqual(drafts[0], drafts[1]);
     assert.equal(drafts[0].b.sources.length, 2);
+    await page.getByText("Search official text", { exact: true }).click();
+    await btn("Retrieve official text").click();
+    await page
+      .getByLabel("Find words in this edition")
+      .fill("electronic record");
+    const section = page.getByLabel("Retrieved section", { exact: true });
+    await section.evaluate((el) => el.setSelectionRange(0, 61));
+    await btn("Use highlighted text").click();
+    assert.match(
+      await page.getByLabel("Continuous quotation").inputValue(),
+      /synthetic passage/,
+    );
+    await page.getByLabel(/I checked this passage/).check();
+    await btn("Check and save quotation").click();
+    await page.getByText("Synthetic public passage", { exact: true }).waitFor();
+    await page
+      .locator("[data-item]")
+      .filter({ hasText: "Synthetic public passage" })
+      .locator("[data-cite]")
+      .click();
+    await page
+      .getByText("Compare or revise a saved draft", { exact: true })
+      .click();
+    await page
+      .getByRole("combobox", { name: /Prior draft/ })
+      .selectOption({ index: 1 });
+    await btn("Start with earlier text").click();
+    await page
+      .getByLabel("Proposition supported by this passage")
+      .fill("This is a synthetic proposition.");
+    await btn("Build cited preparation note").click();
+    await page.getByText(/Confirm the proposition against/).waitFor();
+    await page.getByLabel(/I checked this proposition/).check();
+    await btn("Build cited preparation note").click();
+    await btn("Compare passages").click();
+    await page
+      .locator("[data-difference]")
+      .getByText(/synthetic proposition/)
+      .waitFor();
+    await fit();
+    assert.equal(
+      await page.locator(".matter-research").getAttribute("data-unsaved"),
+      "true",
+    );
+    await page.screenshot({
+      path: out + "/research-checked-" + engine + "-" + width + ".png",
+      fullPage: true,
+    });
+    await btn("Save private draft").click();
+    await page.getByText("Private draft saved.").waitFor();
+    const final = await page.evaluate(
+      () => window.requests.filter((r) => r.op === "draft").at(-1).b,
+    );
+    assert.equal(final.claims[0].confirmed, true);
+    assert.equal(final.parent, "e428d1d7-7040-4cb4-8ecb-2b97850777fa");
+    assert.equal(
+      await page.locator(".matter-research").getAttribute("data-unsaved"),
+      null,
+    );
     await fit();
     assert.deepEqual(errors, []);
     await page.close();

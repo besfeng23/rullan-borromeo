@@ -4,19 +4,20 @@ BEGIN;
 
 -- Only the owner-only wrapper below may call this projection. Keep the lists
 -- explicit so later access, credential or operational columns cannot leak.
-CREATE FUNCTION calibugan_portal.review_recovery_rows(s text, target uuid)
+CREATE OR REPLACE FUNCTION calibugan_portal.review_recovery_rows(s text, target uuid)
 RETURNS TABLE (collection text, evidence jsonb)
 LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,pg_temp AS $$
  SELECT 'matter_changes', to_jsonb(r) FROM (
   SELECT id, scope, owner_id, case_id, file_id, file_hash, locator, passage, uncertainty,
          work_id, prior_date, proposed_date, accepted_date, previous_summary, proposed_summary,
-         accepted_summary, prior_source, frame, status, version, rationale, task_id, created_at, decided_at
+         accepted_summary, prior_source, frame, status, version, rationale, task_id, created_at, decided_at,
+         source_channel, received_on, source_version, supersedes, deferrals
   FROM calibugan_portal.matter_changes WHERE scope=s AND owner_id=auth.uid() AND case_id=target
  ) r
  UNION ALL
  SELECT 'matter_findings', to_jsonb(r) FROM (
   SELECT id, scope, owner_id, case_id, change_id, kind, f.target, label, excerpt, reason,
-         resolution, resolved_at, replacement
+         resolution, resolved_at, replacement, connection, source
   FROM calibugan_portal.matter_findings f WHERE scope=s AND owner_id=auth.uid() AND case_id=$2
  ) r
  UNION ALL
@@ -49,10 +50,15 @@ LANGUAGE sql STABLE SECURITY INVOKER SET search_path=pg_catalog,pg_temp AS $$
 $$;
 REVOKE ALL ON FUNCTION calibugan_portal.review_recovery_rows(text,uuid) FROM PUBLIC,anon,authenticated;
 
-ALTER FUNCTION calibugan_portal.export_matter(text,uuid) RENAME TO export_matter_pre_review;
+DO $guard$
+BEGIN
+ IF to_regprocedure('calibugan_portal.export_matter_pre_review(text,uuid)') IS NULL THEN
+   ALTER FUNCTION calibugan_portal.export_matter(text,uuid) RENAME TO export_matter_pre_review;
+ END IF;
+END $guard$;
 REVOKE ALL ON FUNCTION calibugan_portal.export_matter_pre_review(text,uuid) FROM PUBLIC,anon,authenticated;
 
-CREATE FUNCTION calibugan_portal.export_matter(s text,target uuid) RETURNS jsonb
+CREATE OR REPLACE FUNCTION calibugan_portal.export_matter(s text,target uuid) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
 DECLARE
  result jsonb; history jsonb; tally jsonb; n bigint; nbytes bigint;
@@ -80,7 +86,7 @@ BEGIN
   FROM calibugan_portal.review_recovery_rows(s,target) GROUP BY collection
  ) q ON q.collection=k;
  result:=jsonb_set(result,'{counts,reviewRows}',to_jsonb(n)) ||
-   jsonb_build_object('reviewHistory',history||jsonb_build_object('version',1,'counts',tally));
+   jsonb_build_object('reviewHistory',history||jsonb_build_object('version',2,'counts',tally));
  IF octet_length(result::text)>2097152 THEN
   RAISE EXCEPTION 'Recovery metadata allowance exceeded' USING ERRCODE='PRB01';
  END IF;

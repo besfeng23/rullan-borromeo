@@ -39,7 +39,7 @@ export function validateRecoveryPassphrase(passphrase) {
     throw Error("Use a recovery passphrase of 12 to 1,024 characters. Leading and trailing spaces do not count toward the minimum.");
 }
 
-// Extension version 1 is sealed in the same AES-GCM metadata record. Only the
+// Both extension versions are sealed in the same AES-GCM metadata record. Only the
 // fixed evidence projection can enter a recovery copy. No live grant is copied.
 const reviewColumns = {
   matter_changes: "id scope owner_id case_id file_id file_hash locator passage uncertainty work_id prior_date proposed_date accepted_date previous_summary proposed_summary accepted_summary prior_source frame status version rationale task_id created_at decided_at",
@@ -50,12 +50,17 @@ const reviewColumns = {
   team_tasks: "id scope owner_id case_id assignee_id label due state report feedback version created_at updated_at",
   team_events: "id scope owner_id case_id actor_id action target_id version detail created_at",
 };
+const reviewAdditions = {
+  matter_changes: "source_channel received_on source_version supersedes deferrals",
+  matter_findings: "connection source",
+};
 function validateReviewHistory(snapshot) {
   const history = snapshot.reviewHistory, names = Object.keys(reviewColumns);
-  need(keys(history, ["version", "counts", ...names]) && history.version === 1 && keys(history.counts, names));
+  need(keys(history, ["version", "counts", ...names]) && [1, 2].includes(history.version) && keys(history.counts, names));
   let total = 0;
   for (const name of names) {
     const rows = history[name], columns = reviewColumns[name].split(" ");
+    if (history.version === 2 && reviewAdditions[name]) columns.push(...reviewAdditions[name].split(" "));
     need(Array.isArray(rows) && rows.length === history.counts[name]);
     total += rows.length;
     need(total <= 4096);
@@ -80,15 +85,52 @@ function validateReviewHistory(snapshot) {
   const files = new Map(snapshot.files.map(file => [file.id, file.sha256]));
   const records = new Map(snapshot.entries.map(entry => [entry.id, entry.kind]));
   const releases = ids(snapshot.releases);
+  const decisions = new Map(history.matter_changes.map(change => [change.id, change]));
+  const replaced = new Set(), deferralCounts = new Map();
   for (const row of history.matter_changes) {
     need(id(row.file_id) && files.get(row.file_id) === row.file_hash && digestPattern.test(row.file_hash));
     need(nullable(row.work_id, ref => work.has(ref)) && nullable(row.task_id, ref => tasks.has(ref)));
     need(["pending", "accepted", "corrected", "rejected"].includes(row.status) && Number.isSafeInteger(row.version) && row.version > 0);
     need(nullable(row.decided_at, date) && typeof row.locator === "string" && typeof row.passage === "string");
+    if (history.version === 2) {
+      need(["upload", "email", "hand", "other"].includes(row.source_channel));
+      need(nullable(row.received_on, d => date(d) && /^\d{4}-\d{2}-\d{2}$/.test(d)
+        && new Date(d).toISOString().slice(0, 10) === d));
+      need(nullable(row.source_version, x => str(x, 1, 240) && !/[\x00-\x1f\x7f]/.test(x)));
+      need(Array.isArray(row.deferrals) && row.deferrals.length < row.version);
+      for (const pause of row.deferrals) need(keys(pause, ["at", "reason"]) && date(pause.at) && str(pause.reason, 1, 3000));
+      deferralCounts.set(row.id, row.deferrals.length);
+      if (row.supersedes !== null) {
+        const old = decisions.get(row.supersedes);
+        need(old && old.id !== row.id && ["accepted", "corrected"].includes(old.status)
+          && old.work_id === row.work_id && old.accepted_date === row.prior_date);
+        if (["accepted", "corrected"].includes(row.status)) {
+          need(!replaced.has(old.id));
+          replaced.add(old.id);
+        }
+      }
+    }
+  }
+  // A successor may be referenced only in this matter. Reject cycles even
+  // when they would appear syntactically valid for repeated non-date changes.
+  if (history.version === 2) {
+    const verified = new Set();
+    for (const row of decisions.values()) {
+      const path = new Set();
+      for (let node = row; node && !verified.has(node.id); node = decisions.get(node.supersedes)) {
+        need(!path.has(node.id)); path.add(node.id);
+      }
+      for (const key of path) verified.add(key);
+    }
   }
   for (const row of [...history.matter_links, ...history.matter_findings]) {
     if (Object.hasOwn(row, "change_id")) {
       need(changes.has(row.change_id) && nullable(row.resolved_at, date));
+      if (history.version === 2) {
+        need(["explicit", "inferred", "uncertain"].includes(row.connection) && str(row.source, 0, 720)
+          && decisions.get(row.change_id).passage.includes(row.source));
+        if (row.connection === "inferred") need(row.source.trim() && typeof row.excerpt === "string" && row.excerpt.trim());
+      }
       need(nullable(row.replacement, ref => ["draft", "note"].includes(row.kind) && records.get(ref) === row.kind));
     } else need(work.has(row.work_id));
     const target = row.target;
@@ -109,13 +151,20 @@ function validateReviewHistory(snapshot) {
     } else if (row.command === "publish") {
       need(keys(r, ["id","changeId"]) && releases.has(r.id) && changes.has(r.changeId));
     } else if (row.command === "decide") {
-      need(keys(r, ["id", "status", "taskId"]) && changes.has(r.id) && ["accepted", "corrected", "rejected"].includes(r.status));
-      need(r.status === "rejected" ? r.taskId === null : tasks.has(r.taskId));
+      need(keys(r, ["id", "status", "taskId"]) && changes.has(r.id));
+      if (r.status === "deferred") {
+        need(history.version === 2 && r.taskId === null && deferralCounts.get(r.id) > 0);
+        deferralCounts.set(r.id, deferralCounts.get(r.id) - 1);
+      } else {
+        need(["accepted", "corrected", "rejected"].includes(r.status));
+        need(r.status === "rejected" ? r.taskId === null : tasks.has(r.taskId));
+      }
     } else {
       need(row.command === "resolve" && keys(r, ["id", "findingId", "replacement", "resolution"]) && changes.has(r.id));
       need(findings.has(r.findingId) && nullable(r.replacement, ref => records.has(ref)) && typeof r.resolution === "string");
     }
   }
+  for (const count of deferralCounts.values()) need(count === 0);
   for (const row of history.research_items)
     need(["matter", "authority", "template"].includes(row.kind) && nullable(row.retired_at, date) && typeof row.body === "string");
   for (const row of history.team_tasks)

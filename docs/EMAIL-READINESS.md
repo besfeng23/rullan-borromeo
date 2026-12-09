@@ -2,6 +2,8 @@
 
 The existing [invitation and recovery contract](CLIENT-ONBOARDING.md) remains in force. A verified existing account can accept a matter-specific invitation while email is disabled. The selected Supabase built-in sender restricts delivery to team members. A client's email address does not confer project membership.
 
+On 9 December 2026 the [provider guide](https://supabase.com/docs/guides/auth/auth-smtp) limited built-in delivery to project team members. The [rate limits](https://supabase.com/docs/guides/auth/rate-limits) allowed two Auth emails per project per hour across all email-sending endpoints. A practice client must never be granted project administration access to receive mail. Keep general signup and password recovery disabled while this sender remains selected. An externally capable sender requires an owner decision and separate inbox testing.
+
 ## Read-only checks
 
 Run `node scripts/check-email-readiness.mjs` from an authorized environment to read the canonical portal's anonymous admission check and its public `auth.flow` state. The script sends no cookies, email address or credential to the portal. It calls no signup, recovery or invitation action. A disabled portal exits with code 1. A transport error, missing private-cache protection or invalid response exits with code 2. An enabled portal exits with code 0 when the requested checks pass. This result says nothing about mail delivery.

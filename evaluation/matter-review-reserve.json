@@ -1,0 +1,115 @@
+{
+  "version": 1,
+  "origin": "Synthetic blind reserve authored by an engineering evaluator after the first set had been evaluated. No lawyer adjudication.",
+  "cases": [
+    {
+      "id": "reserve-01",
+      "text": "The pre-trial conference originally scheduled for 14 August 2028 is moved to 21 August 2028.",
+      "records": [
+        ["date","Pre-trial conference","2028-08-14"],
+        ["brief","The parties will attend pre-trial on 14 August 2028."],
+        ["task","Confirm the interpreter for the pre-trial conference."],
+        ["release","Please attend pre-trial with us on 14 August 2028."],
+        ["note","We paid the appraiser on 14 August 2028."],
+        ["task","Request a copy of the assessor’s map."]
+      ],
+      "affected": [0,1,2,3],
+      "newDate": "2028-08-21",
+      "reason": "The interpreter must be rebooked. The past payment and map request have no dependency."
+    },
+    {
+      "id": "reserve-02",
+      "text": "The monthly rental deposit is increased from ₱13,500 to ₱16,000 beginning next month.",
+      "records": [
+        ["brief","Each monthly rental deposit is ₱13,500."],
+        ["draft","I enclose the monthly rental deposit of ₱13,500."],
+        ["task","Arrange a recurring transfer for the monthly rental deposit."],
+        ["release","The separate filing expense of ₱13,500 was reimbursed."],
+        ["task","Schedule the inspection of rental premises."]
+      ],
+      "affected": [0,1,2],
+      "reason": "The recurring amount changes. Neither the premises nor a past expense is the deposit."
+    },
+    {
+      "id": "reserve-03",
+      "text": "The testimony of the accountant shall be taken by videoconference instead of in person.",
+      "records": [
+        ["task","Book a flight for the accountant to testify in court."],
+        ["brief","The accountant is to testify in person."],
+        ["release","Please bring the accountant to the courthouse to give testimony."],
+        ["draft","The auditor certified the accounts in the prior year."],
+        ["task","Photocopy the accountant's invoices for billing."]
+      ],
+      "affected": [0,1,2],
+      "reason": "The mode affects travel and attendance instructions. It does not change billing."
+    },
+    {
+      "id": "reserve-04",
+      "text": "Respondent shall submit an updated list of witnesses. The court defers ruling on the request for an extension.",
+      "records": [
+        ["task","Finalise the respondent's list of witnesses."],
+        ["brief","There is no direction to submit an updated witness list."],
+        ["draft","Respondent attaches the old list of witnesses."],
+        ["task","Check the inventory of assets."],
+        ["release","Your updated contact address has been received."]
+      ],
+      "affected": [0,1,2],
+      "needsReview": true,
+      "reason": "The list must be checked. A deferred ruling cannot be treated as an extension."
+    },
+    {
+      "id": "reserve-05",
+      "text": "The hearing is reset to 09/10/2028. All parties were furnished copies.",
+      "records": [
+        ["date","Hearing","2028-09-01"],
+        ["brief","The next hearing will take place on 1 September 2028."],
+        ["task","Reserve the hearing room for the video link."],
+        ["note","Copying charges were reimbursed."],
+        ["task","Reconcile petty cash."]
+      ],
+      "affected": [0,1,2],
+      "needsReview": true,
+      "reason": "The hearing needs review but the two possible replacement dates require inspection."
+    },
+    {
+      "id": "reserve-06",
+      "text": "The report of the commissioner was received on 20 January 2028 and placed on file.",
+      "records": [
+        ["date","Mediation","2028-01-20"],
+        ["brief","Commissioner's report already received on 20 January 2028."],
+        ["release","Our mediation session is on 20 January 2028."],
+        ["task","Reconcile attendance expenses."]
+      ],
+      "affected": [],
+      "reason": "This confirms a known receipt. It does not reschedule mediation or create additional obligations."
+    },
+    {
+      "id": "reserve-07",
+      "text": "The requirement for a sworn translation of the lease is dispensed with.",
+      "records": [
+        ["task","Hire an interpreter to prepare a sworn translation of the lease."],
+        ["brief","A sworn translation of the lease must accompany the reply."],
+        ["draft","Attached is the sworn translation of the lease for the court."],
+        ["release","We will arrange a sworn translation of the lease."],
+        ["note","The original lease remains in the vault."],
+        ["task","Verify the signature on the lease."]
+      ],
+      "affected": [0,1,2,3],
+      "reason": "The translation work and client expectation are affected. Signature verification and custody are separate."
+    },
+    {
+      "id": "reserve-08",
+      "text": "The hearing on 10 October 2028 is reset to [unreadable].",
+      "records": [
+        ["date","Hearing","2028-10-10"],
+        ["task","Notify the witnesses about the hearing."],
+        ["brief","The hearing is scheduled for 10 October 2028."],
+        ["draft","A separate fee was recorded on 10 October 2028."]
+      ],
+      "affected": [0,1,2],
+      "incompleteSource": true,
+      "needsReview": true,
+      "reason": "The old hearing and witness arrangements need review. The replacement cannot be certified."
+    }
+  ]
+}

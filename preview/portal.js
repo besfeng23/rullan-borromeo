@@ -13,9 +13,12 @@ const fmtDate=v=>{if(!v)return "";const d=new Date(v.length===10?v+"T12:00:00Z":
 const peso=n=>new Intl.NumberFormat("en-PH",{style:"currency",currency:"PHP"}).format(Number(n)/100);
 const intro=(k,t,p)=>'<div class="portal-intro">'+(k?'<p class="eyebrow">'+escape(k)+'</p>':"")+'<h1>'+escape(t)+'</h1>'+(p?'<p>'+escape(p)+'</p>':"")+'</div>';
 let sessionGeneration=0;
-const request=async(op,fields={})=>{
+const request=async(op,fields={},externalSignal)=>{
   const generation=sessionGeneration;
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
+  const cancel=()=>controller.abort();
+  if(externalSignal?.aborted)cancel();
+  else externalSignal?.addEventListener("abort",cancel,{once:true});
   try{
     const response=await fetch("/api/client-portal",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({op,...fields}),signal:controller.signal});
     const data=await response.json().catch(()=>({}));
@@ -28,10 +31,11 @@ const request=async(op,fields={})=>{
     if(!response.ok)throw Object.assign(new Error(data.error||"Could not complete the request. Try again."),{status:response.status,code:data.code});
     return data;
   }catch(err){
+    if(externalSignal?.aborted)throw Object.assign(Error("This request was cancelled."),{cancelled:true});
     if(err.name==="AbortError" || err instanceof TypeError)throw Error("Connection interrupted. Records may be incomplete. Refresh before repeating any change.");
     throw err;
   }
-  finally{clearTimeout(timer);}
+  finally{clearTimeout(timer);externalSignal?.removeEventListener("abort",cancel);}
 };
 let state=null,scope="",role="",epoch=0,busy=false,officeData=null,publishRequest="",officeForm=null,restoreFocus=null,clientRecords=[],clientFilter="all";
 let transfer=null,privateSuspended=false,restoredPage=false,revalidation=null,suspendedFocus=null;
@@ -378,10 +382,10 @@ async function records(token=++epoch){
   content.innerHTML=intro("",isOffice?officeTitles[route]:managing?"Client releases":"Your matter updates","")+notice()+'<div class="records-loading" role="status"><span class="loading-line"></span><span class="loading-line short"></span><p>Retrieving your records…</p></div>';
   const practiceScope=scope,chosen=selected(),generation=sessionGeneration;
   const current=()=>token===epoch && generation===sessionGeneration && practiceScope===scope && state?.state==="ready" && author();
-  const safeRequest=async(op,payload)=>{
+  const safeRequest=async(op,payload,signal)=>{
     if(!current())throw Error("Open the current matter again.");
     try{
-      const response=await request(op,{...payload,scope:practiceScope});
+      const response=await request(op,{...payload,scope:practiceScope},signal);
       if(!current())throw Error("Your workspace changed.");
       return response;
     }catch(error){
@@ -389,7 +393,7 @@ async function records(token=++epoch){
       throw error;
     }
   };
-  const call=async(group,action,payload)=>(await safeRequest("office."+group,{action,payload})).result;
+  const call=async(group,action,payload,signal)=>(await safeRequest("office."+group,{action,payload},signal)).result;
   if(isOffice&&["decisions","assignments","preparation"].includes(route)){
     if(!state.matterReview)throw Error("Matter review is not enabled for this deployment.");
     officeData=null;
@@ -475,7 +479,7 @@ el("workspace-scope").addEventListener("change",async e=>{
   const chooser=e.target;
   if(busy||state?.state!=="ready"){chooser.value=scope;return;}
   const wanted=state.memberships.find(m=>m.scope===chooser.value&&["live","review"].includes(m.scope));
-  if(!wanted||wanted.scope===scope){chooser.value=scope;return;}
+  if(!wanted||wanted.scope===scope||!canLeaveReview()){chooser.value=scope;return;}
   const operationSession=sessionGeneration;
   busy=true;chooser.disabled=true;
   closePracticeNav();closeOffice();
@@ -710,6 +714,7 @@ document.addEventListener("click",async e=>{
   const b=e.target.closest("[data-op],#logout");if(!b)return;
   const op=b.id==="logout"?"logout":b.dataset.op;
   if(op==="logout"){await logoutSession();return;}
+  if(op==="refresh"&&!canLeaveReview())return;
   if(busy)return;
   const operationSession=sessionGeneration;
   busy=true;b.disabled=true;
@@ -771,7 +776,21 @@ else if(op==="download"||op==="office-download"){
 document.querySelector(".skip").addEventListener("click",event=>{
   event.preventDefault();el("portal-main").focus({preventScroll:true});el("portal-main").scrollIntoView({block:"start"});
 });
-window.addEventListener("hashchange",async()=>{
+// Never retain a private draft on disk or hold a session open on an authentication change.
+const hasUnsavedReview=()=>state?.state==="ready"&&content.querySelector('.rv [data-unsaved="true"]');
+function canLeaveReview(){
+  if(!hasUnsavedReview())return true;
+  return window.confirm("Leave this page and discard unsaved changes?");
+}
+window.addEventListener("beforeunload",event=>{
+  if(hasUnsavedReview()){event.preventDefault();event.returnValue="";}
+});
+window.addEventListener("hashchange",async(event)=>{
+  if(!accessRoutes.has(view())&&!canLeaveReview()){
+    const previous=new URL(event.oldURL);
+    history.replaceState(null,"",previous.pathname+previous.search+previous.hash);
+    return;
+  }
   consumeInvitationLink();
   const navigationEpoch=++epoch;
   if(state?.state==="mfa_required"){nav();if(!el("mfa-heading"))renderMfa();return;}

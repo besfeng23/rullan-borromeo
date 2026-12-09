@@ -21,7 +21,8 @@ const migrations = ['calibugan_portal_schema.sql','calibugan_portal_enrollment_g
 // storage.objects is a metadata/body fixture, NOT a hosted Storage acceptance
 // test. Provider upload, info, signed URL and byte-range behavior are separate gates.
 describe('private object originals and scan quarantine · actual SQL under real roles',{concurrency:false},()=>{
- let pg, matter, legacyId, legacyRelease, chunkedId, maliciousId, maliciousRelease, cleanId, cleanRelease;
+ let pg, matter, legacyId, legacyRelease, chunkedId, maliciousId, maliciousRelease, cleanId, cleanRelease, beforeCopy;
+ const manifest = async()=> (await pg.query(await readFile('supabase/operations/calibugan_document_parity.sql','utf8'))).rows[0].parity;
  const legacyBytes=Buffer.from('%PDF-1.7\nRetained synthetic original\n%%EOF\n');
  const chunkedBytes=Buffer.concat([Buffer.from('%PDF-1.7\n'),Buffer.alloc(chunkSize+18,65)]);
  const maliciousBytes=Buffer.from('%PDF-1.7\nSynthetic test marker; no real malware\n%%EOF\n');
@@ -146,6 +147,10 @@ describe('private object originals and scan quarantine · actual SQL under real 
   await begin(chunkedId,chunkedBytes);
   for(let index=0;index<Math.ceil(chunkedBytes.length/chunkSize);index++)await office(ids.owner,'upload_part',[chunkedId,index,chunkedBytes.subarray(index*chunkSize,(index+1)*chunkSize).toString('base64')]);
   await office(ids.owner,'upload_complete',[chunkedId]);
+  await pg.exec("SET TIME ZONE 'UTC'");
+  beforeCopy=await manifest();
+  assert.equal(beforeCopy.fileCount,3);
+  assert.equal(beforeCopy.releaseCount,2);
   await pg.exec(await readFile('supabase/calibugan_private_object_documents.sql','utf8'));
   await pg.exec(await readFile('supabase/calibugan_document_scan_worker.sql','utf8'));
   for(const name of ['gateway','scanner','scanner2'])await pg.query('INSERT INTO calibugan_portal.document_principals(user_id,kind) VALUES($1,$2)',[ids[name],name==='gateway'?'gateway':'scanner']);
@@ -172,6 +177,8 @@ describe('private object originals and scan quarantine · actual SQL under real 
   await assert.rejects(office(ids.other,'object_migrate_prepare',[legacyId]),code('42501'));
   const original=await copyLegacy(legacyId,legacyBytes);
   const multipart=await copyLegacy(chunkedId,chunkedBytes);
+  assert.equal((await manifest()).manifestSha256,beforeCopy.manifestSha256,
+   'retained inline and chunked originals, records and releases match the pre-migration snapshot');
   assert.equal(await storageCount(ids.owner,original),0);assert.equal(await storageCount(ids.client,original),0);
   assert.equal(await actor(null,tx=>value(tx,'SELECT count(*)::int AS value FROM storage.objects'),{role:'anon',operation:'object.get_authenticated'}),0,'anonymous broad policies cannot bypass the private bucket boundary');
   await assert.rejects(rpc(ids.owner,'object_migrate_part',[original.leaseToken,0]),code('42501'));

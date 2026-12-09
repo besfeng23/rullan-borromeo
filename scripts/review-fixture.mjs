@@ -14,8 +14,9 @@ const afterLegacy = [
   'matter_team','matter_research','matter_review','review_recovery',
 ];
 // A real single-page text PDF so the same bytes can be inspected in browser tests.
-function sampleOrder(passage) {
-  const stream = 'BT /F1 11 Tf 48 750 Td (Fictional order - RTC-2025-102) Tj 0 -24 Td ('+passage+') Tj ET\n';
+export function sampleOrder(passage) {
+  const lines=passage.split(/(?<=\.) (?=Counsel shall)/);
+  const stream = 'BT /F1 11 Tf 48 750 Td (Fictional order - RTC-2025-102) Tj '+lines.map(line=>'0 -24 Td ('+line+') Tj').join(" ")+' ET\n';
   const objects=[
     '<< /Type /Catalog /Pages 2 0 R >>',
     '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',

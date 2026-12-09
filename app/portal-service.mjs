@@ -119,7 +119,7 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
     requireThat(authorRoles.has(membership.role),403,"Only an authorized release manager can perform this action.");
     if(["office.review","office.research","office.team"].includes(op)){
       requireThat(cfg.matterReview===true,403,"Matter review is not active in this environment.");
-      return {result:await matterCommand(b,{rpc:(name,args)=>rpc(user,name,args),env:process.env})};
+      return {result:await matterCommand(b,{rpc:(name,args)=>rpc(user,name,args),env:process.env,signal:req.signal})};
     }
     if(op==="author")return {result:await rpc(user,"author",{s:b.scope})};
     if(op==="office"){

@@ -189,8 +189,10 @@ export async function processClaim(job, {
         if (!(error instanceof ScannerError) || !error.retryable || attempt === 2) throw error;
       }
     }
-    failUnless(completion && typeof completion === "object", "provider_invalid");
-    return { jobId: job.jobId, outcome, completion };
+    failUnless(completion?.jobId === job.jobId && completion.outcome === outcome &&
+      typeof completion.reportSha256 === "string" && /^[a-f0-9]{64}$/.test(completion.reportSha256) &&
+      completion.fileId === job.fileId, "provider_invalid");
+    return { jobId: job.jobId, outcome, reason, completion };
   } finally {
     await lease.close();
   }

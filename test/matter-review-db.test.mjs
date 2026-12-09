@@ -227,7 +227,7 @@ describe('matter change review · migrated PostgreSQL with authenticated and ano
   test('a change-bound client release is explicit, current and safe to retry',async()=>{
     const current=await detail(), change=current.changes.find(x=>x.status==='corrected');
     const body='The revised date is confirmed. Please arrive fifteen minutes early.';
-    const p=command({changeId:change.id,expectedDate:change.accepted_date,recipient:client,body});
+    const p=command({changeId:change.id,expectedDate:change.accepted_date,recipient:client,recipientName:current.recipient.name,matterTitle:current.detail.cases[0].title,body});
     await assert.rejects(review('publish',{...p,confirmed:false}),code('42501'));
     await assert.rejects(review('publish',p,client),code('42501'));
     await assert.rejects(review('publish',p,other),code('42501'));

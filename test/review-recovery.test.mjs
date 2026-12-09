@@ -99,6 +99,24 @@ test("all scoped review records survive encrypted export and inert verification,
   assert.equal(restored.hostedDataChanged, false);
 });
 
+test("earlier decision archives remain readable while new exports require complete v2 evidence", async () => {
+  const source = await exportMatter(), h = source.reviewHistory;
+  assert.equal(h.version, 2);
+  for (const row of h.matter_changes) {
+    for (const key of ["source_channel","received_on","source_version","supersedes","deferrals"]) delete row[key];
+  }
+  for (const row of h.matter_findings) {
+    delete row.connection;
+    delete row.source;
+  }
+  assert.throws(() => validateRecoverySnapshot(source), /incomplete/);
+  h.version = 1;
+  assert.equal(validateRecoverySnapshot(source), source);
+  await assert.rejects(recoveryExport({ id: selected, scope: "live" }, {
+    membership: { scope: "live", role: "attorney" }, requireReviewHistory: true, rpc: async () => source,
+  }), e => e.status === 503);
+});
+
 test("ownership and MFA still apply even to a delegated user, with no access to old functions", async () => {
   for (const principal of [client, other]) await assert.rejects(exportMatter(principal), denied);
   await assert.rejects(exportMatter(owner, selected, "review"), denied);

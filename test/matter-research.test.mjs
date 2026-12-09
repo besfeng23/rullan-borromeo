@@ -57,7 +57,8 @@ const migrations = [
   "matter_research",
 ];
 const denied = (e) => e.code === "42501",
-  conflict = (e) => e.code === "23505" || e.code === "40001";
+  conflict = (e) =>
+    e.code === "23505" || e.code === "40001" || e.status === 409;
 describe(
   "Research • owner-only library, source checks and draft capture",
   { concurrency: false },
@@ -232,6 +233,64 @@ describe(
         );
       }
     });
+    test("direct research RPC calls cannot forge an official quotation or cite an unverified historical lookalike", async () => {
+      const forged = {
+        ...publicItem,
+        id: id(),
+        title: "Rule 13-A · A.M. No. 19-10-20-SC",
+        url: "https://elibrary.judiciary.gov.ph/thebookshelf/showdocs/11/99055",
+        locator:
+          "Philippines · sec. 1 · edition 2024-11-26 · text 3d246a902ec2bf9baea910f8820bfa6eba5ac69e58159792065a7b5762a03bbe",
+      };
+      await assert.rejects(
+        actor(
+          owner,
+          "SELECT calibugan_portal.research_check_text(NULL,NULL,NULL,NULL,NULL,NULL) AS result",
+        ),
+        denied,
+      );
+      for (const candidate of [
+        forged,
+        { ...forged, sectionText: forged.body },
+        { ...forged, url: publicItem.url },
+        { ...forged, locator: "Manual only" },
+      ]) {
+        await assert.rejects(run("add", candidate), (e) => e.code === "22023");
+      }
+      // Stand in for a row written before section checks were introduced.
+      await db.query(
+        "INSERT INTO calibugan_portal.research_items(id,scope,owner_id,origin_case,kind,title,locator,url,body) VALUES ($1,'live',$2,$3,'authority',$4,$5,$6,$7)",
+        [
+          forged.id,
+          owner,
+          matter,
+          forged.title,
+          forged.locator,
+          forged.url,
+          forged.body,
+        ],
+      );
+      assert.ok(
+        (await run("list", { caseId: matter })).items.some(
+          (item) => item.id === forged.id,
+        ),
+      );
+      const draft = {
+        caseId: matter,
+        id: id(),
+        title: "Unverified",
+        body: "Review.",
+        confirmed: true,
+        sources: [forged.id],
+      };
+      for (const sections of [undefined, { [forged.id]: forged.body }]) {
+        await assert.rejects(
+          run("draft", { ...draft, sectionTexts: sections }),
+          (e) => e.code === "22023",
+        );
+      }
+      await run("retire", forged);
+    });
     test("an editable cited draft receives immutable, authoritative footnotes and cannot publish", async () => {
       const draft = {
         id: id(),
@@ -271,8 +330,76 @@ describe(
       await run("retire", localItem);
       await run("retire", localItem);
       await assert.rejects(service("draft", { ...draft, id: id() }), conflict);
+      await assert.rejects(
+        run("draft", { ...draft, id: id() }),
+        (e) => e.code === "40001",
+      );
       await assert.rejects(service("add", localItem), conflict);
       assert.equal((await service("list", { caseId: matter })).items.length, 2);
+    });
+    test("counsel confirms a proposition for one selected authority and revisions keep the original in its own matter", async () => {
+      const claim = {
+        id: publicItem.id,
+        proposition: "Check the synthetic notice condition.",
+        confirmed: true,
+      };
+      const draft = {
+        caseId: matter,
+        id: id(),
+        title: "Synthetic issue",
+        body: "Inspect the full text.",
+        sources: [publicItem.id],
+        claims: [claim],
+        confirmed: true,
+      };
+      for (const bad of [
+        { ...claim, id: template.id },
+        { ...claim, confirmed: false },
+        { ...claim, proposition: "Missing\nline" },
+      ]) {
+        await assert.rejects(
+          service("draft", { ...draft, claims: [bad] }),
+          (e) => e.status === 400,
+        );
+      }
+      await assert.rejects(
+        run("draft", {
+          ...draft,
+          support: { [template.id]: "Unattached proposition" },
+        }),
+        (e) => e.code === "22023",
+      );
+      await service("draft", draft);
+      const revision = {
+        ...draft,
+        id: id(),
+        body: "Determine current applicability.",
+        claims: [],
+        parent: draft.id,
+      };
+      await assert.rejects(
+        service("draft", { ...revision, caseId: second }),
+        (e) => e.code === "40001",
+      );
+      await service("draft", revision);
+      const saved = async (key) =>
+        (
+          await db.query(
+            "select body from calibugan_portal.office_entries where id=$1",
+            [key],
+          )
+        ).rows[0].body;
+      assert.equal(
+        await saved(draft.id),
+        draft.body + citationAppendix([publicItem], draft.claims),
+      );
+      assert.equal(
+        await saved(revision.id),
+        revision.body +
+          citationAppendix([publicItem]) +
+          "\n\nRevision of draft " +
+          draft.id,
+      );
     });
     test("external review is off by default, only exact public excerpts leave, invented text is discarded, reservations cannot replay", async () => {
       let calls = 0,
@@ -435,8 +562,13 @@ test("only approved passages matching the current original can be cited, with co
       body: "Check witness availability.",
       confirmed: true,
       sources: [items[0].id],
+      frame: (await review("detail", { caseId })).frame,
     };
     await research("draft", d);
+    await assert.rejects(
+      research("draft", { ...d, id: id() }),
+      (e) => e.code === "40001",
+    );
     const written = (await review("detail", { caseId })).detail.entries.find(
       (row) => row.id === d.id,
     );

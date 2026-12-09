@@ -1,3 +1,9 @@
+import { officialMarkup, mountOfficial } from "./portal-authorities.js";
+import {
+  draftBody,
+  changedPassages,
+  insertEvidence,
+} from "./portal-revisions.js";
 // The editor and search term exist only for the lifetime of this authenticated
 // view. The server creates the immutable references section at save time.
 const labels = {
@@ -59,7 +65,7 @@ export function searchCollection(items, query) {
     .sort((a, b) => b.score - a.score)
     .map((hit) => hit.item);
 }
-export function citationAppendix(items) {
+export function citationAppendix(items, claims = []) {
   return items.length
     ? "\n\nSources and template" +
         items
@@ -75,6 +81,12 @@ export function citationAppendix(items) {
                 ? "\nApproved template"
                 : "\n“" + r.body + "”") +
               (r.url ? "\n" + r.url : "") +
+              (r.kind !== "authority"
+                ? ""
+                : claims.some((c) => c.id === r.id && c.confirmed)
+                  ? "\nCounsel’s stated proposition — " +
+                    claims.find((c) => c.id === r.id && c.confirmed).proposition
+                  : "\nTopic only. Counsel has not confirmed a proposition.") +
               "\nRecord " +
               r.id,
           )
@@ -127,7 +139,16 @@ export function preparationOutline(current, detail) {
 
 export async function mountResearch(
   root,
-  { call, caseId, detail, saveDraft, refresh },
+  {
+    call,
+    caseId,
+    detail,
+    saveDraft,
+    refresh,
+    frame,
+    incomplete = false,
+    current: isCurrent = () => true,
+  },
 ) {
   const current = detail?.cases?.find((row) => row.id === caseId);
   if (!current || current.stage !== "engaged") {
@@ -139,11 +160,19 @@ export async function mountResearch(
   block.className = "matter-research";
   block.setAttribute("aria-label", "Research and drafting");
   root.replaceChildren(block);
-  const here = () => block.isConnected && block.parentNode === root;
+  const here = () =>
+    block.isConnected && block.parentNode === root && isCurrent();
+  const drafts = (detail.entries || []).filter(
+    (r) => r.kind === "draft" && r.case_id === caseId,
+  );
+  let controller;
   block.innerHTML = `
+    <button type="button" data-stop hidden class="rs-text">Stop lookup</button>
     <div class="rs-layout">
       <section aria-label="Private collection">
         <h2>Sources</h2>
+        ${officialMarkup()}
+        <h3>Private collection</h3>
         <p class="rs-note">Search saved items and up to 12 recent reviewed passages from available originals. Check current law and the full text at the source.</p>
         <nav aria-label="Open official research sites">${external(library + "caseindex", "Case index")}${external(library + "thebookshelf/11", "Rules of Court")}${external(library + "thebookshelf/2", "Republic Acts")}</nav>
         <label>Search collection<input type="search" autocomplete="off" maxlength="120" placeholder="Title, passage or reference" data-query></label>
@@ -166,12 +195,27 @@ export async function mountResearch(
       <section aria-label="Private writing">
         <h2>Working draft</h2>
         <p class="rs-note">Only you can see this draft. Save before leaving. Nothing is sent to the client.</p>
+        <output class="rs-note" role="status" data-state></output>
+        ${incomplete ? '<p class="rs-error">This matter is incomplete. Review the full record before saving a preparation draft.</p>' : ""}
         <form autocomplete="off" data-draft>
+          <details data-revise ${drafts.length ? "" : "hidden"}><summary>Compare or revise a saved draft</summary>
+            <label>Prior draft<select data-parent><option value="">New draft</option>${drafts.map((r) => '<option value="' + escape(r.id) + '">' + escape(r.title) + " · " + escape(day(r.created_at)) + "</option>").join("")}</select></label>
+            <p class="rs-note">Selecting a prior draft links this revision to it. The earlier draft stays intact. Review and reattach current references separately.</p>
+            <div data-baseline hidden>
+              <button class="rs-text" type="button" data-copy-prior>Start with earlier text</button>
+              <details><summary>Read previous draft and references</summary><pre data-earlier></pre></details>
+              <button class="rs-text" type="button" data-compare>Compare passages</button>
+              <output data-difference role="status" class="rs-note"></output>
+            </div>
+          </details>
           <label>Draft title<input name="title" required maxlength="160" placeholder="For counsel’s review"></label>
           <label>Draft text<textarea name="body" required rows="10" maxlength="10000" spellcheck="false" placeholder="Set out the issue, the supporting record and the points still to verify."></textarea></label>
           <div class="rs-actions"><button class="rs-text" type="button" data-outline>Build preparation outline</button><button class="rs-text" type="button" data-brief>Insert matter summary</button></div>
           <div data-lines></div>
+          <div data-propositions></div>
+          <button class="rs-text" type="button" data-ground hidden>Build cited preparation note</button>
           <p data-link-note hidden class="rs-note">A cited order links this draft to its recorded docket date so later changes can flag it for review.</p>
+          <label data-reconcile class="rs-check" hidden><input type="checkbox"><span>References or propositions changed after drafting. I checked the text and removed unsupported claims.</span></label>
           <details data-preview hidden><summary>Review appended references</summary><pre></pre></details>
           <p class="rs-note" data-limit></p>
           <button type="submit" class="primary">Save private draft</button>
@@ -185,7 +229,7 @@ export async function mountResearch(
     results = get("[data-results]");
   const query = get("[data-query]"),
     count = get("[data-count]"),
-    msg = draft.querySelector("output"),
+    msg = draft.querySelector(":scope > output"),
     addMsg = add.querySelector("output");
   let offset = 0,
     items = [],
@@ -194,7 +238,128 @@ export async function mountResearch(
     addId = crypto.randomUUID(),
     locked = false,
     loaded = false;
+  let inserted;
   const ids = () => selected.map((item) => item.id);
+  const binding = () => JSON.stringify([ids(), claims()]);
+  const parent = get("[data-parent]"),
+    prior = () => drafts.find((d) => d.id === parent.value);
+  const change = () => {
+    const dirty = Boolean(
+      draft.elements.body.value ||
+      draft.elements.title.value ||
+      selected.length ||
+      parent.value ||
+      add.elements.title.value ||
+      add.elements.locator.value ||
+      add.elements.url.value ||
+      add.elements.body.value ||
+      get("[data-quote] [name=quote]").value,
+    );
+    if (dirty) block.dataset.unsaved = "true";
+    else delete block.dataset.unsaved;
+    get("[data-state]").textContent = dirty
+      ? "Unsaved work in this view. Save before leaving."
+      : "";
+  };
+  const claims = () =>
+    Array.from(block.querySelectorAll("[data-prop]"))
+      .map((el) => ({
+        id: el.dataset.prop,
+        proposition: el.querySelector("input[type=text]").value.trim(),
+        confirmed: el.querySelector("[type=checkbox]").checked,
+      }))
+      .filter((row) => row.proposition || row.confirmed);
+  function legalLinks() {
+    const known = claims();
+    get("[data-propositions]").innerHTML = selected
+      .filter((r) => r.kind === "authority")
+      .map((r) => {
+        const saved = known.find((v) => v.id === r.id);
+        return (
+          '<fieldset data-prop="' +
+          escape(r.id) +
+          '"><legend>' +
+          escape(r.title) +
+          '</legend><p class="rs-note">Leave empty for a topic reference. A matching passage alone does not establish legal support.</p><label>Proposition supported by this passage<input type="text" maxlength="380" value="' +
+          escape(saved?.proposition) +
+          '"></label><label class="rs-check"><input type="checkbox" ' +
+          (saved?.confirmed ? "checked" : "") +
+          "><span>I checked this proposition against the full authority, its scope and later treatment.</span></label></fieldset>"
+        );
+      })
+      .join("");
+  }
+  function validLinks() {
+    if (claims().some((c) => !c.proposition || !c.confirmed)) {
+      feedback(
+        msg,
+        "Confirm the proposition against its authority, or clear both fields for a topic reference.",
+        true,
+      );
+      return false;
+    }
+    return true;
+  }
+  get("[data-propositions]").oninput = (e) => {
+    if (e.target.type === "text")
+      e.target.closest("fieldset").querySelector("[type=checkbox]").checked =
+        false;
+  };
+  parent.onchange = () => {
+    get("[data-baseline]").hidden = !prior();
+    get("[data-earlier]").textContent = prior()?.body || "";
+    edited();
+  };
+  get("[data-copy-prior]").onclick = () => {
+    if (!prior()) return;
+    if (draft.elements.body.value.trim())
+      return feedback(
+        msg,
+        "Keep or save the current text before starting from a previous draft.",
+        true,
+      );
+    draft.elements.title.value = prior().title;
+    append(draftBody(prior().body));
+    feedback(
+      msg,
+      "Copied the earlier text. Recheck all claims, references and changed facts before saving.",
+    );
+  };
+  get("[data-compare]").onclick = () => {
+    if (!prior()) return;
+    const diff = changedPassages(
+        draftBody(prior().body),
+        draft.elements.body.value,
+      ),
+      out = get("[data-difference]");
+    out.innerHTML = diff.length
+      ? diff
+          .map(
+            (r) =>
+              "<strong>" + r.kind + "</strong><p>" + escape(r.text) + "</p>",
+          )
+          .join("")
+      : "No changed paragraphs in the draft body. Review references separately.";
+  };
+  get("[data-ground]").onclick = () => {
+    if (!validLinks() || !loaded || !selected.length) return;
+    if ((inserted && inserted !== binding()) || !get("[data-reconcile]").hidden)
+      return feedback(
+        msg,
+        "Review the earlier note before adding evidence again.",
+        true,
+      );
+    if (!append(insertEvidence(current, selected, claims()))) return;
+    inserted = binding();
+    if (!draft.elements.title.value)
+      draft.elements.title.value = (
+        "Preparation note · " + current.file_ref
+      ).slice(0, 160);
+    feedback(
+      msg,
+      "Check the draft against its sources. Unresolved questions still need counsel’s review.",
+    );
+  };
   function feedback(output, text, bad = false) {
     output.textContent = text;
     output.classList.toggle("rs-error", bad);
@@ -206,7 +371,7 @@ export async function mountResearch(
     get("[data-purpose]").textContent = template
       ? "Available in your other matters within this workspace. Use {{matter}} for the title and {{reference}} for the file number. Omit client details."
       : publicText
-        ? "Reusable in your other matters within this workspace. Cite a public Supreme Court, E-Library or Official Gazette page. Omit private annotations."
+        ? "Manual entry for other editions. Calibugan does not check quotations from these links. For supported editions use Search official text. Omit private annotations."
         : "Visible only in this matter. Identify the original document and the precise location of the passage.";
     get("[data-ref]").textContent = template
       ? "Firm approval reference and version"
@@ -232,12 +397,17 @@ export async function mountResearch(
       add.elements.confirmed.checked = false;
     addId = crypto.randomUUID();
     feedback(addMsg, "");
+    change();
   });
   function updateDraft() {
-    const appendix = citationAppendix(selected),
+    change();
+    get("[data-ground]").hidden = !selected.some((r) => r.kind !== "template");
+    const appendix =
+        citationAppendix(selected, claims()) +
+        (prior() ? "\n\nRevision of draft " + prior().id : ""),
       size = Array.from(draft.elements.body.value.trim() + appendix).length;
     get("[data-link-note]").hidden = !selected.some((r) => r.kind === "order");
-    get("[data-preview]").hidden = !selected.length;
+    get("[data-preview]").hidden = !selected.length && !prior();
     get("[data-preview] pre").textContent = appendix.trim();
     get("[data-lines]").innerHTML = selected
       .map(
@@ -258,9 +428,15 @@ export async function mountResearch(
       " of 10,000 characters including references.";
     get("[data-limit]").classList.toggle("rs-error", size > 10000);
     draft.querySelector('[type="submit"]').disabled =
-      size > 10000 || locked || (!loaded && selected.length > 0);
+      size > 10000 || locked || incomplete || (!loaded && selected.length > 0);
   }
-  function edited() {
+  function edited(e) {
+    if (!draft.elements.body.value.trim()) inserted = null;
+    const needsReview = Boolean(inserted && binding() !== inserted);
+    get("[data-reconcile]").hidden = !needsReview;
+    if (!needsReview || e?.target !== get("[data-reconcile] input"))
+      get("[data-reconcile] input").checked = false;
+    get("[data-difference]").replaceChildren();
     saveId = crypto.randomUUID();
     feedback(msg, "");
     updateDraft();
@@ -294,6 +470,7 @@ export async function mountResearch(
     const button = e.target.closest("[data-remove]");
     if (!button || locked) return;
     const [removed] = selected.splice(Number(button.dataset.remove), 1);
+    legalLinks();
     edited();
     render();
     if (removed.kind === "template")
@@ -320,7 +497,8 @@ export async function mountResearch(
             : "";
         return `<article data-item="${escape(r.id)}">
         <p class="rs-meta">${escape(labels[r.kind])} · ${escape(day(r.createdAt))}</p>
-        <h3>${escape(r.title)}</h3><p class="rs-note">${escape(r.locator)}</p>
+        <h3>${escape(r.title)}</h3>
+        ${r.kind === "authority" ? '<p class="rs-note">' + (r.locator.startsWith("Philippines · sec.") ? "Saving a new citation requires an edition and quotation check. Later treatment unverified." : "Manually recorded. Calibugan has not checked this quotation.") + "</p>" : ""}<p class="rs-note">${escape(r.locator)}</p>
         <details><summary>Read ${template ? "template" : "passage"}</summary>
           <blockquote>${escape(r.body)}</blockquote>
           ${r.assist && r.kind === "authority" ? '<label class="rs-check"><input type="checkbox" data-consent><span>I authorise Google Gemini to inspect only the public passage above for this request.</span></label><button type="button" class="secondary" data-highlight>Highlight a passage with Gemini</button><output role="status" class="rs-note"></output>' : ""}
@@ -378,9 +556,23 @@ export async function mountResearch(
     }
     updateDraft();
   }
-  async function action(output, callback) {
+  const stop = get("[data-stop]");
+  stop.onclick = () => {
+    controller?.abort();
+    stop.disabled = true;
+    stop.textContent = "Stopping…";
+  };
+  const observer = new MutationObserver(() => {
+    if (!here()) {
+      controller?.abort();
+      observer.disconnect();
+    }
+  });
+  observer.observe(document.body, { subtree: true, childList: true });
+  async function action(output, callback, cancellable = false) {
     if (locked || !here()) return;
     locked = true;
+    controller = new AbortController();
     block.setAttribute("aria-busy", "true");
     const controls = [
       ...block.querySelectorAll(
@@ -388,20 +580,29 @@ export async function mountResearch(
       ),
     ];
     for (const field of controls) field.disabled = true;
+    if (cancellable) {
+      stop.hidden = false;
+      stop.disabled = false;
+      stop.textContent = "Stop lookup";
+    }
     feedback(output, "Checking…");
     try {
-      await callback();
+      await callback(controller.signal);
     } catch (e) {
       if (here())
         feedback(
           output,
-          e.message ||
-            "The request could not be verified. Refresh and check before retrying.",
+          controller.signal.aborted
+            ? "Lookup stopped. No selection was added."
+            : e.message ||
+                "The request could not be verified. Refresh and check before retrying.",
           true,
         );
     } finally {
       if (here()) {
         locked = false;
+        stop.hidden = true;
+        controller = null;
         block.removeAttribute("aria-busy");
         for (const field of controls) field.disabled = false;
         purposeAfterAction();
@@ -479,6 +680,7 @@ export async function mountResearch(
         if (!draft.elements.title.value) draft.elements.title.value = r.title;
       }
       selected.push(r);
+      legalLinks();
       edited();
       render();
       feedback(
@@ -513,31 +715,62 @@ export async function mountResearch(
         return;
       }
       consent.checked = false;
-      await action(out, async () => {
-        const answer = await call("assist", {
-          caseId,
-          id: r.id,
-          requestId: crypto.randomUUID(),
-          confirmed: true,
-        });
-        if (!here()) return;
-        if (answer.id !== r.id || !r.body.includes(answer.quote))
-          throw Error("Unable to confirm this quotation.");
-        feedback(
-          out,
-          "Gemini suggests checking the " +
-            answer.focus +
-            " in “" +
-            answer.quote +
-            "”. Verify it in the full source.",
-        );
-      });
+      await action(
+        out,
+        async (signal) => {
+          const answer = await call(
+            "assist",
+            {
+              caseId,
+              id: r.id,
+              requestId: crypto.randomUUID(),
+              confirmed: true,
+            },
+            signal,
+          );
+          if (!here() || signal.aborted) return;
+          if (answer.id !== r.id || !r.body.includes(answer.quote))
+            throw Error("Unable to confirm this quotation.");
+          feedback(
+            out,
+            "Gemini suggests checking the " +
+              answer.focus +
+              " in “" +
+              answer.quote +
+              "”. Verify it in the full source.",
+          );
+        },
+        true,
+      );
     }
   };
+  mountOfficial({
+    get,
+    call,
+    action,
+    feedback,
+    here,
+    caseId,
+    reload,
+    change,
+    query,
+  });
   draft.onsubmit = (e) => {
     e.preventDefault();
     const title = draft.elements.title.value.trim(),
       body = draft.elements.body.value.trim();
+    if (!validLinks() || incomplete) return;
+    if (
+      !get("[data-reconcile]").hidden &&
+      !get("[data-reconcile] input").checked
+    )
+      return feedback(
+        msg,
+        "Check the changed citations against the draft first.",
+        true,
+      );
+    if (!loaded && selected.length)
+      return feedback(msg, "Check current availability before saving.", true);
     if (!title || !body) {
       feedback(msg, "A title and draft text are required.", true);
       return;
@@ -547,24 +780,38 @@ export async function mountResearch(
       return;
     }
     action(msg, async () => {
-      if (selected.length)
+      if (selected.length || prior() || frame)
         await call("draft", {
           caseId,
           id: saveId,
           title,
           body,
           sources: ids(),
+          claims: claims(),
+          ...(frame ? { frame } : {}),
+          ...(prior() ? { parent: prior().id } : {}),
           confirmed: true,
         });
       else await saveDraft({ title, body, id: saveId });
       if (!here()) return;
       draft.reset();
+      inserted = null;
+      get("[data-reconcile]").hidden = true;
       selected = [];
+      legalLinks();
+      get("[data-baseline]").hidden = true;
+      get("[data-earlier]").replaceChildren();
+      get("[data-difference]").replaceChildren();
       saveId = crypto.randomUUID();
       render();
       updateDraft();
       feedback(msg, "Private draft saved.");
-      await refresh();
+      if (!block.dataset.unsaved) await refresh();
+      else
+        feedback(
+          msg,
+          "Private draft saved. Save the other unsaved entries, then refresh to continue.",
+        );
     });
   };
   updateDraft();

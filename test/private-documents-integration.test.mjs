@@ -9,6 +9,9 @@ import { createScannerRepository } from "../services/document-scanner/src/reposi
 import { processClaim } from "../services/document-scanner/src/worker.mjs";
 import { createClamdClient } from "../services/document-scanner/src/clamd.mjs";
 
+import { assessDocuments } from "../scripts/check-document-readiness.mjs";
+import { createScannerMonitor } from "../services/document-scanner/src/monitor.mjs";
+
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 const ids = Object.fromEntries(["owner", "client", "other", "gateway", "scanner"].map((key, i) => [key, `74000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`]));
 const migrations = ["calibugan_portal_schema.sql", "calibugan_portal_enrollment_gate.sql",
@@ -140,6 +143,22 @@ function storageHttpFixture({ actor, rpc }) {
 
 test("private document pipeline integrates human MFA, AAL1 machines, Storage RLS, gateway, scanner worker and client revocation", { timeout: 120_000 }, async t => {
   const f = await databaseFixture(); t.after(() => f.db.close());
+  await f.db.exec("SET TIME ZONE 'UTC'");
+  const paritySql = await readFile("supabase/operations/calibugan_document_parity.sql","utf8");
+  const queueSql = await readFile("supabase/operations/calibugan_scan_health.sql","utf8");
+  async function operator(sql) {
+    return f.db.transaction(async tx => {
+      await tx.exec("SET TRANSACTION READ ONLY");
+      const rows = (await tx.query(sql)).rows;
+      assert.equal(rows.length, 1, "the trusted operator can observe one aggregate snapshot");
+      return Object.values(rows[0])[0];
+    });
+  }
+  for (const sql of [paritySql,queueSql]) {
+    for (const who of ["owner","client","scanner"]) {
+      await assert.rejects(f.actor(ids[who], tx=>tx.query(sql)), e=>e.code==="42501");
+    }
+  }
   const http = storageHttpFixture(f), ownerRpc = (name, body) => f.rpc(ids.owner, name, body), clientRpc = (name, body) => f.rpc(ids.client, name, body);
   const store = createPrivateDocumentStore(cfg, { auth: http.auth("gateway"), fetchImpl: http.fetch, provider: http.provider });
   const repository = createScannerRepository(cfg, { auth: http.auth("scanner"), fetchImpl: http.fetch });
@@ -182,7 +201,24 @@ test("private document pipeline integrates human MFA, AAL1 machines, Storage RLS
     await assert.rejects(ownerRpc("export_matter", { s: scope, target: matterId }), e => e.code === "PDS01");
     assert.deepEqual(await clientRpc("client", { s: scope }), []);
 
-    const job = await repository.claim(); assert.equal(job.fileId, fileId); assert.equal(job.objectId, stored.object_id); assert.equal(job.path, stored.object_path); assert.equal(job.parts.length, partCount);
+    const before = await operator(paritySql);
+    const waiting = await operator(queueSql);
+    assert.equal(waiting.queue.waiting, 1);
+    assert.equal(waiting.inventory.pending, 1);
+    assert.equal(waiting.inventory.usable, 0);
+    assert.equal(waiting.inventory.mismatched, 0);
+    const firstClaim = await repository.claim();
+    await f.db.query("UPDATE calibugan_portal.document_scan_jobs SET lease_expires_at=clock_timestamp()-interval '1 second' WHERE id=$1",[firstClaim.jobId]);
+    const lost = await operator(queueSql);
+    assert.equal(lost.queue.expiredLeases,1);
+    assert.equal(lost.queue.leased,0);
+    assert.equal(lost.inventory.pending,1);
+    const job = await repository.claim();
+    assert.equal(job.jobId, firstClaim.jobId);
+    assert.notEqual(job.leaseToken, firstClaim.leaseToken);
+    assert.equal((await operator(queueSql)).queue.expiredLeases,0);
+    assert.equal(job.fileId, fileId); assert.equal(job.objectId, stored.object_id); assert.equal(job.path, stored.object_path); assert.equal(job.parts.length, partCount);
+    assert.equal((await operator(queueSql)).queue.leased, 1);
     const port = process.env.CALIBUGAN_TEST_CLAMD_PORT;
     let scans = 0;
     const version = { engine: "ClamAV 1.4.7", definitionsVersion: "29500", definitionsUpdatedAt: new Date(Date.now() - 60_000).toISOString() };
@@ -193,6 +229,25 @@ test("private document pipeline integrates human MFA, AAL1 machines, Storage RLS
     t.diagnostic(port ? "Actual local ClamD INSTREAM is selected; Storage and Auth remain in-memory fixtures, not hosted acceptance." : "Deterministic ClamD adapter injected; SQL, RLS, gateway, repository, worker hashing and evidence persistence execute for real. No hosted or antivirus claim.");
     const scanned = await processClaim(job, { repository, clamd }); assert.equal(scanned.outcome, "clean"); assert.equal(scanned.completion.availability, "available");
     if (!port) assert.equal(scans, 1);
+    const monitor = createScannerMonitor({pollIntervalMs:5000, definitionsMaxAgeMs:172_800_000});
+    monitor.begin(); monitor.observed((await clamd.version()).definitionsUpdatedAt); monitor.finish(scanned);
+    const worker = monitor.snapshot(), after = await operator(paritySql), scan = await operator(queueSql);
+    assert.equal(scan.inventory.usable,1);
+    assert.equal(scan.inventory.mismatched,0);
+    assert.equal(scan.queue.waiting,0);
+    assert.equal(before.manifestSha256,after.manifestSha256);
+    const snapshot = {before,after,scan,worker};
+    const review = assessDocuments(snapshot);
+    assert.deepEqual(review.issues, []);
+    assert.equal(review.activationAuthorized,false);
+    assert.equal(review.checksPassed,true);
+    for(const privateValue of [matterId, fileId, ids.owner, ids.client, job.jobId, job.path, job.leaseToken, sha256,
+      "PRIVATE SYNTHETIC NARRATIVE", "synthetic-integration.pdf"])
+      assert.equal(JSON.stringify(snapshot).includes(privateValue),false);
+    assert.equal(assessDocuments({...snapshot,scan:waiting}).checksPassed,false);
+    assert.equal(assessDocuments({...snapshot,worker:null}).observed,false);
+    assert.ok(assessDocuments(snapshot,Date.now()+180_000).issues.includes("stale_or_unordered_observation"));
+    assert.ok(assessDocuments({...snapshot,worker:{...worker,ready:false}}).issues.includes("worker_unavailable"));
     const proof = (await f.db.query("SELECT o.scan_state,o.scan_report_sha256,r.report_sha256,r.principal_id,r.evidence,r.canonical_report,r.outcome,j.state AS job_state FROM calibugan_portal.document_originals o JOIN calibugan_portal.document_scan_reports r ON r.file_id=o.file_id JOIN calibugan_portal.document_scan_jobs j ON j.id=r.job_id WHERE o.file_id=$1", [fileId])).rows[0];
     assert.equal(proof.scan_state, "clean"); assert.equal(proof.job_state, "completed"); assert.equal(proof.principal_id, ids.scanner); assert.equal(proof.scan_report_sha256, proof.report_sha256); assert.equal(proof.report_sha256, scanned.completion.reportSha256); assert.equal(proof.evidence.sha256, sha256); assert.equal(proof.evidence.bytes, original.length); assert.deepEqual(proof.evidence.partHashes, job.parts);
     assert.equal(proof.canonical_report.objectId, stored.object_id); assert.equal(proof.canonical_report.path, stored.object_path);
@@ -203,6 +258,9 @@ test("private document pipeline integrates human MFA, AAL1 machines, Storage RLS
 
     const release = await publish(), releases = await clientRpc("client", { s: scope }); assert.equal(releases.length, 1); assert.equal(releases[0].id, release); assert.equal(releases[0].can_download, true);
     assert.equal(JSON.stringify(releases).includes("PRIVATE SYNTHETIC NARRATIVE"), false);
+    const released = await operator(paritySql);
+    assert.equal(released.releaseCount,1);
+    assert.ok(assessDocuments({...snapshot,after:released}).issues.includes("inventory_changed"));
     const descriptor = await clientRpc("document", { s: scope, release }); assert.equal(descriptor.transfer, "chunks"); assert.equal(descriptor.size, original.length); assert.equal(descriptor.parts, partCount);
     for (const field of ["bucket", "path", "objectId", "leaseToken"]) assert.equal(Object.hasOwn(descriptor, field), false);
     await assert.rejects(documentAction("office.file.part", { scope, id: fileId, index: 0 }, client), e => e.status === 403);
@@ -232,6 +290,14 @@ test("private document pipeline integrates human MFA, AAL1 machines, Storage RLS
     const retained = await documentAction("office.file.part", { scope, id: fileId, index: 0 }, owner);
     assert.equal(retained.sha256, hash(original.subarray(0, DOCUMENT_LIMITS.chunkBytes)), "Revocation preserves the attorney's authorized original");
     assert.equal((await ownerRpc("export_matter", { s: scope, target: matterId })).releases[0].revoked_at !== null, true);
+    assert.notEqual((await operator(paritySql)).manifestSha256,released.manifestSha256,
+      "changed release status invalidates parity without changing the number of records released");
+    await f.db.query("UPDATE storage.objects SET metadata=jsonb_build_object('size',1) WHERE id=$1",[stored.object_id]);
+    const mismatch = await operator(queueSql);
+    assert.equal(mismatch.inventory.mismatched,1);
+    assert.equal(mismatch.inventory.stale,1);
+    assert.equal(mismatch.inventory.usable,0);
+    assert.ok(assessDocuments({...snapshot,scan:mismatch}).issues.includes("storage_mismatch"));
     const calls = new Set(http.calls.filter(c => c.kind === "rpc").map(c => c.name));
     for (const name of ["object_part_commit", "object_finalize_commit", "scan_claim", "scan_renew", "scan_complete"]) assert.equal(calls.has(name), true, name + " executed through the actual repository/adapter contract");
     assert.deepEqual(http.failures, []);

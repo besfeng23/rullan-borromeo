@@ -14,6 +14,14 @@ journey have passed acceptance. Provisioning that host and its recurring cost
 are a separate operational decision. This directory neither provisions a host
 nor changes a provider.
 
+## Monitoring and cutover
+
+Use the [operator checks](../../docs/DOCUMENT-OPERATIONS.md) to compare the
+private worker's readiness with the database queue and retained record manifest.
+A worker can be idle while failed originals are awaiting review. The operator
+queries add no permissions or background connections. Neither health route
+returns a job identifier or document content.
+
 ## Boundaries and behavior
 
 The worker has no browser endpoint, no direct table write, no service-role key,

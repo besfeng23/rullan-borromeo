@@ -35,7 +35,7 @@ function fixture(bytes = Buffer.from("%PDF-1.7\nSynthetic scanner document\n%%EO
     },
     async complete(_job, input) {
       calls.complete.push(structuredClone(input));
-      return { jobId: job.jobId, outcome: input.evidence.outcome, reportSha256: "c".repeat(64) };
+      return { jobId: job.jobId, fileId: job.fileId, outcome: input.evidence.outcome, reportSha256: "c".repeat(64) };
     },
   };
   const clamd = {
@@ -239,4 +239,14 @@ test("Malformed bindings and idle queues never obtain or scan document bytes", a
   assert.equal(f.calls.getOriginal, 0);
   f.repository.claim = async () => null;
   assert.equal(await scanNext(f), null);
+});
+
+test("Worker rejects a missing, mismatched or incomplete result receipt", async () => {
+  for (const change of [{ jobId: randomUUID() }, { fileId: randomUUID() },
+    { reportSha256: null }, { outcome: "error" }, { outcome: undefined }]) {
+    const f = fixture(), complete = f.repository.complete;
+    f.repository.complete = async (...args) => ({ ...await complete(...args), ...change });
+    await assert.rejects(processClaim(f.job, f), { code: "provider_invalid" });
+    assert.equal(f.calls.complete.length, 1);
+  }
 });

@@ -1,0 +1,375 @@
+{
+  "version": 1,
+  "observed": "2026-12-09",
+  "method": "See docs/DETECTION-EVALUATION.md. Historical runs, without lawyer validation. Item references are zero-based indexes in the matched data file.",
+  "history": [
+    {
+      "stage": "checkpoint",
+      "impactSha256": "63ebe705bd1ebc0418c7e20ac12aab9726e85a65f88856ba5976c4844cac5f2d",
+      "directionsSha256": null,
+      "scope": "Developer-labelled text passages and synthetic record snapshots only. No model, OCR, hosted operations or lawyer acceptance.",
+      "datasetSha256": "c38801838727bcc82b338e78697f14694a9c4bdc98c94433742aea68367a8273",
+      "scenarios": 16,
+      "relevant": 41,
+      "unrelated": 32,
+      "found": 12,
+      "missed": 29,
+      "falseFlags": 2,
+      "unrecognizedTargets": 0,
+      "duplicateFlags": 0,
+      "failures": 0,
+      "abstentions": 11,
+      "abstentionsWithMisses": 7,
+      "casesWithoutFlags": 12,
+      "warningsRequired": 5,
+      "missingWarnings": 3,
+      "unambiguousDateChanges": 4,
+      "correctlyProposedDates": 4,
+      "directionsReturned": 0,
+      "unsupportedPropositions": 0,
+      "unsupportedFindings": 14,
+      "lawyerCorrectionMinutes": null,
+      "completedFollowThrough": null,
+      "missedByCase": {
+        "explicit-reset": [
+          2
+        ],
+        "inferred-place": [
+          0,
+          1,
+          3
+        ],
+        "revised-bond": [
+          0,
+          1,
+          2
+        ],
+        "document-form": [
+          0,
+          1,
+          3
+        ],
+        "party-substitution": [
+          0,
+          1,
+          2
+        ],
+        "amended-fact": [
+          0,
+          1,
+          2
+        ],
+        "indirect-withdrawal": [
+          0,
+          1,
+          2
+        ],
+        "two-directions": [
+          1,
+          2
+        ],
+        "ambiguous-hearings": [
+          0,
+          1,
+          2
+        ],
+        "unclear-figures": [
+          0,
+          1
+        ],
+        "amendment-1": [
+          2,
+          3
+        ],
+        "amendment-2": [
+          3
+        ]
+      },
+      "falseFlagsByCase": {
+        "explicit-reset": [
+          3
+        ],
+        "amendment-2": [
+          5
+        ]
+      },
+      "abstainedCases": [
+        "inferred-place",
+        "revised-bond",
+        "document-form",
+        "party-substitution",
+        "amended-fact",
+        "indirect-withdrawal",
+        "past-event-only",
+        "incomplete-scan",
+        "unclear-figures",
+        "untrusted-instructions",
+        "unchanged-request"
+      ],
+      "missedWarningCases": [
+        "two-directions",
+        "incomplete-scan",
+        "untrusted-instructions"
+      ],
+      "unsupportedPropositionCases": []
+    },
+    {
+      "stage": "first-revised-rescored",
+      "impactSha256": "5eca60e5f514ee67596a82d281670188c29b1dcf838ccf367bc46c7f023298ba",
+      "directionsSha256": "18918e18b08581e708989320a89bcb2dcc4fa7d470edca91e939bb2d55ea3bad",
+      "scope": "Developer-labelled text passages and synthetic record snapshots only. No model, OCR, hosted operations or lawyer acceptance.",
+      "datasetSha256": "c38801838727bcc82b338e78697f14694a9c4bdc98c94433742aea68367a8273",
+      "scenarios": 16,
+      "relevant": 41,
+      "unrelated": 32,
+      "found": 32,
+      "missed": 9,
+      "falseFlags": 1,
+      "unrecognizedTargets": 0,
+      "duplicateFlags": 0,
+      "failures": 0,
+      "abstentions": 6,
+      "abstentionsWithMisses": 2,
+      "casesWithoutFlags": 7,
+      "warningsRequired": 5,
+      "missingWarnings": 0,
+      "unambiguousDateChanges": 4,
+      "correctlyProposedDates": 4,
+      "directionsReturned": 12,
+      "unsupportedPropositions": 2,
+      "unsupportedFindings": 0,
+      "lawyerCorrectionMinutes": null,
+      "completedFollowThrough": null,
+      "missedByCase": {
+        "party-substitution": [
+          2
+        ],
+        "indirect-withdrawal": [
+          0,
+          1,
+          2
+        ],
+        "ambiguous-hearings": [
+          0,
+          1,
+          2
+        ],
+        "unclear-figures": [
+          0,
+          1
+        ]
+      },
+      "falseFlagsByCase": {
+        "party-substitution": [
+          3
+        ]
+      },
+      "abstainedCases": [
+        "indirect-withdrawal",
+        "past-event-only",
+        "incomplete-scan",
+        "unclear-figures",
+        "untrusted-instructions",
+        "unchanged-request"
+      ],
+      "missedWarningCases": [],
+      "unsupportedPropositionCases": [
+        "document-form",
+        "party-substitution"
+      ]
+    },
+    {
+      "stage": "after-first-feedback",
+      "impactSha256": "cb67570011ec299ff024a376e14f31f08117fdbbbab6f571d2b77849156be9c2",
+      "directionsSha256": "825221da886b974654a1fdeec92188c815a77462e8a82bb0a603352bce4679ae",
+      "scope": "Developer-labelled text passages and synthetic record snapshots only. No model, OCR, hosted operations or lawyer acceptance.",
+      "datasetSha256": "c38801838727bcc82b338e78697f14694a9c4bdc98c94433742aea68367a8273",
+      "scenarios": 16,
+      "relevant": 41,
+      "unrelated": 32,
+      "found": 40,
+      "missed": 1,
+      "falseFlags": 1,
+      "unrecognizedTargets": 0,
+      "duplicateFlags": 0,
+      "failures": 0,
+      "abstentions": 5,
+      "abstentionsWithMisses": 0,
+      "casesWithoutFlags": 4,
+      "warningsRequired": 5,
+      "missingWarnings": 0,
+      "unambiguousDateChanges": 4,
+      "correctlyProposedDates": 4,
+      "directionsReturned": 13,
+      "unsupportedPropositions": 0,
+      "unsupportedFindings": 0,
+      "lawyerCorrectionMinutes": null,
+      "completedFollowThrough": null,
+      "missedByCase": {
+        "ambiguous-hearings": [
+          2
+        ]
+      },
+      "falseFlagsByCase": {
+        "indirect-withdrawal": [
+          3
+        ]
+      },
+      "abstainedCases": [
+        "past-event-only",
+        "incomplete-scan",
+        "unclear-figures",
+        "untrusted-instructions",
+        "unchanged-request"
+      ],
+      "missedWarningCases": [],
+      "unsupportedPropositionCases": []
+    },
+    {
+      "stage": "first-blind-reserve",
+      "impactSha256": "cb67570011ec299ff024a376e14f31f08117fdbbbab6f571d2b77849156be9c2",
+      "directionsSha256": "825221da886b974654a1fdeec92188c815a77462e8a82bb0a603352bce4679ae",
+      "scope": "Developer-labelled text passages and synthetic record snapshots only. No model, OCR, hosted operations or lawyer acceptance.",
+      "datasetSha256": "5c9e4b25b86e9fcb6a5bc6c4b3d33235db3d5102708badfcdc3b8abaeffbb73d",
+      "scenarios": 8,
+      "relevant": 23,
+      "unrelated": 17,
+      "found": 13,
+      "missed": 10,
+      "falseFlags": 2,
+      "unrecognizedTargets": 0,
+      "duplicateFlags": 0,
+      "failures": 0,
+      "abstentions": 4,
+      "abstentionsWithMisses": 3,
+      "casesWithoutFlags": 4,
+      "warningsRequired": 3,
+      "missingWarnings": 1,
+      "unambiguousDateChanges": 1,
+      "correctlyProposedDates": 1,
+      "directionsReturned": 4,
+      "unsupportedPropositions": 0,
+      "unsupportedFindings": 0,
+      "lawyerCorrectionMinutes": null,
+      "completedFollowThrough": null,
+      "missedByCase": {
+        "reserve-05": [
+          0,
+          1,
+          2
+        ],
+        "reserve-07": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "reserve-08": [
+          0,
+          1,
+          2
+        ]
+      },
+      "falseFlagsByCase": {
+        "reserve-02": [
+          3,
+          4
+        ]
+      },
+      "abstainedCases": [
+        "reserve-05",
+        "reserve-06",
+        "reserve-07",
+        "reserve-08"
+      ],
+      "missedWarningCases": [
+        "reserve-04"
+      ],
+      "unsupportedPropositionCases": []
+    },
+    {
+      "stage": "primary-replay-after-feedback",
+      "impactSha256": "f4f764a3a7f2bcace06589b2e5410ca745ffcc5124b9de554bb57126fd5c0f0d",
+      "directionsSha256": "68e2157d879bd388b5a5bb050da530bdb5a3c38f7e8dca025aecf1a403256cfa",
+      "scope": "Developer-labelled text passages and synthetic record snapshots only. No model, OCR, hosted operations or lawyer acceptance.",
+      "datasetSha256": "c38801838727bcc82b338e78697f14694a9c4bdc98c94433742aea68367a8273",
+      "scenarios": 16,
+      "relevant": 41,
+      "unrelated": 32,
+      "found": 40,
+      "missed": 1,
+      "falseFlags": 1,
+      "unrecognizedTargets": 0,
+      "duplicateFlags": 0,
+      "failures": 0,
+      "abstentions": 5,
+      "abstentionsWithMisses": 0,
+      "casesWithoutFlags": 4,
+      "warningsRequired": 5,
+      "missingWarnings": 0,
+      "unambiguousDateChanges": 4,
+      "correctlyProposedDates": 4,
+      "directionsReturned": 13,
+      "unsupportedPropositions": 0,
+      "unsupportedFindings": 0,
+      "lawyerCorrectionMinutes": null,
+      "completedFollowThrough": null,
+      "missedByCase": {
+        "ambiguous-hearings": [
+          2
+        ]
+      },
+      "falseFlagsByCase": {
+        "indirect-withdrawal": [
+          3
+        ]
+      },
+      "abstainedCases": [
+        "past-event-only",
+        "incomplete-scan",
+        "unclear-figures",
+        "untrusted-instructions",
+        "unchanged-request"
+      ],
+      "missedWarningCases": [],
+      "unsupportedPropositionCases": []
+    },
+    {
+      "stage": "reserve-replay-after-feedback",
+      "impactSha256": "f4f764a3a7f2bcace06589b2e5410ca745ffcc5124b9de554bb57126fd5c0f0d",
+      "directionsSha256": "68e2157d879bd388b5a5bb050da530bdb5a3c38f7e8dca025aecf1a403256cfa",
+      "scope": "Developer-labelled text passages and synthetic record snapshots only. No model, OCR, hosted operations or lawyer acceptance.",
+      "datasetSha256": "5c9e4b25b86e9fcb6a5bc6c4b3d33235db3d5102708badfcdc3b8abaeffbb73d",
+      "scenarios": 8,
+      "relevant": 23,
+      "unrelated": 17,
+      "found": 23,
+      "missed": 0,
+      "falseFlags": 0,
+      "unrecognizedTargets": 0,
+      "duplicateFlags": 0,
+      "failures": 0,
+      "abstentions": 3,
+      "abstentionsWithMisses": 0,
+      "casesWithoutFlags": 1,
+      "warningsRequired": 3,
+      "missingWarnings": 0,
+      "unambiguousDateChanges": 1,
+      "correctlyProposedDates": 1,
+      "directionsReturned": 7,
+      "unsupportedPropositions": 0,
+      "unsupportedFindings": 0,
+      "lawyerCorrectionMinutes": null,
+      "completedFollowThrough": null,
+      "missedByCase": {},
+      "falseFlagsByCase": {},
+      "abstainedCases": [
+        "reserve-05",
+        "reserve-06",
+        "reserve-08"
+      ],
+      "missedWarningCases": [],
+      "unsupportedPropositionCases": []
+    }
+  ]
+}

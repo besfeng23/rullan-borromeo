@@ -1,0 +1,51 @@
+.page-proof {
+  display: grid;
+  gap: 12px;
+  padding: 16px 0;
+  border-block: 1px solid var(--rule, #d1d9ce);
+  overflow-wrap: anywhere;
+}
+.page-proof [hidden] {
+  display: none !important;
+}
+.page-proof h3,
+.page-proof .rv-sub {
+  margin: 0;
+}
+.page-proof .page-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.page-proof button {
+  min-height: 44px;
+  white-space: normal;
+}
+.page-proof .page-view {
+  overflow: auto;
+  max-height: min(64vh, 660px);
+  border: 1px solid #b7c5bb;
+  background: #fff;
+  overscroll-behavior: contain;
+}
+.page-proof canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.page-proof .enlarged canvas {
+  width: auto;
+  max-width: none;
+}
+.page-proof textarea[readonly] {
+  font-size: 16px;
+  cursor: text;
+  white-space: pre-wrap;
+}
+.page-proof [data-state] {
+  line-height: 1.6;
+}
+.page-proof :focus-visible {
+  outline: 2px solid #886039;
+  outline-offset: 3px;
+}
