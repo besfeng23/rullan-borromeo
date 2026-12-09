@@ -73,6 +73,20 @@ async function clearPolicy(page) {
   assert.deepEqual(await page.evaluate(() => window.productPolicyViolations || []), [], "No product CSP violations");
   assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0, "No application storage on product page");
 }
+async function currentSection(page, href) {
+  await page.waitForFunction(expected => {
+    const current = [...document.querySelectorAll('.desktop-nav a[aria-current]')];
+    return expected === null ? current.length === 0 :
+      current.length === 1 && current[0].getAttribute('href') === expected &&
+      current[0].getAttribute('aria-current') === 'location';
+  }, href);
+}
+async function anchorSettled(page, href) {
+  await page.waitForFunction(target => {
+    const section = document.querySelector(target).getBoundingClientRect();
+    return section.top >= document.querySelector('.site-header').getBoundingClientRect().bottom - 1 && section.top < 160;
+  }, href);
+}
 
 try {
   for (const [width, height] of [[320, 740], [390, 844], [768, 1024], [1440, 1000]]) {
@@ -91,6 +105,7 @@ try {
       const header = document.querySelector(".site-header").getBoundingClientRect();
       return target.top >= header.bottom - 1 && target.top < 160;
     });
+    await currentSection(page, '#workflow');
     const tabs = page.locator('[role="tab"]');
     const stages = await tabs.evaluateAll(nodes => nodes.map(node => node.dataset.stage));
     assert.deepEqual(stages, ["intake", "matter", "client", "close"]);
@@ -119,6 +134,29 @@ try {
     await page.keyboard.press("End");
     await selected(page, "close");
     assert.ok(await tabs.last().evaluate(node => getComputedStyle(node).outlineStyle !== "none"), "Keyboard tab focus is visible");
+    // Modified Home belongs to native document navigation, not the tab widget.
+    // Observe the event after the tab handler and prove the browser still scrolls.
+    await page.evaluate(() => {
+      window.productModifiedHome = null;
+      function record(event) {
+        if (event.key !== 'Home' || !event.ctrlKey) return;
+        window.productModifiedHome = { defaultPrevented: event.defaultPrevented };
+        document.removeEventListener('keydown', record);
+      }
+      document.addEventListener('keydown', record);
+    });
+    assert.ok(await page.evaluate(() => scrollY > 0), "Modified Home starts away from the document top");
+    await page.keyboard.press('Control+Home');
+    await selected(page, 'close');
+    assert.deepEqual(await page.evaluate(() => window.productModifiedHome), { defaultPrevented: false }, "Tab widget preserves modified native key handling");
+    if (engine === 'chromium') {
+      await page.waitForFunction(() => scrollY < 2);
+      await currentSection(page, null);
+    }
+    // WebKit/Linux natively treats Ctrl+Home as a no-op, also reproduced on
+    // plain HTML without app code. Its pass-through proof above is exact;
+    // native document movement is verified through the real anchor links below.
+    await tabs.last().focus();
     await page.keyboard.press("Tab");
     assert.equal(await page.evaluate(() => document.activeElement.dataset.panel), "close", "Tab enters the selected panel, not hidden panels");
 
@@ -150,8 +188,19 @@ try {
       });
       await noOverflow(page, `Menu navigation ${width}px`);
     }
+    for (const href of ['#workflow', '#client-access', '#capabilities']) {
+      if (width <= 700) {
+        await page.locator('.mobile-menu summary').click();
+        await page.locator(`.mobile-menu a[href="${href}"]`).click();
+      } else await page.locator(`.desktop-nav a[href="${href}"]`).click();
+      await anchorSettled(page, href);
+      await currentSection(page, href);
+    }
+    await page.locator('.footer-bottom a[href="#main"]').click();
+    await page.waitForFunction(() => scrollY < 2);
+    await currentSection(page, null);
     await clearPolicy(page);
-    receipts.push({ scenario: "responsive interactions", viewport: { width, height }, checks: ["readable structure", "no horizontal overflow", "all four workflow stages", "touch target height", "arrow/Home/End keys and roving focus", "focus enters selected panel", "native FAQ disclosure by keyboard", ...(width <= 700 ? ["mobile menu toggle/Escape/link", "anchor visible below sticky header"] : ["anchor visible below sticky header"]), "no storage", "no CSP violations"] });
+    receipts.push({ scenario: "responsive interactions", viewport: { width, height }, nativeDocumentTopShortcut: engine === 'webkit' ? 'Ctrl+Home passes through unchanged; native WebKit/Linux treats it as a no-op. Actual native navigation is verified through the page anchors.' : 'Control+Home reaches the document top', checks: ["readable structure", "no horizontal overflow", "all four workflow stages", "touch target height", "arrow/Home/End keys and roving focus", "Ctrl+Home leaves the selected stage unchanged and is not prevented", ...(engine === 'chromium' ? ["Ctrl+Home preserves native document-top scrolling"] : []), "focus enters selected panel", "native FAQ disclosure by keyboard", ...(width <= 700 ? ["mobile menu toggle/Escape/link", "anchor visible below sticky header"] : ["anchor visible below sticky header"]), "current navigation follows settled section anchors", "native Back-to-top returns to hero and clears current navigation", "no storage", "no CSP violations"] });
     await context.close();
   }
 
