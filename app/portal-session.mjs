@@ -50,9 +50,10 @@ export function authService(cfg, provider = providerJson) {
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
   const save = (session, user) => {
+    const issuedAt = Date.now(), maxTtl = user.aal === "aal1" ? 900 : 3600;
     const ttl = Math.max(0, Math.floor(Math.min(
-      Number.isFinite(session.expires_in) ? session.expires_in : 3600,
-      3600, (user.expiresAt - Date.now()) / 1000,
+      Number.isFinite(session.expires_in) ? session.expires_in : maxTtl,
+      maxTtl, (user.expiresAt - issuedAt) / 1000,
     )));
     requireThat(ttl > 0, 401, "Your session expired. Sign in again.");
     return { cookie: sessionCookie(
@@ -60,7 +61,7 @@ export function authService(cfg, provider = providerJson) {
         cfg.encryption,
         {
           access: session.access_token,
-          exp: Date.now() + ttl * 1000,
+          exp: issuedAt + ttl * 1000,
         },
         cfg.origin,
       ),
