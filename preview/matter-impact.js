@@ -172,7 +172,7 @@ function detectReset(text, dates, warnings) {
       !unrelated.test(before) &&
       ((oldPhrase &&
         (change.test(before) || event.test(before)) &&
-        /^(?:(?:is|was|shall be|hereby|now)\s+)*(?:to|until|sa)$/i.test(between)) ||
+        /^(?:(?:is|was|shall be|hereby|now)\s+)*(?:(?:back\s+)?to|until|sa)$/i.test(between)) ||
         (newPhrase && (event.test(before) || event.test(prefix) || oldPhrase)) ||
         (event.test(before) &&
           /\b(?:will (?:now )?proceed|now (?:held|scheduled)) (?:on|for)\s*$/i.test(prefix)));

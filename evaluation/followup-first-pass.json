@@ -1,0 +1,209 @@
+{
+  "at": "2026-12-09T13:42:36.759Z",
+  "hash": "aa060a72ccd675f4df0c1b6a3a265be2321cdf7e2799ac9ac5676faa0790d8d2",
+  "summary": {
+    "supported": 10,
+    "expected": 17,
+    "unrelated": 10,
+    "missed": 7,
+    "extra": 0,
+    "unsupportedPairs": 0,
+    "failures": 0,
+    "elapsedMs": 50.526927,
+    "noFlags": 3,
+    "correctDate": 1
+  },
+  "rows": [
+    {
+      "id": "01-intervention",
+      "found": [
+        0,
+        1,
+        2
+      ],
+      "missed": [],
+      "extra": [],
+      "ms": 30.495464999999996,
+      "unsupportedPairs": 0,
+      "proposedDate": "2027-03-23",
+      "warnings": [],
+      "directions": [
+        {
+          "prior": "March 9, 2027",
+          "proposed": "March 23, 2027",
+          "passage": "The hearing on the motion for intervention is reset from March 9, 2027 to March 23, 2027.",
+          "kind": "date",
+          "certainty": "explicit",
+          "review": "Compare both settings with the docket and confirm which event is affected."
+        }
+      ]
+    },
+    {
+      "id": "02-security",
+      "found": [
+        0,
+        1,
+        3
+      ],
+      "missed": [],
+      "extra": [],
+      "ms": 8.399051000000014,
+      "unsupportedPairs": 0,
+      "proposedDate": null,
+      "warnings": [
+        "Some operative wording could not be classified. Compare the full source and check for other directions."
+      ],
+      "directions": [
+        {
+          "kind": "amount",
+          "passage": "The cash bond is reduced from PHP 180,000 to PHP 125,000.",
+          "prior": "PHP 180,000",
+          "proposed": "PHP 125,000",
+          "certainty": "explicit",
+          "review": "Check the obligation, amount and currency against the original before revising any payment instructions."
+        }
+      ]
+    },
+    {
+      "id": "03-custodian",
+      "found": [
+        0
+      ],
+      "missed": [
+        1
+      ],
+      "extra": [],
+      "ms": 3.5840379999999925,
+      "unsupportedPairs": 0,
+      "proposedDate": null,
+      "warnings": [
+        "A direction depends on a condition. Check the trigger and any alternative before acting.",
+        "A possible direction has disputed or incomplete wording. Check the operative language before changing the file.",
+        "Some operative wording could not be classified. Compare the full source and check for other directions."
+      ],
+      "directions": [
+        {
+          "kind": "document",
+          "passage": "Unless the school registrar confirms destruction of the records, counsel shall present the original attendance register. If destruction is confirmed, counsel shall instead submit a sworn explanation from the registrar.",
+          "prior": null,
+          "proposed": null,
+          "certainty": "uncertain",
+          "review": "Compare the required document, version and form with the work already prepared."
+        }
+      ]
+    },
+    {
+      "id": "04-identity",
+      "found": [],
+      "missed": [
+        0,
+        1
+      ],
+      "extra": [],
+      "ms": 0.5703870000000109,
+      "unsupportedPairs": 0,
+      "proposedDate": null,
+      "warnings": [
+        "Some operative wording could not be classified. Compare the full source and check for other directions.",
+        "No supported operative direction was identified. Check the original and record any change manually."
+      ],
+      "directions": []
+    },
+    {
+      "id": "05-inspection",
+      "found": [
+        0,
+        1
+      ],
+      "missed": [],
+      "extra": [],
+      "ms": 0.5581009999999935,
+      "unsupportedPairs": 0,
+      "proposedDate": null,
+      "warnings": [
+        "Some operative wording could not be classified. Compare the full source and check for other directions."
+      ],
+      "directions": [
+        {
+          "kind": "obligation",
+          "passage": "The ocular inspection shall be held at Pier 18 instead of Pier 12.",
+          "prior": null,
+          "proposed": null,
+          "certainty": "explicit",
+          "review": "Confirm who must act, what is required and any conditions. Verify the timing separately."
+        }
+      ]
+    },
+    {
+      "id": "06-lost-page",
+      "found": [],
+      "missed": [],
+      "extra": [],
+      "ms": 5.249662999999998,
+      "unsupportedPairs": 0,
+      "proposedDate": null,
+      "warnings": [
+        "The passage may be incomplete or unreadable. Check every affected page and transcribe the direction from the original.",
+        "Select the matching docket item to check the earlier date.",
+        "No single replacement date is clear. Only enter a replacement if the original supplies one."
+      ],
+      "directions": []
+    },
+    {
+      "id": "07-waiver",
+      "found": [],
+      "missed": [
+        0,
+        1
+      ],
+      "extra": [],
+      "ms": 0.5940290000000061,
+      "unsupportedPairs": 0,
+      "proposedDate": null,
+      "warnings": [
+        "The setting may have changed without a clear replacement date. Check the docket and the original before changing it.",
+        "A prior requirement may have been waived or withdrawn. Confirm the affected work before closing any task.",
+        "A possible direction has disputed or incomplete wording. Check the operative language before changing the file.",
+        "No matching work was found in the supplied records. Check unlinked work and the rest of the file."
+      ],
+      "directions": [
+        {
+          "kind": "hearing",
+          "passage": "The directive requiring personal appearance of the corporate secretary is hereby set aside.",
+          "prior": null,
+          "proposed": null,
+          "certainty": "uncertain",
+          "review": "Confirm the setting, attendance arrangements and any cancellation or reinstatement."
+        }
+      ]
+    },
+    {
+      "id": "08-intervention-reversal",
+      "found": [
+        0
+      ],
+      "missed": [
+        1,
+        2
+      ],
+      "extra": [],
+      "ms": 1.0761929999999893,
+      "unsupportedPairs": 0,
+      "proposedDate": null,
+      "warnings": [
+        "The setting may have changed without a clear replacement date. Check the docket and the original before changing it.",
+        "A possible direction has disputed or incomplete wording. Check the operative language before changing the file."
+      ],
+      "directions": [
+        {
+          "kind": "hearing",
+          "passage": "On reconsideration, the hearing on the motion for intervention is moved from March 23, 2027 back to March 9, 2027.",
+          "prior": null,
+          "proposed": null,
+          "certainty": "uncertain",
+          "review": "Confirm the setting, attendance arrangements and any cancellation or reinstatement."
+        }
+      ]
+    }
+  ]
+}

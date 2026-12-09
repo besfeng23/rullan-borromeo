@@ -197,7 +197,14 @@ function namedParty(value) {
     tokens.every((t) => /^(?:de|del|la|los|van|von|of|and|&|\p{Lu}[\p{L}’'&-]*|\d+)$/u.test(t))
   );
 }
+// An ordered spelling correction identifies the former and corrected names
+// in the opposite order to “A is substituted by B”. Require a specific role
+// and a complete assertion, never a question, allegation or proposed change.
+const nameCorrection =
+  /^(?:the )?correct name of (?:the )?(?:defendant|plaintiff|petitioner|respondent|appellant|appellee|claimant|heir) is ([^,;!?]{2,78}),\s+not ([^,;!?]{2,78}?)[.]?$/iu;
 function partyValues(s) {
+  const correction = s.match(nameCorrection);
+  if (correction) return [correction[2], correction[1]];
   const role = '(?:defendant|plaintiff|petitioner|respondent|appellant|appellee|party|claimant|heir)';
   const a = s
     .replace(/^(?:the\s+)?(?:court\s+(?:orders?\s+)?|hereby\s+)?/i, '')
@@ -271,6 +278,14 @@ export const pendingRuling =
 export const conditional = /\b(?:if|unless|provided that|in the event that)\b/i;
 const changedMode =
   /\b(?:will|shall|is to) (?:proceed|be (?:held|conducted)) (?:by|via|through|in|remotely|online)\b/i;
+// Setting aside personal attendance does not cancel the hearing. Scope
+// comparison to the named role and records about that person's attendance.
+const attendanceWaiver =
+  /\bpersonal (?:appearance|attendance) of (?:the )?([\p{L}’'-]+(?: [\p{L}’'-]+){0,4}) (?:is|has been|shall be) (?:hereby )?(?:set aside|dispensed with|waived|excused|withdrawn)[.;]?$/iu;
+const alternateStatement =
+  /\b(?:sworn|written|notari[sz]ed) (?:explanation|statement) (?:from|by|of) (?:the )?(?:[\p{L}'’-]+ ){0,3}([\p{L}'’-]{4,})[.;]?$/iu;
+const meetingPoint =
+  /\b(?:shall|must) (?:assemble|meet|gather) at (?:the )?([\p{L}\d -]{3,55}),\s+not at (?:the )?([\p{L}\d -]{3,55})[.;]?$/iu;
 const hearingChange =
   /\b(?:cancel(?:l)?ed|vacated|set aside|reinstated|postponed|no longer|re[- ]?set|re[- ]?scheduled|moved|deferred|transferred)\b/i;
 const withdrawal =
@@ -344,7 +359,13 @@ function collect(text, warnings, incomplete, dateDirection) {
     const moneySignal = /(?:₱|\b(?:PHP|P)\s*\d|pesos?\b)/i.test(s);
     const mode =
       event.test(s) && changedMode.test(s) && topics('obligation', s).some(([k]) => k === 'attendance');
-    if (!mode && !directive.test(words) && !(incomplete && moneySubject && moneySignal)) continue;
+    if (
+      !mode &&
+      !nameCorrection.test(s) &&
+      !directive.test(words) &&
+      !(incomplete && moneySubject && moneySignal)
+    )
+      continue;
     if (conditional.test(words))
       warnings.add(
         'A direction depends on a condition. Check the trigger and any alternative before acting.',
@@ -355,7 +376,7 @@ function collect(text, warnings, incomplete, dateDirection) {
     let names;
     if (party.test(s) && partyChange.test(s)) {
       const candidate = partyValues(s);
-      if (candidate.every(namedParty)) {
+      if (candidate.every(namedParty) && norm(candidate[0]) !== norm(candidate[1])) {
         names = candidate;
         kinds.push('party');
       } else if (
@@ -378,12 +399,14 @@ function collect(text, warnings, incomplete, dateDirection) {
       // An event can be named after a document. Moving that event does
       // not, by itself, direct anyone to file or change the document.
       copySubject(s) ||
+      (lodging.test(s) && alternateStatement.test(s)) ||
       (topics('document', s).length && (!(event.test(s) && hearingChange.test(s)) || lodging.test(s))) ||
       ((lodging.test(s) || ending.test(s)) && namedDocuments(s).length) ||
       (withdrawal.test(s) && lodging.test(s) && terms(s).size)
     )
       kinds.push('document');
-    if (!dateDirection && event.test(s) && hearingChange.test(s) && !contingent.test(s)) {
+    if (attendanceWaiver.test(s) || meetingPoint.test(s)) kinds.push('obligation');
+    else if (!dateDirection && event.test(s) && hearingChange.test(s) && !contingent.test(s)) {
       kinds.push('hearing');
       warnings.add(
         'The setting may have changed without a clear replacement date. Check the docket and the original before changing it.',
@@ -498,7 +521,7 @@ export function directionsFor(text, dateDirection, warnings, incomplete) {
 const past =
   /\b(?:unrelated|different (?:hearing|case|matter)|another (?:hearing|matter)|previous (?:case|matter)|already held|hearing (?:was )?held|historical|prior year)\b/i;
 const otherBusiness =
-  /\b(?:rent|lease|birthday|anniversary|audit|payroll|invoice|billing|retainer|vacation|holiday|conference fee|medical|payment|paid|deposit|receipt|signed|issued|filed|served|notari[sz]ed|delivered|received|dated|executed|property tax)\b/i;
+  /\b(?:rent|lease|birthday|anniversary|audit|payroll|invoice|billing|retainer|(?:contract|policy|licen[sc]e|subscription|warranty) (?:expires?|ends?|expiry|expiration|renewal)|vacation|holiday|conference fee|medical|payment|paid|deposit|receipt|signed|issued|filed|served|notari[sz]ed|delivered|received|dated|executed|property tax)\b/i;
 export function incidentalDate(text, hit, hearing) {
   if (!hearing) return false;
   const at = text
@@ -515,7 +538,7 @@ export function incidentalDate(text, hit, hearing) {
 const attendance =
   /\b(?:attend|appea(?:r|rance)|witness(?:es)?|testify|testimony|subpoenas?|exhibit(?:s)?|courtroom|court date|hearing|trial|pagdinig|oral argument|mediation|conference|arraignment)\b/i;
 const scheduling =
-  /\b(?:appear(?:ance)?|attend(?:ance)?|confirm|availability|available|arrange|contact|call|notify|advise|inform|remind|coordinate|prepare|prep|bring|book|travel|reserve|reschedule|schedule|testify|summon|subpoena|presentation|produce|report|attending|present|notice of|calendar|block|scheduled)\b/i;
+  /\b(?:appear(?:ance)?|attend(?:ance)?|confirm|availability|available|arrange|contact|call|notify|advise|inform|remind|coordinate|brief(?:ing)? (?:the |a |an )?(?:interpreter|witness|expert|client|participant|translator|team)s?|prepare|prep|bring|book|travel|reserve|reschedule|schedule|testify|summon|subpoena|presentation|produce|report|attending|present|notice of|calendar|block|scheduled)\b/i;
 const attendanceSubject =
   /\b(?:hearings?|trials?|court date|courtroom|witness(?:es)?|testify|testimony|subpoenas?|pagdinig|mediation|conferences?|arraignments?|oral argument|appearance|court attendance)\b/i;
 const role =
@@ -574,6 +597,45 @@ export function prepareComparison(directions, selected, work, datesIn, incomplet
     for (const { d, subjects, names, named, oldMoney, withdrawn, copy } of compiled) {
       if (only && only !== d) continue;
       const source = d.passage;
+      if (d.kind === 'obligation') {
+        const waiver = source.match(attendanceWaiver);
+        if (waiver) {
+          const anchor = phraseAnchor(text, waiver[1]);
+          if (
+            anchor &&
+            !past.test(context) &&
+            !/\b(?:already attended|attended last|annual meeting|board meeting|company meeting)\b/i.test(
+              context,
+            ) &&
+            /\b(?:appear|attendance|attend|in[- ]person|personal appearance|physically present)\b/i.test(
+              context,
+            )
+          )
+            return {
+              anchor,
+              source,
+              reason:
+                'The order addresses this person’s attendance. Confirm representation and travel arrangements separately from the hearing date.',
+            };
+          continue;
+        }
+        const point = source.match(meetingPoint);
+        if (point) {
+          const anchor = phraseAnchor(text, point[2]);
+          if (
+            anchor &&
+            !past.test(context) &&
+            /\b(?:assemble|meet|gather|directions|map|proceed|route|arrival|travel)\b/i.test(context)
+          )
+            return {
+              anchor,
+              source,
+              reason:
+                'The work mentions the earlier meeting point. Confirm where the participants should assemble.',
+            };
+          continue;
+        }
+      }
       if (d.kind === 'date' || d.kind === 'hearing') {
         if (
           !event.test(source) ||
@@ -640,6 +702,7 @@ export function prepareComparison(directions, selected, work, datesIn, incomplet
                 'The record names the party identified in the earlier wording. Check the identity and caption.',
             };
         }
+        if (nameCorrection.test(source) && d.proposed && contains(context, d.proposed)) continue;
         const relevant = roles(source),
           cited = roles(context);
         if (relevant.size && cited.size && ![...relevant].some((x) => cited.has(x))) continue;
@@ -656,6 +719,18 @@ export function prepareComparison(directions, selected, work, datesIn, incomplet
       // A translation is a separate deliverable. Reference to the underlying
       // instrument alone is too weak to flag the work as translation-related.
       if (d.kind === 'document') {
+        const statement = source.match(alternateStatement);
+        if (statement && !past.test(context)) {
+          const anchor = text.match(/\b(?:explanations?|affidavits?|sworn statements?)\b/i);
+          if (anchor && contains(context, statement[1]))
+            return {
+              anchor,
+              source,
+              uncertain: true,
+              reason:
+                'The alternative calls for a statement from a person mentioned in this work. Check the identity, trigger and form before relying on it.',
+            };
+        }
         if (copy) {
           // An open, unqualified exhibit-preparation task is a possible
           // dependency. Never assert it includes this particular document.
