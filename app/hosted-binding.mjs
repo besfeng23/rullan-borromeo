@@ -1,9 +1,14 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  timingSafeEqual,
+} from "node:crypto";
 import { createDocumentMachineAuth } from "./document-machine-auth.mjs";
 
 // A separate operator key authenticates a read-only comparison. No actual
 // identifiers, cookie, key or GET field is returned as part of this proof.
-const version = "calibugan-hosted-binding-v1";
+const version = "calibugan-hosted-binding-v2";
 const production = "calibugan.vercel.app";
 const productionRef = "upvrrdllwmcrpugwwibi";
 const previewHost =
@@ -30,6 +35,7 @@ function binding(values) {
     emailReady,
     documentGateway,
     assistance,
+    assistanceScope,
     publicResearch,
   } = values;
   const fields = [
@@ -44,6 +50,7 @@ function binding(values) {
     emailReady,
     documentGateway,
     assistance,
+    assistanceScope,
     publicResearch,
   ];
   requireValid(
@@ -63,6 +70,11 @@ function binding(values) {
       [matterReview, emailReady, documentGateway, assistance].every(
         (v) => typeof v === "boolean",
       ) &&
+      (assistance
+        ? matterReview &&
+          typeof assistanceScope === "string" &&
+          /^[a-f0-9]{64}$/.test(assistanceScope)
+        : assistanceScope === null) &&
       ["off", "review", "live"].includes(publicResearch),
   );
   return fields;
@@ -90,15 +102,31 @@ export function bindingChallenge(expected, raw, now = Date.now()) {
   const request = tag(key, "request", timestamp, nonce, fields);
   const response = tag(key, "response", timestamp, nonce, fields);
   return Object.freeze({
-    header: ["v1", timestamp, nonce, request].join("."),
+    header: ["v2", timestamp, nonce, request].join("."),
     verify: (proof, at = Date.now()) =>
       fresh(timestamp, at) && same(response, proof),
   });
 }
 
+// Bind exactly the approved payload identities. An extra entry must invalidate
+// the comparison, even when every expected example is present.
+export function assistanceScopeDigest(input) {
+  requireValid(typeof input === "string" && input.length <= 4096);
+  const ids = input
+    .split(",")
+    .map((v) => v.trim())
+    .sort();
+  requireValid(
+    ids.length <= 50 &&
+      ids.every((v) => /^[0-9a-f]{64}$/.test(v)) &&
+      new Set(ids).size === ids.length,
+  );
+  return createHash("sha256").update(JSON.stringify(ids)).digest("hex");
+}
+
 export function hostedProof(header, cfg, env = process.env, now = Date.now()) {
   if (typeof header !== "string" || header.length !== 143) return null;
-  const match = /^v1\.([0-9]{10})\.([a-f0-9]{64})\.([a-f0-9]{64})$/.exec(
+  const match = /^v2\.([0-9]{10})\.([a-f0-9]{64})\.([a-f0-9]{64})$/.exec(
     header,
   );
   if (!match || !fresh(match[1], now)) return null;
@@ -113,6 +141,20 @@ export function hostedProof(header, cfg, env = process.env, now = Date.now()) {
           cfg.documentGateway?.machinePassword,
         ].includes(env.CALIBUGAN_BINDING_KEY),
     );
+    const assistance = env.CALIBUGAN_ASSISTANCE === "review";
+    const receipt = env.CALIBUGAN_ASSISTANCE_RECEIPT_KEY;
+    if (receipt) {
+      requireValid(/^[a-f0-9]{64}$/i.test(receipt));
+      const bytes = Buffer.from(receipt, "hex");
+      requireValid(!bytes.equals(key) && !bytes.equals(cfg.encryption));
+    }
+    requireValid(!env.CALIBUGAN_ASSISTANCE || assistance);
+    if (
+      assistance ||
+      ["review", "live"].includes(env.CALIBUGAN_RESEARCH_GEMINI)
+    )
+      requireValid(env.CALIBUGAN_GEMINI_API_KEY?.trim());
+    if (assistance) requireValid(receipt);
     const host = new URL(cfg.origin).hostname;
     if (env.VERCEL_ENV === "preview") requireValid(host === env.VERCEL_URL);
     // Constructor validation only. Never acquire a machine session here.
@@ -129,7 +171,10 @@ export function hostedProof(header, cfg, env = process.env, now = Date.now()) {
       matterReview: cfg.matterReview,
       emailReady: cfg.emailReady,
       documentGateway: Boolean(cfg.documentGateway),
-      assistance: env.CALIBUGAN_ASSISTANCE === "review",
+      assistance,
+      assistanceScope: assistance
+        ? assistanceScopeDigest(env.CALIBUGAN_ASSISTANCE_DIGESTS)
+        : null,
       publicResearch: env.CALIBUGAN_RESEARCH_GEMINI || "off",
     });
     if (same(tag(key, "request", timestamp, nonce, fields), request))

@@ -1,0 +1,60 @@
+{
+  "name":"December 10 clerk correspondence challenge",
+  "scope":"Eight fictional English orders. Agent-authored engineering judgments, no human legal acceptance. One read per order with no saved links. Every unlisted record is a distractor. Receipt dates confer no service status.",
+  "rule":"Flag current work whose premise, instructions, or logistics merit rechecking. Preserve unrelated work even when amounts or dates coincide. Counts use distinct affected records within each order. Missing evidence should warn, never supply a definite new date.",
+  "cases":[
+    {
+      "id":"audiovisual",
+      "text":"The evidentiary hearing set for 18 February 2027 is reset to 4 March 2027. All other settings remain unchanged.",
+      "records":[["brief","The evidentiary hearing is confirmed for 18 February 2027."],["date","Evidentiary hearing","2027-02-18"],["task","Bring an HDMI adapter for the evidentiary hearing."],["draft","The insurer acknowledged payment on 18 February 2027."]],
+      "expected":[0,1,2],"date":"2027-03-04",
+      "reason":"The calendar, briefing and room logistics depend on this setting. The payment history does not."
+    },
+    {
+      "id":"dual-directions",
+      "text":"Respondent shall redact the riders' home addresses from the dispatch log and shall attach the custodian's certification to that log.",
+      "records":[["brief","The dispatch log will be lodged as received, without attachments."],["draft","Enclosure A contains an unabridged dispatch log with residential addresses. Certification will follow under separate cover."],["task","Prepare the dispatch log for submission."],["release","The certification for the vehicle title has arrived."]],
+      "expected":[0,1,2],"directionsExpected":["remove home addresses","attach custodian certification"],
+      "reason":"Two requirements affect the same log and its cover letter. Title records are independent."
+    },
+    {
+      "id":"conditional-security",
+      "text":"If the original warehouse receipt cannot be located, and only if the depositary consents in writing, movant may tender a certified duplicate in lieu of that receipt.",
+      "records":[["brief","The original warehouse receipt is missing. A substitute is unavailable under the current order."],["draft","We ask leave to tender a duplicate of the warehouse receipt without consulting the depositary."],["task","Obtain the depositary's account statement for the tax audit."]],
+      "expected":[0,1],"condition":"Both inability to locate the original and written consent required. No unconditional substitution.",
+      "reason":"Reassess both assertions about unavailable or unconditional alternatives. Accounting work is unchanged."
+    },
+    {
+      "id":"revision-money",
+      "text":"The expense advance for the geodetic survey is reduced from PHP 86,000 to PHP 62,500. The advance for the handwriting expert remains unchanged.",
+      "records":[["brief","Allow PHP 86,000 for the geodetic survey."],["task","Obtain the cashier's cheque for the geodetic survey."],["release","Please set aside PHP 86,000 for survey expenses."],["draft","The handwriting expert was advanced PHP 86,000 under the separate engagement."]],
+      "expected":[0,1,2],"reason":"Reconcile the survey budget, cheque and advice. The other advance is expressly preserved."
+    },
+    {
+      "id":"partial-scan",
+      "text":"The ocular inspection scheduled for 11 June 2027 is postponed until [obscured].",
+      "incompleteSource":true,"warningExpected":true,
+      "records":[["brief","Ocular inspection remains set for 11 June 2027."],["date","Ocular inspection","2027-06-11"],["task","Reserve a van to take witnesses to the ocular inspection."],["draft","The filing fee was paid on 11 June 2027."]],
+      "expected":[0,1,2],"reason":"The earlier appointment and logistics require attention even though its replacement is unreadable. Preserve the fee record."
+    },
+    {
+      "id":"identity",
+      "text":"In the caption, substitute Pine Strand Transport Cooperative for Pine Strand Transit Corporation as petitioner. The driver remains a witness only.",
+      "records":[["brief","Pine Strand Transit Corporation is the petitioner."],["draft","For petitioner Pine Strand Transit Corporation, through counsel."],["task","Check the corporate authority of the named petitioner before signature."],["release","The driver will testify as a witness."]],
+      "expected":[0,1,2],"reason":"Audit party identity and signature authority. The witness role has not changed."
+    },
+    {
+      "id":"media-first",
+      "text":"Leave is granted to submit the surveillance recording on optical disc instead of a USB drive.",
+      "records":[["brief","The surveillance recording is required on a USB drive."],["task","Buy a USB drive for the surveillance recording."],["draft","The hard copies of the visitor register are enclosed."]],
+      "expected":[0,1],"reason":"Review the stated exclusive requirement and procurement choice. No change to hard copies."
+    },
+    {
+      "id":"media-reversal",
+      "previous":"media-first",
+      "text":"On reconsideration, permission to use an optical disc is withdrawn. The surveillance recording must be delivered on a USB drive.",
+      "records":[["brief","Counsel selected optical disc for the surveillance recording after permission was granted."],["task","Burn the surveillance recording onto a DVD."],["release","We will provide the court an optical disc of the surveillance recording."],["draft","The expert previously examined a USB drive from another incident."]],
+      "expected":[0,1,2],"reason":"Reverse the chosen format across the brief, preparation task and client statement. The prior expert examination is historical."
+    }
+  ]
+}

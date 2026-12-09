@@ -55,7 +55,7 @@ async function harness({ width = 1440, fallback = false, noSignals = false, sign
     else if (body.op === "invitation.list") result = { result: [] };
     else if (body.op === "auth.logout") {
       if (m.failLogout) { status = 503;result = { error: "Synthetic sign-out unavailable" }; }
-      else { m.signedIn = false;m.flow = { state: "idle", flow: null };result = { state: "signed_out" }; }
+      else { m.signedIn = false;m.flow = { state: "idle", flow: null };result = { state: "signed_out", ...(m.remoteUnavailable ? {remoteRevocation:"unconfirmed"} : {}) }; }
     }
     else if (body.op === "auth.password") { m.signedIn = true;result = { state: "signed_in" }; }
     else if (body.op === "auth.flow") result = { ...m.flow, emailReady: true };
@@ -137,6 +137,19 @@ try {
       assert.equal(h.m.signedIn, true, "Fixture models an unsuccessful server logout");h.m.failLogout = false;
       await b.getByRole("button", { name: "Retry sign out", exact: true }).click();await b.getByText("Signed out.", { exact: true }).waitFor();assert.equal(h.m.signedIn, false);
       receipts.push({ scenario: "Failed server logout keeps every tab erased and provides a working retry", passed: true });
+    } finally { await h.close(); }
+  }
+  {
+    const h = await harness();
+    try {
+      const a = await h.page(), b = await h.page("client");
+      h.m.remoteUnavailable = true;
+      await logout(b);
+      await b.getByText(/The server could not confirm that your session ended/).waitFor();
+      await cleared(a);await cleared(b);
+      assert.equal(await b.getByText("Signed out.",{exact:true}).count(),0);
+      assert.equal(await b.getByRole("button",{name:"Retry sign out",exact:true}).count(),0);
+      receipts.push({ scenario: "Local sign-out clears both tabs and warns when provider revocation is uncertain", passed: true });
     } finally { await h.close(); }
   }
   {

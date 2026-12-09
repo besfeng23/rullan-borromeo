@@ -1,0 +1,261 @@
+{
+  "method": "Synthetic agent labels. Distinct record counts within each order. Check supporting substrings literally. Elapsed time includes first cold call, excludes analysis imports and data setup. Reversal uses an independently supplied second state. No OCR, authentication, actual persistence, provider or lawyer.",
+  "labelsSHA256": "6a9b1dbf341eec681af700007cb9efd64da4848adbb7e3670fdd2a78efa81aee",
+  "impactSHA256": "811901a11aa737a9e38a538766f2480a21bed9e127768a4d4b3ce561a2dff360",
+  "runtime": "v24.22.3",
+  "summary": {
+    "orders": 8,
+    "expected": 22,
+    "unrelated": 8,
+    "foundRelevant": 6,
+    "missed": 16,
+    "extra": 2,
+    "noFlags": 5,
+    "failures": 0,
+    "unsupportedPairs": 0,
+    "pairCount": 8,
+    "elapsedMs": 38.483093999999994,
+    "clearDateCorrect": 1,
+    "inventedDate": 0,
+    "modelCalls": 0,
+    "modelCostUsd": 0,
+    "humanCorrectionEffort": null
+  },
+  "rows": [
+    {
+      "id": "audiovisual",
+      "ms": 26.144334999999998,
+      "found": [
+        1,
+        0,
+        2
+      ],
+      "missed": [],
+      "extra": [],
+      "unsupportedPairs": 0,
+      "evidence": [
+        {
+          "record": 1,
+          "source": "The evidentiary hearing set for 18 February 2027 is reset to 4 March 2027.",
+          "excerpt": "2027-02-18",
+          "verbatim": true
+        },
+        {
+          "record": 0,
+          "source": "The evidentiary hearing set for 18 February 2027 is reset to 4 March 2027.",
+          "excerpt": "The evidentiary hearing is confirmed for 18 February 2027.",
+          "verbatim": true
+        },
+        {
+          "record": 2,
+          "source": "The evidentiary hearing set for 18 February 2027 is reset to 4 March 2027.",
+          "excerpt": "Bring an HDMI adapter for the evidentiary hearing.",
+          "verbatim": true
+        }
+      ],
+      "proposedDate": "2027-03-04",
+      "warnings": [],
+      "directions": [
+        {
+          "prior": "18 February 2027",
+          "proposed": "4 March 2027",
+          "passage": "The evidentiary hearing set for 18 February 2027 is reset to 4 March 2027.",
+          "kind": "date",
+          "certainty": "explicit",
+          "review": "Compare both settings with the docket and confirm which event is affected."
+        }
+      ]
+    },
+    {
+      "id": "dual-directions",
+      "ms": 7.916216000000006,
+      "found": [
+        1,
+        3
+      ],
+      "missed": [
+        0,
+        2
+      ],
+      "extra": [
+        3
+      ],
+      "unsupportedPairs": 0,
+      "evidence": [
+        {
+          "record": 1,
+          "source": "Respondent shall redact the riders' home addresses from the dispatch log and shall attach the custodian's certification to that log.",
+          "excerpt": "Enclosure A contains an unabridged dispatch log with residential addresses. Certification will follow under separate cover.",
+          "verbatim": true
+        },
+        {
+          "record": 3,
+          "source": "Respondent shall redact the riders' home addresses from the dispatch log and shall attach the custodian's certification to that log.",
+          "excerpt": "The certification for the vehicle title has arrived.",
+          "verbatim": true
+        }
+      ],
+      "proposedDate": null,
+      "warnings": [],
+      "directions": [
+        {
+          "kind": "document",
+          "passage": "Respondent shall redact the riders' home addresses from the dispatch log and shall attach the custodian's certification to that log.",
+          "prior": null,
+          "proposed": null,
+          "certainty": "explicit",
+          "review": "Compare the required document, version and form with the work already prepared."
+        }
+      ]
+    },
+    {
+      "id": "conditional-security",
+      "ms": 0.21760800000001268,
+      "found": [],
+      "missed": [
+        0,
+        1
+      ],
+      "extra": [],
+      "unsupportedPairs": 0,
+      "evidence": [],
+      "proposedDate": null,
+      "warnings": [
+        "No supported operative direction was identified. Check the original and record any change manually."
+      ],
+      "directions": []
+    },
+    {
+      "id": "revision-money",
+      "ms": 1.2043370000000095,
+      "found": [
+        0,
+        3,
+        2
+      ],
+      "missed": [
+        1
+      ],
+      "extra": [
+        3
+      ],
+      "unsupportedPairs": 0,
+      "evidence": [
+        {
+          "record": 0,
+          "source": "The expense advance for the geodetic survey is reduced from PHP 86,000 to PHP 62,500.",
+          "excerpt": "Allow PHP 86,000 for the geodetic survey.",
+          "verbatim": true
+        },
+        {
+          "record": 3,
+          "source": "The expense advance for the geodetic survey is reduced from PHP 86,000 to PHP 62,500.",
+          "excerpt": "The handwriting expert was advanced PHP 86,000 under the separate engagement.",
+          "verbatim": true
+        },
+        {
+          "record": 2,
+          "source": "The expense advance for the geodetic survey is reduced from PHP 86,000 to PHP 62,500.",
+          "excerpt": "Please set aside PHP 86,000 for survey expenses.",
+          "verbatim": true
+        }
+      ],
+      "proposedDate": null,
+      "warnings": [],
+      "directions": [
+        {
+          "kind": "amount",
+          "passage": "The expense advance for the geodetic survey is reduced from PHP 86,000 to PHP 62,500.",
+          "prior": "PHP 86,000",
+          "proposed": "PHP 62,500",
+          "certainty": "explicit",
+          "review": "Check the obligation, amount and currency against the original before revising any payment instructions."
+        }
+      ]
+    },
+    {
+      "id": "partial-scan",
+      "ms": 0.7621699999999976,
+      "found": [],
+      "missed": [
+        0,
+        1,
+        2
+      ],
+      "extra": [],
+      "unsupportedPairs": 0,
+      "evidence": [],
+      "proposedDate": null,
+      "warnings": [
+        "The passage may be incomplete or unreadable. Check every affected page and transcribe the direction from the original.",
+        "A possible direction has disputed or incomplete wording. Check the operative language before changing the file.",
+        "No matching work was found in the supplied records. Check unlinked work and the rest of the file."
+      ],
+      "directions": [
+        {
+          "kind": "obligation",
+          "passage": "The ocular inspection scheduled for 11 June 2027 is postponed until [obscured].",
+          "prior": null,
+          "proposed": null,
+          "certainty": "uncertain",
+          "review": "Confirm who must act, what is required and any conditions. Verify the timing separately."
+        }
+      ]
+    },
+    {
+      "id": "identity",
+      "ms": 1.820065999999997,
+      "found": [],
+      "missed": [
+        0,
+        1,
+        2
+      ],
+      "extra": [],
+      "unsupportedPairs": 0,
+      "evidence": [],
+      "proposedDate": null,
+      "warnings": [
+        "Some operative wording could not be classified. Compare the full source and check for other directions.",
+        "No supported operative direction was identified. Check the original and record any change manually."
+      ],
+      "directions": []
+    },
+    {
+      "id": "media-first",
+      "ms": 0.1503669999999886,
+      "found": [],
+      "missed": [
+        0,
+        1
+      ],
+      "extra": [],
+      "unsupportedPairs": 0,
+      "evidence": [],
+      "proposedDate": null,
+      "warnings": [
+        "No supported operative direction was identified. Check the original and record any change manually."
+      ],
+      "directions": []
+    },
+    {
+      "id": "media-reversal",
+      "ms": 0.2679949999999849,
+      "found": [],
+      "missed": [
+        0,
+        1,
+        2
+      ],
+      "extra": [],
+      "unsupportedPairs": 0,
+      "evidence": [],
+      "proposedDate": null,
+      "warnings": [
+        "Some operative wording could not be classified. Compare the full source and check for other directions.",
+        "No supported operative direction was identified. Check the original and record any change manually."
+      ],
+      "directions": []
+    }
+  ]
+}

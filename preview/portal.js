@@ -310,9 +310,13 @@ async function logoutSession(operation="auth.logout"){
   const generation=sessionGeneration,form=el("login-form");
   busy=true;for(const input of form.elements)input.disabled=true;status("Signing out…");
   try{
-    await request(operation);
+    const result=await request(operation);
     if(generation!==sessionGeneration)return;
-    sessionSync.publish("logout");status("Signed out.");
+    if(result.state!=="signed_out")throw Error("Sign-out was interrupted.");
+    sessionSync.publish("logout");
+    if(result.remoteRevocation==="unconfirmed"){
+      status("Signed out on this device. The server could not confirm that your session ended. Contact your practice administrator if you suspect another person has access.",true);
+    }else status("Signed out.");
   }catch(error){
     if(generation!==sessionGeneration)return;
     status("Your private records are hidden, but sign-out could not be confirmed. Retry sign out before leaving this device.",true);

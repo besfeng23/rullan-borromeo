@@ -33,6 +33,7 @@ async function read(response, status) {
 }
 export async function hostedPreflight({
   anonymous = false,
+  trustedPreview = false,
   env = process.env,
   request = fetch,
 } = {}) {
@@ -42,6 +43,9 @@ export async function hostedPreflight({
     session: "untested",
     emailSwitch: "untested",
     review: "untested",
+    research: "untested",
+    team: "untested",
+    recovery: "untested",
     client: "untested",
     passed: false,
   };
@@ -53,6 +57,33 @@ export async function hostedPreflight({
       ? null
       : bindingChallenge(expected, env.CALIBUGAN_BINDING_KEY);
     const origin = "https://" + (anonymous ? production : expected.host);
+    // Never inherit runner credentials in ordinary/production mode. A trusted
+    // caller must pin the immutable destination separately from the comparison.
+    const protection = {};
+    if (trustedPreview) {
+      const token = env.VERCEL_OIDC_TOKEN;
+      if (
+        anonymous ||
+        expected.environment !== "preview" ||
+        expected.host !== env.CALIBUGAN_TRUSTED_PREVIEW_HOST ||
+        !expected.host.endsWith("-mbanatao.vercel.app") ||
+        typeof token !== "string" ||
+        token.length > 16384 ||
+        !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)
+      )
+        return report;
+      const claims = JSON.parse(
+        Buffer.from(token.split(".")[1], "base64url").toString(),
+      );
+      const now = Math.floor(Date.now() / 1000);
+      if (
+        !Number.isSafeInteger(claims.exp) ||
+        claims.exp <= now ||
+        claims.exp > now + 3600
+      )
+        return report;
+      protection["x-vercel-trusted-oidc-idp-token"] = token;
+    }
     function call(body) {
       return request(origin + "/api/client-portal", {
         redirect: "error",
@@ -62,20 +93,28 @@ export async function hostedPreflight({
         ...(body
           ? {
               method: "POST",
-              headers: { "Content-Type": "application/json", Origin: origin },
+              headers: {
+                ...protection,
+                "Content-Type": "application/json",
+                Origin: origin,
+              },
               body: JSON.stringify(body),
             }
           : {
               method: "GET",
               headers: challenge
-                ? { "X-Calibugan-Check": challenge.header }
+                ? { ...protection, "X-Calibugan-Check": challenge.header }
                 : {},
             }),
       });
     }
     const response = await call();
     const data = await read(response, 200);
-    if (data.status !== "ready" || data.anonymousAccess !== "denied")
+    if (
+      Object.keys(data).length !== 2 ||
+      data.status !== "ready" ||
+      data.anonymousAccess !== "denied"
+    )
       return report;
     report.health = "anonymous_rpc_denied";
     if (challenge) {
@@ -109,14 +148,19 @@ export async function hostedPreflight({
               : "disabled"
             : null,
       ],
-      ...["office.review", "client"].map((op) => [
-        op === "client" ? "client" : "review",
-        op === "client"
-          ? { op, scope: "review" }
-          : { op, scope: "review", action: "queue", payload: {} },
+      ...[
+        ["review", "office.review", "queue"],
+        ["research", "office.research", "list"],
+        ["team", "office.team", "list"],
+        ["recovery", "office.export"],
+        ["client", "client"],
+      ].map(([name, op, action]) => [
+        name,
+        { op, scope: "review", ...(action ? { action, payload: {} } : {}) },
         401,
         (data) =>
-          typeof data.error === "string" && Object.keys(data).length === 1
+          data.error === "Sign in to continue." &&
+          Object.keys(data).length === 1
             ? "anonymous_denied"
             : null,
       ]),
@@ -140,8 +184,9 @@ export async function hostedPreflight({
     }
     report.passed =
       report.session === "signed_out" &&
-      report.review === "anonymous_denied" &&
-      report.client === "anonymous_denied" &&
+      ["review", "research", "team", "recovery", "client"].every(
+        (k) => report[k] === "anonymous_denied",
+      ) &&
       ["enabled", "disabled"].includes(report.emailSwitch) &&
       (anonymous ||
         report.emailSwitch === (expected.emailReady ? "enabled" : "disabled"));
@@ -156,12 +201,18 @@ if (
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   const args = process.argv.slice(2);
-  if (args.length > 1 || (args.length && args[0] !== "--anonymous")) {
-    console.error("Usage: node scripts/hosted-preflight.mjs [--anonymous]");
+  if (
+    args.length > 1 ||
+    (args.length && !["--anonymous", "--trusted-preview"].includes(args[0]))
+  ) {
+    console.error(
+      "Usage: node scripts/hosted-preflight.mjs [--anonymous | --trusted-preview]",
+    );
     process.exitCode = 2;
   } else {
     const report = await hostedPreflight({
       anonymous: args[0] === "--anonymous",
+      trustedPreview: args[0] === "--trusted-preview",
     });
     console.log(JSON.stringify(report));
     if (!report.passed) process.exitCode = 1;

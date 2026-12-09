@@ -21,7 +21,7 @@ export async function runtime(sendModel, overrides = {}) {
   };
   const session = {
     actor: f.owner,
-    sessionId: randomUUID(),
+    sessionId: f.sessionIds.get(f.owner),
     expiresAt: Date.now() + 3600000,
     aal: "aal2",
     factors: [{ id: randomUUID(), factor_type: "totp", status: "verified" }],

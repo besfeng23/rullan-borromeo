@@ -39,6 +39,8 @@ Apply the existing hosted baseline, including chunked private documents, matter 
 2. `supabase/calibugan_document_scan_worker.sql`
 3. `supabase/calibugan_private_document_capacity.sql`
 
+Apply `supabase/calibugan_current_sessions.sql` after mandatory MFA and `supabase/calibugan_document_sessions.sql` after step 3 and the current-session patch. Both are included in the combined Review staging and upgrade transactions. The first can also protect an existing portal before object storage is installed. Check the Auth schema and MFA path on an isolated copy before rollout. Reissue in-flight transfer leases through the authenticated flow. Existing leases without a session binding cannot authorize access. Never backfill a session from the last login or disable the check. See [isolated acceptance](ISOLATED-ACCEPTANCE.md).
+
 Defaults leave staging and new object uploads disabled and the old working path intact. The policy cannot be removed or have its activation undone after cutover. A rollback can pause new uploads while retaining scan-gated reads, original bytes, objects and release history.
 
 Capacity accounting must include retained staging and possible final originals after canceled or expired uploads, as well as active reservations. Copying to private Storage does not authorize higher allowances. Prepared immutable objects remain charged; this release does not delete or forgive those holds. Any later cleanup requires exact object/lease reconciliation and its own approved retention decision. See the scanner runbook for the capacity procedure.

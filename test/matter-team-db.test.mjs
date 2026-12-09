@@ -13,10 +13,11 @@ const migrations = [
 ];
 const pg = new PGlite();
 const ids = Object.fromEntries(['owner','delegate','other','client','recipient','inactive','review','noFactor'].map(name=>[name,id()]));
+const sessions=Object.fromEntries(Object.keys(ids).map(k=>[k,id()]));
 const deny = e=>e.code==='42501';
 const conflict = e=>['23505','40001'].includes(e.code);
 const actor=(user,fn,aal='aal2')=>pg.transaction(async tx=>{
-  await tx.query("SELECT set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:ids[user],role:'authenticated',aal})]);
+  await tx.query("SELECT set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:ids[user],session_id:sessions[user],role:'authenticated',aal})]);
   await tx.exec('SET LOCAL ROLE authenticated');
   return fn(tx);
 });
@@ -35,6 +36,7 @@ before(async()=>{
   await pg.exec(`CREATE ROLE authenticated NOLOGIN; CREATE ROLE anon NOLOGIN; CREATE SCHEMA auth;
   CREATE TABLE auth.users(id uuid PRIMARY KEY,email text UNIQUE,email_confirmed_at timestamptz,deleted_at timestamptz,banned_until timestamptz,is_anonymous boolean NOT NULL DEFAULT false);
   CREATE TABLE auth.mfa_factors(id uuid PRIMARY KEY,user_id uuid REFERENCES auth.users(id),factor_type text,status text);
+  CREATE TABLE auth.sessions(id uuid PRIMARY KEY,user_id uuid,aal text,factor_id uuid,not_after timestamptz);
   CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb $$;
   CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(auth.jwt()->>'sub','')::uuid $$;
   GRANT USAGE ON SCHEMA auth TO authenticated,anon;
@@ -57,6 +59,7 @@ before(async()=>{
     await pg.query("INSERT INTO calibugan_portal.memberships(scope,user_id,role,display_name,active,client_access) VALUES($1,$2,$3,$4,$5,$6)",
       [name==='review'?'review':'live',uid,name==='review'?'review_operator':name==='client'?'client':'attorney',name,name!=='inactive',name==='recipient']);
     if(name!=='noFactor')await pg.query("INSERT INTO auth.mfa_factors VALUES($1,$2,'totp','verified')",[id(),uid]);
+    await pg.query("INSERT INTO auth.sessions SELECT $1,user_id,'aal2',id,NULL FROM auth.mfa_factors WHERE user_id=$2",[sessions[name],uid]);
   }
 });
 after(()=>pg.close());
@@ -195,11 +198,22 @@ test('revocation cuts off data and replay immediately; a fresh grant alone canno
 
 test('a review assignment rolls back with its parent decision and survives only a committed owner transaction',async()=>{
   const matter=await createCase(), target=id();
-  const assign=async(tx,assignee)=>{await tx.query("SELECT set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:ids.owner,role:'authenticated',aal:'aal2'})]);
+  const assign=async(tx,assignee)=>{await tx.query("SELECT set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:ids.owner,session_id:sessions.owner,role:'authenticated',aal:'aal2'})]);
    return tx.query("SELECT calibugan_portal.assign_review_task('live',$1,$2,$3,$4,'Inspect source',null)",[matter,ids.owner,assignee,target]);};
   await assert.rejects(pg.transaction(tx=>assign(tx,ids.other)),deny);
   await assert.rejects(pg.transaction(async tx=>{await assign(tx,ids.owner);throw Error('decision rejected')}),/decision rejected/);
   assert.equal((await detail(matter)).tasks.length,0);
   await pg.transaction(tx=>assign(tx,ids.owner));
   assert.equal((await detail(matter)).tasks[0].id,target);
+});
+
+test('reactivation refuses a replay of the older verified-account policy, even when the session helper is present',async()=>{
+  const old=await readFile('supabase/calibugan_required_authenticator.sql','utf8');
+  await pg.exec(lock);
+  await pg.exec(old);
+  await assert.rejects(activate(),e=>e.code==='55000' && e.message.includes('policy drift'));
+  await assertPrivileges(false);
+  await pg.exec(await readFile('supabase/calibugan_current_sessions.sql','utf8'));
+  await activate();
+  await assertPrivileges(true);
 });

@@ -22,7 +22,7 @@ BEGIN
        WHERE to_regclass('calibugan_portal.' || tab.name) IS NULL)
  THEN RAISE EXCEPTION 'Missing review upgrade baseline' USING ERRCODE='55000'; END IF;
 END $baseline$;`);
- for(const name of migrations){
+ for(const name of ["current_sessions","document_sessions",...migrations]){
   const raw=await source("calibugan_"+name+".sql");
   const wrapped=raw.match(/^(?:\s*--[^\n]*\n)*\s*BEGIN;\s*([\s\S]+?)\s*COMMIT;\s*$/);
   if(!wrapped || /^\s*(?:BEGIN|COMMIT|ROLLBACK|END TRANSACTION)\s*;/im.test(wrapped[1]))

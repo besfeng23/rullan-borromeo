@@ -1,5 +1,9 @@
 # Assistance upgrade and rollback evidence
 
+The 10 December Manila rehearsal supersedes the earlier digest. From the same predecessor, the session-aware upgrade SHA-256 was `c432e63fa3508c575b939dcb646d331f6692307ad88b59b3e81a7097cf3126ce`. The isolated runner read the pinned Git blobs from a verified local copy in place of the checkout. Seven earlier review rows, one active release and a 705-byte original survived. The subsequent paired history contained ten rows. Both isolated restores passed, with no restored access, live releases or scanner authority. A corrupted copy and stale scan were rejected. See [separate service checks](ISOLATED-ACCEPTANCE.md). No hosted backup or restore was performed.
+
+## Earlier transaction
+
 On 9 December 2026, a local rehearsal started from PR #9 commit `45dc1b6e31925c01a08677325a1e0249606556aa`, tree `f518efda32113664ee112d1afd8963ae1f873e02`. The staged upgrade transaction had SHA-256 `a6ffd9222ac6a7c41aad2e7a3b8f54a0bda5c5ad0e893f537c5d3a5a428e667b`. A different digest requires another rehearsal before relying on these results.
 
 ## Reproduce the database check

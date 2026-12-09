@@ -31,15 +31,16 @@ export function sampleOrder(passage) {
   }
   return Buffer.from(body+xref+'trailer\n<< /Root 1 0 R /Size 6 >>\nstartxref\n'+body.length+'\n%%EOF\n');
 }
-export async function createReviewFixture({scope='live'}={}) {
+export async function createReviewFixture({scope='live',legacySessions=false}={}) {
   const pg=new PGlite();
   const owner=randomUUID(),client=randomUUID(),other=randomUUID(),caseId=randomUUID();
   const fileId=randomUUID(),workId=randomUUID(),taskId=randomUUID(),draftId=randomUUID();
   const passage='The hearing previously set for January 14, 2027 is hereby RESET to January 28, 2027.';
   const bytes=sampleOrder(passage),fileHash=createHash('sha256').update(bytes).digest('hex');
+  const sessionIds=new Map([owner,client,other].map(id=>[id,randomUUID()]));
   const as=(id,sql,params=[],aal='aal2')=>pg.transaction(async tx=>{
     const role=id?'authenticated':'anon';
-    await tx.query("SELECT set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:id,role,aal,is_anonymous:false})]);
+    await tx.query("SELECT set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:id,session_id:sessionIds.get(id),role,aal,is_anonymous:false})]);
     await tx.exec(id?'SET LOCAL ROLE authenticated':'SET LOCAL ROLE anon');
     const {rows}=await tx.query(sql,params);
     return rows.length?Object.values(rows[0])[0]:undefined;
@@ -55,6 +56,7 @@ export async function createReviewFixture({scope='live'}={}) {
       CREATE ROLE authenticated NOLOGIN; CREATE ROLE anon NOLOGIN; CREATE SCHEMA auth;
       CREATE TABLE auth.users(id uuid PRIMARY KEY,email text,email_confirmed_at timestamptz,deleted_at timestamptz,banned_until timestamptz,is_anonymous boolean NOT NULL DEFAULT false);
       CREATE TABLE auth.mfa_factors(id uuid PRIMARY KEY,user_id uuid NOT NULL REFERENCES auth.users(id),factor_type text,status text);
+      CREATE TABLE auth.sessions(id uuid PRIMARY KEY,user_id uuid,aal text,factor_id uuid,not_after timestamptz);
       CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb $$;
       CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(auth.jwt()->>'sub','')::uuid $$;
       GRANT USAGE ON SCHEMA auth TO authenticated,anon;
@@ -72,6 +74,7 @@ export async function createReviewFixture({scope='live'}={}) {
       await pg.query('INSERT INTO auth.users(id,email,email_confirmed_at) VALUES($1,$2,now())',[id,name+'@example.test']);
       await pg.query("INSERT INTO auth.mfa_factors(id,user_id,factor_type,status) VALUES(gen_random_uuid(),$1,'totp','verified')",[id]);
       await pg.query('INSERT INTO calibugan_portal.memberships(scope,user_id,role,display_name) VALUES($1,$2,$3,$4)',[scope,id,role,'Fictional '+name]);
+      await pg.query("INSERT INTO auth.sessions SELECT $1,user_id,'aal2',id,NULL FROM auth.mfa_factors WHERE user_id=$2",[sessionIds.get(id),id]);
     }
     const act=(op,payload)=>as(owner,'SELECT public.calibugan_portal_office_action($1,$2,$3)',[scope,op,payload]);
     await act('case.create',{id:caseId,recipient:client,reference:'RTC-2025-102',title:'Estate of Cruz',category:'Estate settlement',parties:'Fictional parties only',summary:'The initial hearing is scheduled for January 14, 2027.'});
@@ -83,6 +86,7 @@ export async function createReviewFixture({scope='live'}={}) {
     await act('entry.add',{caseId,id:draftId,kind:'draft',title:'Notice of appearance',body:'Counsel will appear at the hearing on January 14, 2027.'});
     await as(owner,"SELECT public.calibugan_portal_resource_action($1,'file.add',$2)",[scope,{caseId,id:fileId,name:'Order-RTC-2025-102.pdf',mime:'application/pdf',base64:bytes.toString('base64')}]);
     await migrate(afterLegacy);
-    return {pg,owner,client,other,caseId,fileId,fileHash,workId,taskId,draftId,as,scope,passage,bytes};
+    if(!legacySessions)await migrate(['current_sessions','document_sessions']);
+    return {pg,sessionIds,owner,client,other,caseId,fileId,fileHash,workId,taskId,draftId,as,scope,passage,bytes};
   }catch(error){await pg.close();throw error;}
 }

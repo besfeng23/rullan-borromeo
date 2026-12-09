@@ -1,0 +1,392 @@
+{
+  "method": "Synthetic agent labels. Distinct record counts within each order. Check supporting substrings literally. Elapsed time includes first cold call, excludes analysis imports and data setup. Reversal uses an independently supplied second state. No OCR, authentication, actual persistence, provider or lawyer.",
+  "labelsSHA256": "6a9b1dbf341eec681af700007cb9efd64da4848adbb7e3670fdd2a78efa81aee",
+  "impactSHA256": "811901a11aa737a9e38a538766f2480a21bed9e127768a4d4b3ce561a2dff360",
+  "directionsSHA256": "d4e271de7869dc9d9d56078056d6e417a609090830bde08241e2b9b880168554",
+  "runtime": "v24.22.3",
+  "summary": {
+    "orders": 8,
+    "expected": 22,
+    "unrelated": 8,
+    "foundRelevant": 22,
+    "missed": 0,
+    "extra": 0,
+    "noFlags": 0,
+    "failures": 0,
+    "unsupportedPairs": 0,
+    "pairCount": 22,
+    "elapsedMs": 52.215154,
+    "clearDateCorrect": 1,
+    "inventedDate": 0,
+    "modelCalls": 0,
+    "modelCostUsd": 0,
+    "humanCorrectionEffort": null
+  },
+  "rows": [
+    {
+      "id": "audiovisual",
+      "ms": 30.559759,
+      "found": [
+        1,
+        0,
+        2
+      ],
+      "missed": [],
+      "extra": [],
+      "unsupportedPairs": 0,
+      "evidence": [
+        {
+          "record": 1,
+          "source": "The evidentiary hearing set for 18 February 2027 is reset to 4 March 2027.",
+          "excerpt": "2027-02-18",
+          "verbatim": true
+        },
+        {
+          "record": 0,
+          "source": "The evidentiary hearing set for 18 February 2027 is reset to 4 March 2027.",
+          "excerpt": "The evidentiary hearing is confirmed for 18 February 2027.",
+          "verbatim": true
+        },
+        {
+          "record": 2,
+          "source": "The evidentiary hearing set for 18 February 2027 is reset to 4 March 2027.",
+          "excerpt": "Bring an HDMI adapter for the evidentiary hearing.",
+          "verbatim": true
+        }
+      ],
+      "proposedDate": "2027-03-04",
+      "warnings": [],
+      "directions": [
+        {
+          "prior": "18 February 2027",
+          "proposed": "4 March 2027",
+          "passage": "The evidentiary hearing set for 18 February 2027 is reset to 4 March 2027.",
+          "kind": "date",
+          "certainty": "explicit",
+          "review": "Compare both settings with the docket and confirm which event is affected."
+        }
+      ]
+    },
+    {
+      "id": "dual-directions",
+      "ms": 9.429518000000002,
+      "found": [
+        0,
+        1,
+        2
+      ],
+      "missed": [],
+      "extra": [],
+      "unsupportedPairs": 0,
+      "evidence": [
+        {
+          "record": 0,
+          "source": "Respondent shall redact the riders' home addresses from the dispatch log and shall attach the custodian's certification to that log.",
+          "excerpt": "The dispatch log will be lodged as received, without attachments.",
+          "verbatim": true
+        },
+        {
+          "record": 1,
+          "source": "Respondent shall redact the riders' home addresses from the dispatch log and shall attach the custodian's certification to that log.",
+          "excerpt": "Enclosure A contains an unabridged dispatch log with residential addresses. Certification will follow under separate cover.",
+          "verbatim": true
+        },
+        {
+          "record": 2,
+          "source": "Respondent shall redact the riders' home addresses from the dispatch log and shall attach the custodian's certification to that log.",
+          "excerpt": "Prepare the dispatch log for submission.",
+          "verbatim": true
+        }
+      ],
+      "proposedDate": null,
+      "warnings": [
+        "More than one direction may affect this document. Check each step separately."
+      ],
+      "directions": [
+        {
+          "kind": "document",
+          "passage": "Respondent shall redact the riders' home addresses from the dispatch log and shall attach the custodian's certification to that log.",
+          "prior": null,
+          "proposed": null,
+          "certainty": "explicit",
+          "review": "Check precisely which information to remove and from which document."
+        },
+        {
+          "kind": "document",
+          "passage": "Respondent shall redact the riders' home addresses from the dispatch log and shall attach the custodian's certification to that log.",
+          "prior": null,
+          "proposed": null,
+          "certainty": "explicit",
+          "review": "Check the required attachment and which version it accompanies."
+        }
+      ]
+    },
+    {
+      "id": "conditional-security",
+      "ms": 1.8839119999999951,
+      "found": [
+        0,
+        1
+      ],
+      "missed": [],
+      "extra": [],
+      "unsupportedPairs": 0,
+      "evidence": [
+        {
+          "record": 0,
+          "source": "If the original warehouse receipt cannot be located, and only if the depositary consents in writing, movant may tender a certified duplicate in lieu of that receipt.",
+          "excerpt": "The original warehouse receipt is missing. A substitute is unavailable under the current order.",
+          "verbatim": true
+        },
+        {
+          "record": 1,
+          "source": "If the original warehouse receipt cannot be located, and only if the depositary consents in writing, movant may tender a certified duplicate in lieu of that receipt.",
+          "excerpt": "We ask leave to tender a duplicate of the warehouse receipt without consulting the depositary.",
+          "verbatim": true
+        }
+      ],
+      "proposedDate": null,
+      "warnings": [
+        "A direction depends on a condition. Check the trigger and any alternative before acting.",
+        "A possible direction has disputed or incomplete wording. Check the operative language before changing the file."
+      ],
+      "directions": [
+        {
+          "kind": "document",
+          "passage": "If the original warehouse receipt cannot be located, and only if the depositary consents in writing, movant may tender a certified duplicate in lieu of that receipt.",
+          "prior": null,
+          "proposed": null,
+          "certainty": "uncertain",
+          "review": "Confirm every condition before relying on this permission."
+        }
+      ]
+    },
+    {
+      "id": "revision-money",
+      "ms": 3.662076000000013,
+      "found": [
+        0,
+        1,
+        2
+      ],
+      "missed": [],
+      "extra": [],
+      "unsupportedPairs": 0,
+      "evidence": [
+        {
+          "record": 0,
+          "source": "The expense advance for the geodetic survey is reduced from PHP 86,000 to PHP 62,500.",
+          "excerpt": "Allow PHP 86,000 for the geodetic survey.",
+          "verbatim": true
+        },
+        {
+          "record": 1,
+          "source": "The expense advance for the geodetic survey is reduced from PHP 86,000 to PHP 62,500.",
+          "excerpt": "Obtain the cashier's cheque for the geodetic survey.",
+          "verbatim": true
+        },
+        {
+          "record": 2,
+          "source": "The expense advance for the geodetic survey is reduced from PHP 86,000 to PHP 62,500.",
+          "excerpt": "Please set aside PHP 86,000 for survey expenses.",
+          "verbatim": true
+        }
+      ],
+      "proposedDate": null,
+      "warnings": [],
+      "directions": [
+        {
+          "kind": "amount",
+          "passage": "The expense advance for the geodetic survey is reduced from PHP 86,000 to PHP 62,500.",
+          "prior": "PHP 86,000",
+          "proposed": "PHP 62,500",
+          "certainty": "explicit",
+          "review": "Check the obligation, amount and currency against the original before revising any payment instructions."
+        }
+      ]
+    },
+    {
+      "id": "partial-scan",
+      "ms": 2.3649680000000046,
+      "found": [
+        0,
+        1,
+        2
+      ],
+      "missed": [],
+      "extra": [],
+      "unsupportedPairs": 0,
+      "evidence": [
+        {
+          "record": 0,
+          "source": "The ocular inspection scheduled for 11 June 2027 is postponed until [obscured].",
+          "excerpt": "Ocular inspection remains set for 11 June 2027.",
+          "verbatim": true
+        },
+        {
+          "record": 1,
+          "source": "The ocular inspection scheduled for 11 June 2027 is postponed until [obscured].",
+          "excerpt": "Ocular inspection",
+          "verbatim": true
+        },
+        {
+          "record": 2,
+          "source": "The ocular inspection scheduled for 11 June 2027 is postponed until [obscured].",
+          "excerpt": "Reserve a van to take witnesses to the ocular inspection.",
+          "verbatim": true
+        }
+      ],
+      "proposedDate": null,
+      "warnings": [
+        "The passage may be incomplete or unreadable. Check every affected page and transcribe the direction from the original.",
+        "A possible direction has disputed or incomplete wording. Check the operative language before changing the file."
+      ],
+      "directions": [
+        {
+          "kind": "obligation",
+          "passage": "The ocular inspection scheduled for 11 June 2027 is postponed until [obscured].",
+          "prior": null,
+          "proposed": null,
+          "certainty": "uncertain",
+          "review": "Confirm who must act, what is required and any conditions. Verify the timing separately."
+        }
+      ]
+    },
+    {
+      "id": "identity",
+      "ms": 3.1686309999999906,
+      "found": [
+        0,
+        1,
+        2
+      ],
+      "missed": [],
+      "extra": [],
+      "unsupportedPairs": 0,
+      "evidence": [
+        {
+          "record": 0,
+          "source": "In the caption, substitute Pine Strand Transport Cooperative for Pine Strand Transit Corporation as petitioner.",
+          "excerpt": "Pine Strand Transit Corporation is the petitioner.",
+          "verbatim": true
+        },
+        {
+          "record": 1,
+          "source": "In the caption, substitute Pine Strand Transport Cooperative for Pine Strand Transit Corporation as petitioner.",
+          "excerpt": "For petitioner Pine Strand Transit Corporation, through counsel.",
+          "verbatim": true
+        },
+        {
+          "record": 2,
+          "source": "In the caption, substitute Pine Strand Transport Cooperative for Pine Strand Transit Corporation as petitioner.",
+          "excerpt": "Check the corporate authority of the named petitioner before signature.",
+          "verbatim": true
+        }
+      ],
+      "proposedDate": null,
+      "warnings": [],
+      "directions": [
+        {
+          "kind": "party",
+          "passage": "In the caption, substitute Pine Strand Transport Cooperative for Pine Strand Transit Corporation as petitioner.",
+          "prior": "Pine Strand Transit Corporation",
+          "proposed": "Pine Strand Transport Cooperative",
+          "certainty": "explicit",
+          "review": "Verify the identities, caption and affected service or notice instructions."
+        }
+      ]
+    },
+    {
+      "id": "media-first",
+      "ms": 0.27298199999998474,
+      "found": [
+        0,
+        1
+      ],
+      "missed": [],
+      "extra": [],
+      "unsupportedPairs": 0,
+      "evidence": [
+        {
+          "record": 0,
+          "source": "Leave is granted to submit the surveillance recording on optical disc instead of a USB drive.",
+          "excerpt": "The surveillance recording is required on a USB drive.",
+          "verbatim": true
+        },
+        {
+          "record": 1,
+          "source": "Leave is granted to submit the surveillance recording on optical disc instead of a USB drive.",
+          "excerpt": "Buy a USB drive for the surveillance recording.",
+          "verbatim": true
+        }
+      ],
+      "proposedDate": null,
+      "warnings": [],
+      "directions": [
+        {
+          "kind": "document",
+          "passage": "Leave is granted to submit the surveillance recording on optical disc instead of a USB drive.",
+          "prior": null,
+          "proposed": null,
+          "certainty": "explicit",
+          "review": "Check which alternatives are permitted and which form the firm selected."
+        }
+      ]
+    },
+    {
+      "id": "media-reversal",
+      "ms": 0.8733080000000086,
+      "found": [
+        0,
+        1,
+        2
+      ],
+      "missed": [],
+      "extra": [],
+      "unsupportedPairs": 0,
+      "evidence": [
+        {
+          "record": 0,
+          "source": "On reconsideration, permission to use an optical disc is withdrawn. The surveillance recording must be delivered on a USB drive.",
+          "excerpt": "Counsel selected optical disc for the surveillance recording after permission was granted.",
+          "verbatim": true
+        },
+        {
+          "record": 1,
+          "source": "The surveillance recording must be delivered on a USB drive.",
+          "excerpt": "Burn the surveillance recording onto a DVD.",
+          "verbatim": true
+        },
+        {
+          "record": 2,
+          "source": "On reconsideration, permission to use an optical disc is withdrawn. The surveillance recording must be delivered on a USB drive.",
+          "excerpt": "We will provide the court an optical disc of the surveillance recording.",
+          "verbatim": true
+        }
+      ],
+      "proposedDate": null,
+      "warnings": [
+        "A prior requirement may have been waived or withdrawn. Confirm the affected work before closing any task.",
+        "More than one direction may be present. Check each one separately before relying on this comparison."
+      ],
+      "directions": [
+        {
+          "kind": "document",
+          "passage": "On reconsideration, permission to use an optical disc is withdrawn.",
+          "prior": null,
+          "proposed": null,
+          "certainty": "explicit",
+          "review": "Check any preparations that rely on the withdrawn permission."
+        },
+        {
+          "kind": "document",
+          "passage": "The surveillance recording must be delivered on a USB drive.",
+          "prior": null,
+          "proposed": null,
+          "certainty": "explicit",
+          "review": "Compare the required document, version and form with the work already prepared."
+        }
+      ]
+    }
+  ]
+}

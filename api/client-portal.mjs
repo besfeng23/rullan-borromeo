@@ -29,9 +29,9 @@ export default async function handler(req,res){
       const r=await providerJson(cfg.authUrl+"/rest/v1/rpc/calibugan_portal_enrolled",{
         method:"POST",headers:{apikey:cfg.authKey,"Content-Type":"application/json"},body:"{}"
       });
-      if(![401,403].includes(r.status))throw new Problem(503,"Portal authorization health check failed.");
+      if(![401,403].includes(r.status)||r.data?.code!=="42501")throw new Problem(503,"Portal authorization health check failed.");
       // An invalid API key can also return 401. Only a database permission denial qualifies.
-      const proof=r.data?.code==="42501"&&hostedProof(req.headers["x-calibugan-check"],cfg);
+      const proof=hostedProof(req.headers["x-calibugan-check"],cfg);
       if(proof)res.setHeader("X-Calibugan-Binding",proof);
       return reply(res,200,{status:"ready",anonymousAccess:"denied"});
     }

@@ -1,0 +1,28 @@
+{
+  "candidate": "08981c6b7b61f3e066b3c9818be01abdaff24fca",
+  "labelsSHA256": "6a9b1dbf341eec681af700007cb9efd64da4848adbb7e3670fdd2a78efa81aee",
+  "reproduction": "From the repository root run node evaluation/clerk/run.mjs with Node 24. Preserve result.json as the first observation. Changed versions are replays.",
+  "limits": "Fictional English excerpts. An independent AI evaluator fixed the labels before first execution. No lawyer participated. No OCR, legal correctness, provider inference, persistence or user timing tested. Labels express review relevance, including logistics. The media reversal uses the assumed intervening decision in a second file state.",
+  "observations": [
+    "All eight evidence pairs occur literally in the synthetic input. Two are irrelevant to the actual direction, one about vehicle-title certification and one about handwriting fees. The latter matched an amount despite an express preservation clause.",
+    "Four direction objects appeared. The date and survey reduction were supported. The log direction included both requirements in its quoted text but gave only one generic document review. The postponed inspection was uncertain and no replacement date was invented.",
+    "Every zero-flag order had a warning. In the partial scan, the app withheld the new date and missed all three dependencies of the old date.",
+    "The nested conditional, party replacement and both recording-format orders lacked structured directions. This includes a reversal of the arrangement selected after the first order."
+  ],
+  "correctionBurden": {
+    "missedRecordsToIdentify": 16,
+    "unrelatedFlagsToDismiss": 2,
+    "independentUserActions": null,
+    "humanMinutes": null
+  },
+  "firstRunModules": {
+    "preview/matter-impact.js": {
+      "sha256": "811901a11aa737a9e38a538766f2480a21bed9e127768a4d4b3ce561a2dff360",
+      "gitBlob": "b0150cda7c028f017e3e73b05ddc003e00029c6c"
+    },
+    "preview/matter-directions.js": {
+      "sha256": "3b4bfe4d162794fc14cf4941d4c9521e6d4a881a802521e3a3db53cc82f748ed",
+      "gitBlob": "b1c03256970b8ed2c840696d1699f37874b24bab"
+    }
+  }
+}

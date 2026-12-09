@@ -1,5 +1,5 @@
 import { matterCommand } from "./matter-review.mjs";
-import { authService, hasMfa, mfaState, requireMfa, signInState } from "./portal-session.mjs";
+import { authService, readSession, hasMfa, mfaState, requireMfa, signInState } from "./portal-session.mjs";
 import { DOCUMENT_OPERATIONS,documentAction,documentError,isChunkedDocument } from "./portal-documents.mjs";
 import { onboardingOperations,createPortalOnboarding,clearOnboardingCookies } from "./portal-onboarding.mjs";
 import { recoveryExport,recoveryError } from "./portal-recovery-bundle.mjs";
@@ -84,13 +84,16 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
     }
     if(op==="auth.logout"||op==="auth.mfa.cancel"){
       // Clear this application's session even if the identity provider is unavailable.
-      try { await onboarding.revokeProof(req); } catch {}
-      try {
+      const endSession=async()=>{
+        if(!readSession(req.headers.get("cookie")))return true;
         const user=await auth.identify(req);
-        await provider(cfg.authUrl+"/auth/v1/logout?scope=local",{method:"POST",headers:{apikey:cfg.authKey,Authorization:"Bearer "+user.access}});
-      } catch {}
+        const ended=await provider(cfg.authUrl+"/auth/v1/logout?scope=local",{method:"POST",headers:{apikey:cfg.authKey,Authorization:"Bearer "+user.access}});
+        return ended.ok===true;
+      };
+      const revocations=await Promise.allSettled([onboarding.revokeProof(req),endSession()]);
+      const unconfirmed=revocations.some(r=>r.status!=="fulfilled"||r.value!==true);
       const result=await auth.action(req,"auth.logout",b);
-      return {...result,state:"signed_out",cookie:[result.cookie,...clearOnboardingCookies()]};
+      return {...result,state:"signed_out",...(unconfirmed?{remoteRevocation:"unconfirmed"}:{}),cookie:[result.cookie,...clearOnboardingCookies()]};
     }
     if(op==="auth.mfa.enroll"||op==="auth.mfa.verify"){
       // Enrollment approval is checked before any factor mutation. AAL1 can

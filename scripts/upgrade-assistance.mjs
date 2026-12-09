@@ -34,7 +34,22 @@ async function baseline(){
   } finally { await rm(dir,{recursive:true,force:true}); }
 }
 const f=await baseline();
-const {pg,scope,caseId,fileId,fileHash,workId,owner,other,client,as,bytes,passage,documentStore}=f;
+const {pg,scope,caseId,fileId,fileHash,workId,owner,other,client,bytes,passage,documentStore}=f;
+// The pinned legacy fixture predates session IDs. Populate a separate simulated
+// Auth table without rewriting its migrations or any application records.
+const sessions=new Map(f.machineSessions);
+await pg.exec('CREATE TABLE auth.sessions(id uuid PRIMARY KEY,user_id uuid,aal text,factor_id uuid,not_after timestamptz)');
+for(const actor of [owner,other,client]) sessions.set(actor,randomUUID());
+for(const [actor,sid] of sessions){
+  const aal=f.machineSessions.has(actor)?"aal1":"aal2";
+  await pg.query("INSERT INTO auth.sessions VALUES($1,$2,$3,(SELECT id FROM auth.mfa_factors WHERE user_id=$2),NULL)",[sid,actor,aal]);
+}
+const as=(id,sql,params=[],aal='aal2')=>pg.transaction(async tx=>{
+  await tx.query("SELECT set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:id,session_id:sessions.get(id),role:'authenticated',aal,is_anonymous:false})]);
+  await tx.exec('SET LOCAL ROLE authenticated');
+  const {rows}=await tx.query(sql,params);
+  return rows.length?Object.values(rows[0])[0]:undefined;
+});
 const command=b=>({confirmed:true,requestId:randomUUID(),caseId,...b});
 const review=(op,b,who=owner,aal="aal2")=>as(who,"SELECT public.calibugan_portal_review($1,$2,$3)",[scope,op,b],aal);
 const gated=(who=owner,aal="aal2")=>as(who,"SELECT public.calibugan_portal_export_matter($1,$2)",[scope,caseId],aal);

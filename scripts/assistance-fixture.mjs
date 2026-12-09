@@ -11,16 +11,22 @@ export async function createAssistanceFixture() {
   const f = await createReviewFixture({scope:'review'});
   const { pg, as, owner, scope, caseId } = f;
   const gateway = randomUUID(), scanner = randomUUID();
+  const machineSessions = new Map([gateway,scanner].map(id=>[id,randomUUID()]));
   try {
     for (const [kind,id] of Object.entries({gateway,scanner})) {
       await pg.query('INSERT INTO auth.users(id,email_confirmed_at) VALUES($1,now())',[id]);
+      if(f.sessionIds){
+        const sid=machineSessions.get(id);
+        f.sessionIds.set(id,sid);
+        await pg.query("INSERT INTO auth.sessions(id,user_id,aal) VALUES($1,$2,'aal1')",[sid,id]);
+      }
       await pg.query('INSERT INTO calibugan_portal.document_principals(user_id,kind) VALUES($1,$2)',[id,kind]);
     }
     // Copy before cutover. Inline reads and ordinary subsequent uploads stay available.
     await pg.exec('UPDATE calibugan_portal.document_storage_policy SET staging_enabled=true');
     const storage = (id,operation,sql,params) => pg.transaction(async tx => {
       await tx.query("SELECT set_config('request.jwt.claims',$1,true),set_config('storage.operation',$2,true)",
-        [JSON.stringify({sub:id,role:'authenticated',aal:'aal1',is_anonymous:false}),operation]);
+        [JSON.stringify({sub:id,session_id:machineSessions.get(id),role:'authenticated',aal:'aal1',is_anonymous:false}),operation]);
       await tx.exec('SET LOCAL ROLE authenticated');
       return (await tx.query(sql,params)).rows[0];
     });
@@ -93,7 +99,7 @@ export async function createAssistanceFixture() {
     }
     await scan(f.fileId,f.bytes);
     const documentStore=Object.freeze({enabled:store.enabled,downloadPart:store.downloadPart});
-    return {...f,scan,documentStore};
+    return {...f,scan,documentStore,machineSessions};
   } catch(error) {
     await pg.close();
     throw error;

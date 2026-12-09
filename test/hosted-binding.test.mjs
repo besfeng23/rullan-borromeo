@@ -2,7 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import handler from "../api/client-portal.mjs";
-import { bindingChallenge, hostedProof } from "../app/hosted-binding.mjs";
+import {
+  assistanceScopeDigest,
+  bindingChallenge,
+  hostedProof,
+} from "../app/hosted-binding.mjs";
 import { hostedPreflight } from "../scripts/hosted-preflight.mjs";
 
 const expected = {
@@ -17,6 +21,7 @@ const expected = {
   emailReady: false,
   documentGateway: false,
   assistance: true,
+  assistanceScope: assistanceScopeDigest("a".repeat(64)),
   publicResearch: "off",
 };
 const key = randomBytes(32).toString("base64url");
@@ -38,6 +43,9 @@ const env = {
   CALIBUGAN_MATTER_REVIEW: "true",
   CALIBUGAN_EMAIL_READY: "false",
   CALIBUGAN_ASSISTANCE: "review",
+  CALIBUGAN_ASSISTANCE_RECEIPT_KEY: randomBytes(32).toString("hex"),
+  CALIBUGAN_ASSISTANCE_DIGESTS: "a".repeat(64),
+  CALIBUGAN_GEMINI_API_KEY: "fixture",
   CALIBUGAN_RESEARCH_GEMINI: "",
   CALIBUGAN_DOCUMENT_GATEWAY_USER_ID: "",
   CALIBUGAN_DOCUMENT_GATEWAY_EMAIL: "",
@@ -102,6 +110,9 @@ test("operator preflight exercises the real portal handler without establishing 
     session: "signed_out",
     emailSwitch: "disabled",
     review: "anonymous_denied",
+    research: "anonymous_denied",
+    team: "anonymous_denied",
+    recovery: "anonymous_denied",
     client: "anonymous_denied",
     passed: true,
   });
@@ -111,7 +122,7 @@ test("operator preflight exercises the real portal handler without establishing 
       method: "POST",
     },
   ]);
-  assert.equal(requests.length, 5);
+  assert.equal(requests.length, 8);
   for (const { url, options } of requests) {
     assert.equal(url, cfg.origin + "/api/client-portal");
     assert.equal(options.credentials, "omit");
@@ -160,6 +171,7 @@ test("unauthenticated and tampered challenges keep the same public GET", async (
 test("a provider 401 from a bad key cannot prove a database binding", async (t) => {
   const { request, requests } = simulatedPortal(t, { code: "invalid_api_key" });
   const result = await hostedPreflight({ request, env: operator });
+  assert.equal(result.health, "unavailable");
   assert.equal(result.comparison, "unconfirmed");
   assert.equal(result.passed, false);
   assert.equal(requests.length, 1);
@@ -289,5 +301,143 @@ test("public check cannot report a passing result for a caching proxy, oversized
     assert.equal(result.comparison, "not_requested");
     if (scenario === "unknown")
       assert.equal(result.review, "operation_missing");
+  }
+});
+
+test("comparison rejects incomplete, expanded or reused assistance credentials", () => {
+  const { header } = bindingChallenge(expected, key);
+  for (const override of [
+    { CALIBUGAN_ASSISTANCE_RECEIPT_KEY: "" },
+    {
+      CALIBUGAN_ASSISTANCE_RECEIPT_KEY: Buffer.from(key, "base64url").toString(
+        "hex",
+      ),
+    },
+    { CALIBUGAN_ASSISTANCE_RECEIPT_KEY: cfg.encryption.toString("hex") },
+    { CALIBUGAN_ASSISTANCE_DIGESTS: "a".repeat(64) + "," + "b".repeat(64) },
+    { CALIBUGAN_ASSISTANCE_DIGESTS: "a".repeat(64) + "," + "a".repeat(64) },
+    { CALIBUGAN_ASSISTANCE_DIGESTS: "malformed" },
+    { CALIBUGAN_GEMINI_API_KEY: "   " },
+  ])
+    assert.equal(hostedProof(header, cfg, { ...env, ...override }), null);
+  const off = bindingChallenge(
+    { ...expected, assistance: false, assistanceScope: null },
+    key,
+  );
+  assert.ok(
+    off.verify(
+      hostedProof(off.header, cfg, { ...env, CALIBUGAN_ASSISTANCE: "" }),
+    ),
+  );
+});
+
+test("trusted preview requires independent pinning and sends the short-lived transport header only to the exact preview", async (t) => {
+  const { request, requests } = simulatedPortal(t);
+  const stamp = Math.floor(Date.now() / 1000);
+  const token = (exp) =>
+    "synthetic." +
+    Buffer.from(JSON.stringify({ exp })).toString("base64url") +
+    ".placeholder";
+  const trusted = {
+    ...operator,
+    VERCEL_OIDC_TOKEN: token(stamp + 300),
+    CALIBUGAN_TRUSTED_PREVIEW_HOST: expected.host,
+  };
+  const prod = {
+    ...expected,
+    host: "calibugan.vercel.app",
+    environment: "production",
+    database: "upvrrdllwmcrpugwwibi",
+  };
+  for (const extra of [
+    { CALIBUGAN_TRUSTED_PREVIEW_HOST: "other.vercel.app" },
+    { VERCEL_OIDC_TOKEN: token(stamp - 1) },
+    { VERCEL_OIDC_TOKEN: token(stamp + 5000) },
+    { VERCEL_OIDC_TOKEN: "invalid" },
+    {
+      CALIBUGAN_TRUSTED_PREVIEW_HOST: prod.host,
+      CALIBUGAN_EXPECTED_BINDING: JSON.stringify(prod),
+    },
+  ]) {
+    assert.equal(
+      (
+        await hostedPreflight({
+          env: { ...trusted, ...extra },
+          trustedPreview: true,
+          request,
+        })
+      ).passed,
+      false,
+    );
+  }
+  assert.equal(
+    (
+      await hostedPreflight({
+        env: trusted,
+        trustedPreview: true,
+        anonymous: true,
+        request,
+      })
+    ).passed,
+    false,
+  );
+  assert.equal(requests.length, 0);
+  const result = await hostedPreflight({
+    env: trusted,
+    trustedPreview: true,
+    request,
+  });
+  assert.equal(result.passed, true);
+  assert.equal(
+    JSON.stringify(result).includes(trusted.VERCEL_OIDC_TOKEN),
+    false,
+  );
+  assert.equal(requests.length, 8);
+  for (const { url, options } of requests) {
+    assert.equal(url, cfg.origin + "/api/client-portal");
+    assert.equal(options.redirect, "error");
+    assert.equal(
+      new Headers(options.headers).get("x-vercel-trusted-oidc-idp-token"),
+      trusted.VERCEL_OIDC_TOKEN,
+    );
+  }
+  requests.length = 0;
+  await hostedPreflight({ env: trusted, request });
+  assert.ok(
+    requests.every(
+      (r) =>
+        !new Headers(r.options.headers).has("x-vercel-trusted-oidc-idp-token"),
+    ),
+  );
+});
+
+test("unexpected health fields or a generic proxy 401 cannot stand in for portal checks", async (t) => {
+  const { request } = simulatedPortal(t);
+  for (const target of [
+    "health",
+    "office.team",
+    "office.research",
+    "office.export",
+    "office.review",
+    "client",
+  ]) {
+    const result = await hostedPreflight({
+      env: operator,
+      request: async (url, options) => {
+        const res = await request(url, options);
+        if ((JSON.parse(options.body || "{}").op || "health") !== target)
+          return res;
+        const payload =
+          target === "health"
+            ? { ...(await res.json()), unexpected: key }
+            : { error: "proxy login required" };
+        return Response.json(payload, {
+          status: res.status,
+          headers: res.headers,
+        });
+      },
+    });
+    assert.equal(result.passed, false);
+    assert.equal(JSON.stringify(result).includes(key), false);
   }
 });
