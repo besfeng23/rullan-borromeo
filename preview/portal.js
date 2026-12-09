@@ -5,6 +5,7 @@ import {uploadDocument,downloadDocument} from "/portal-transfer.js?v=24";
 import {accountPage,recoveryRequestPage,invitationPage,emailPendingPage,passwordSetupPage,invitationReadyPage} from "/portal-account.js?v=24";
 import {createRecoveryCopy} from "/portal-backup.js?v=24";
 import {createSessionSync} from "/portal-session-sync.js?v=25";
+import {mfaPage,mfaCode,normalizeMfaEnrollment} from "/portal-mfa.js?v=26";
 const el=id=>document.getElementById(id);
 const content=el("portal-content");
 const escape=v=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
@@ -21,7 +22,7 @@ const request=async(op,fields={})=>{
     if(generation!==sessionGeneration){
       // Auth responses can set a session or recovery-proof cookie after logout.
       // Clear every obsolete cookie-writing response before a later page load.
-      if(response.ok&&["auth.password","invitation.signin","invitation.finish","auth.recovery.finish","auth.callback","auth.recovery.request","invitation.start"].includes(op))await logoutSession();
+      if(response.ok&&["auth.password","invitation.signin","invitation.finish","auth.recovery.finish","auth.callback","auth.recovery.request","invitation.start","auth.mfa.verify","auth.proof.mfa.verify"].includes(op))await logoutSession();
       throw Object.assign(new Error("Your session changed. Sign in again."),{cancelled:true,sessionChanged:true});
     }
     if(!response.ok)throw Object.assign(new Error(data.error||"Could not complete the request. Try again."),{status:response.status,code:data.code});
@@ -31,12 +32,16 @@ const request=async(op,fields={})=>{
 };
 let state=null,scope="",role="",epoch=0,busy=false,officeData=null,publishRequest="",officeForm=null,restoreFocus=null,clientRecords=[],clientFilter="all";
 let transfer=null,privateSuspended=false,restoredPage=false,revalidation=null,suspendedFocus=null;
+let mfaEnrollment=null,selectedMfaFactor="",mfaEnrollmentBlocked=false;
+function clearMfaState(){mfaEnrollment=null;selectedMfaFactor="";mfaEnrollmentBlocked=false;}
 const privateUrls=new Set();
 const sessionNotice=document.createElement("p");
 sessionNotice.className="portal-wrap";sessionNotice.setAttribute("role","status");sessionNotice.hidden=true;
 sessionNotice.textContent="Checking your sign-in session…";el("portal-main").before(sessionNotice);
 const accessRoutes=new Set(["activate","recover"]);
 let accessFlow={state:"idle",flow:null,emailReady:false},invitationMode="existing",invitationToken="",createdInvitationUrl="",accessFresh=false;
+const proofFlowActive=()=>!accessFresh&&accessRoutes.has(view())&&["recovery","invitation"].includes(accessFlow.flow)&&["mfa_required","set_password"].includes(accessFlow.state);
+const proofMfaActive=()=>proofFlowActive()&&accessFlow.state==="mfa_required";
 function clearAccountFlow(){
   invitationToken="";createdInvitationUrl="";invitationMode="existing";accessFresh=false;
   accessFlow={state:"idle",flow:null,emailReady:false};
@@ -180,30 +185,71 @@ function signedOut(message=""){
   else if(accessRoutes.has(view()))history.replaceState(null,"","#"+(view()==="recover"?recoveryReturnTo():"client"));
   ++epoch;++sessionGeneration;restoredPage=false;revalidation=null;suspendedFocus=null;if(transfer)transfer.cancelled=true;transfer=null;busy=false;publishRequest="";
   for(const url of privateUrls)URL.revokeObjectURL(url);privateUrls.clear();
-  restoreFocus=null;closeOffice();clearAccountFlow();officeData=null;clientRecords=[];clientFilter="all";state={state:"signed_out"};scope="";role="";
+  restoreFocus=null;closeOffice();clearAccountFlow();clearMfaState();officeData=null;clientRecords=[];clientFilter="all";state={state:"signed_out"};scope="";role="";
   revealSurfaces();nav();
   content.innerHTML=intro(officeRoutes.has(view())||view()==="manage"?"PRIVATE PRACTICE":"CONFIDENTIAL CLIENT ACCESS",officeRoutes.has(view())||view()==="manage"?"Attorney workspace":"Client portal","A private space for your legal matters. Sign in with your approved account.")+
     '<section class="auth-panel"><h2>Sign in</h2><form id="login-form"><label>Email address<input type="email" name="email" autocomplete="username" required maxlength="254"></label><label>Password<input type="password" name="password" autocomplete="current-password" required maxlength="512"></label><button class="primary" type="submit">Sign in</button><output id="portal-message" role="status"></output></form><a class="office-link" href="#recover/'+(officeRoutes.has(view())||view()==="manage"?'office':'client')+'" data-account-start>Forgot your password?</a><p class="fine">Only approved accounts can access private practice records.</p></section>';
   status(message,!!message);
 }
+function renderMfa(){
+  nav();
+  content.innerHTML=mfaPage(state,{enrollment:mfaEnrollment,selectedFactor:selectedMfaFactor,enrollmentBlocked:mfaEnrollmentBlocked});
+  if(document.visibilityState==="hidden"){privateSuspended=true;maskPrivateSurfaces();}
+}
+function receiveMfa(received){
+  // Validate before retaining anything from a changed account. AAL1 has no
+  // practice projection; entering this state removes every private surface.
+  mfaPage(received);
+  const sameAccount=state?.state==="mfa_required"&&state.account?.email===received.account.email;
+  const heldInvitation=!sameAccount&&view()==="activate"?invitationToken:"";
+  if(!sameAccount)signedOut();
+  if(heldInvitation){invitationToken=heldInvitation;accessFresh=true;history.replaceState(null,"","#activate");}
+  if(received.mfa.stage!=="enroll"||mfaEnrollment?.factorId!==received.mfa.pendingFactorId)mfaEnrollment=null;
+  state={state:"mfa_required",account:{email:received.account.email},mfa:{stage:received.mfa.stage,factors:received.mfa.factors||[],...(received.mfa.pendingFactorId?{pendingFactorId:received.mfa.pendingFactorId}:{})}};
+  renderMfa();
+}
 function suspendSession({discard=false}={}){
-  if(state?.state!=="ready")return;
-  if(discard){signedOut();restoredPage=true;return;}
+  if(!["ready","mfa_required"].includes(state?.state)&&!proofFlowActive())return;
+  if(discard){
+    const proofRoute=proofFlowActive()?(accessFlow.flow==="recovery"?"recover/"+recoveryReturnTo():"activate"):"";
+    signedOut();if(proofRoute)history.replaceState(null,"","#"+proofRoute);restoredPage=true;return;
+  }
   if(!privateSuspended)suspendedFocus=document.activeElement;
   privateSuspended=true;maskPrivateSurfaces();
 }
 function revalidateSession({restored=false}={}){
   if(revalidation)return revalidation;
   if(restoredPage){restoredPage=false;return load();}
-  if(state?.state!=="ready")return;
+  if(proofFlowActive())return revalidateProof();
+  if(!["ready","mfa_required"].includes(state?.state))return;
   suspendSession();
-  const generation=sessionGeneration,identity=JSON.stringify([state.account,state.memberships]);
+  const generation=sessionGeneration,previousState=state.state,identity=JSON.stringify([state.account,state.memberships]),mfaAccount=state.account?.email;
   revalidation=(async()=>{
     try{
       const received=await request("state");
       if(generation!==sessionGeneration)return;
+      if(received.state==="mfa_required"){
+        if(previousState!=="mfa_required"||received.account?.email!==mfaAccount||restored){
+          receiveMfa(received);
+        }else{
+          const changed=JSON.stringify(state.mfa)!==JSON.stringify(received.mfa);
+          if(changed)receiveMfa(received);else state=received;
+        }
+        if(document.visibilityState!=="hidden"){
+          const focus=suspendedFocus;suspendedFocus=null;revealSurfaces();nav();
+          if(focus?.isConnected&&focus.getClientRects().length)focus.focus({preventScroll:true});
+        }
+        return;
+      }
       if(received.state!=="ready"){signedOut("Your session ended. Sign in again.");return;}
-      if(restored||JSON.stringify([received.account,received.memberships])!==identity){
+      if(!restored&&previousState==="mfa_required"&&received.account?.email===mfaAccount){
+        // The verification cookie may arrive before its response body. A
+        // foreground check that already proves AAL2 must not invalidate that
+        // same in-flight verification and trigger stale-cookie sign-out.
+        clearMfaState();content.innerHTML=intro("TWO-STEP VERIFICATION","Opening your workspace","Checking your approved access…");
+        sessionSync.publish("changed");await load();return;
+      }
+      if(restored||previousState!=="ready"||JSON.stringify([received.account,received.memberships])!==identity){
         signedOut();await load();return;
       }
       state=received;
@@ -216,8 +262,30 @@ function revalidateSession({restored=false}={}){
   })();
   return revalidation;
 }
+function revalidateProof(){
+  suspendSession();
+  const generation=sessionGeneration,route=view(),identity=JSON.stringify([accessFlow.flow,accessFlow.email,accessFlow.returnTo]);
+  const phase=JSON.stringify([accessFlow.state,accessFlow.mfa]);
+  revalidation=(async()=>{
+    try{
+      const received=await request("auth.flow");
+      if(generation!==sessionGeneration||view()!==route)return;
+      if(!["mfa_required","set_password"].includes(received.state)||JSON.stringify([received.flow,received.email,received.returnTo])!==identity){
+        signedOut("Your email verification ended. Reopen your invitation or request a new recovery email.");return;
+      }
+      accessFlow=received;
+      if(JSON.stringify([received.state,received.mfa])!==phase)renderAccessFlow();
+      if(document.visibilityState!=="hidden"){
+        const focus=suspendedFocus;suspendedFocus=null;revealSurfaces();nav();
+        if(focus?.isConnected&&focus.getClientRects().length)focus.focus({preventScroll:true});
+      }
+    }catch(error){if(generation===sessionGeneration)signedOut("Your email verification could not be checked. Reopen your invitation or request a new recovery email.");}
+    finally{if(generation===sessionGeneration)revalidation=null;}
+  })();
+  return revalidation;
+}
 const sessionSync=createSessionSync({
-  invalidate(kind){const wasPrivate=state?.state==="ready";signedOut(kind==="logout"?"You signed out in another tab.":"Your account changed in another tab. Sign in to continue.");if(kind==="changed"&&wasPrivate)void load();},
+  invalidate(kind){const wasPrivate=["ready","mfa_required"].includes(state?.state)||proofFlowActive();signedOut(kind==="logout"?"You signed out in another tab.":"Your account changed in another tab. Sign in to continue.");if(kind==="changed"&&wasPrivate)void load();},
   suspend:suspendSession,revalidate:revalidateSession,
 });
 function downloadBlob(blob,name){
@@ -225,12 +293,12 @@ function downloadBlob(blob,name){
   const a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();
   setTimeout(()=>{URL.revokeObjectURL(url);privateUrls.delete(url);},30000);
 }
-async function logoutSession(){
+async function logoutSession(operation="auth.logout"){
   signedOut();sessionSync.publish("logout");
   const generation=sessionGeneration,form=el("login-form");
   busy=true;for(const input of form.elements)input.disabled=true;status("Signing out…");
   try{
-    await request("auth.logout");
+    await request(operation);
     if(generation!==sessionGeneration)return;
     sessionSync.publish("logout");status("Signed out.");
   }catch(error){
@@ -244,16 +312,20 @@ async function logoutSession(){
 }
 const notice=()=>scope==="review"?'<p class="scope-note"><span aria-hidden="true">•</span> Review workspace · fictional records</p>':'<p class="scope-note scope-live"><span aria-hidden="true">•</span> Live practice</p>';
 function errorScreen(message){
-  content.innerHTML=intro("PRACTICE ACCESS",officeRoutes.has(view())||view()==="manage"?"Attorney workspace":"Client portal","Refresh your records before repeating any interrupted change.")+'<section class="auth-panel"><h2>Access could not be completed</h2><p>'+escape(message)+'</p><button class="primary" data-op="retry">Retry</button><output id="portal-message" role="status"></output></section>';
+  content.innerHTML=intro("PRACTICE ACCESS",officeRoutes.has(view())||view()==="manage"?"Attorney workspace":"Client portal","Refresh your records before repeating any interrupted change.")+'<section class="auth-panel"><h2>Access could not be completed</h2><p>'+escape(message)+'</p><button class="primary" data-op="retry">Retry</button><output id="portal-message" role="status"></output>'+(state?.state==="mfa_required"?'<button type="button" class="text-button mfa-cancel" data-mfa-action="cancel">Cancel and sign out</button>':'')+'</section>';
 }
 function renderAccessFlow(){
+  if(state?.state==="mfa_required"){renderMfa();return;}
   nav();
-  if(!accessFresh&&accessFlow.state==="set_password")content.innerHTML=passwordSetupPage(accessFlow);
+  if(proofMfaActive())content.innerHTML=mfaPage(accessFlow,{selectedFactor:selectedMfaFactor});
+  else if(!accessFresh&&accessFlow.state==="set_password")content.innerHTML=passwordSetupPage(accessFlow);
   else if(!accessFresh&&accessFlow.state==="email_requested")content.innerHTML=emailPendingPage(accessFlow);
   else if(view()==="recover")content.innerHTML=recoveryRequestPage({email:state?.account?.email||accessFlow.email||"",emailReady:accessFlow.emailReady,returnTo:recoveryReturnTo()});
   else content.innerHTML=invitationPage({available:!!invitationToken,emailReady:accessFlow.emailReady,mode:invitationMode,email:accessFresh?"":accessFlow.email||""});
+  if(proofFlowActive()&&document.visibilityState==="hidden"){privateSuspended=true;maskPrivateSurfaces();}
 }
 async function loadAccessFlow(token=++epoch){
+  if(state?.state==="mfa_required"){renderMfa();return;}
   const route=view();
   nav();content.innerHTML=intro("PRIVATE PRACTICE","Account access","Checking your verification step…");
   try{const result=await request("auth.flow");if(token!==epoch||view()!==route)return;accessFlow=result;renderAccessFlow();}
@@ -269,12 +341,15 @@ function afterAccountSignIn(result={},returnTo="client"){
 async function load(){
   const token=++epoch;
   try{
-    if(accessRoutes.has(view())){await loadAccessFlow(token);return;}
     const received=await request("state");
     if(token!==epoch)return;
+    if(received.state==="mfa_required"){receiveMfa(received);return;}
+    clearMfaState();
     state=received;
+    if(accessRoutes.has(view())){await loadAccessFlow(token);return;}
     if(state.state==="signed_out"){signedOut();return;}
     if(state.state!=="ready"||!state.memberships?.length)throw Error("No approved account access.");
+    if(document.visibilityState!=="hidden")revealSurfaces();else{privateSuspended=true;maskPrivateSurfaces();}
     const requested=new URL(location.href).searchParams.get("scope")||scope;
     const wanted=state.memberships.find(m=>m.scope===requested)||state.memberships.find(m=>m.scope==="live")||state.memberships[0];
     scope=wanted.scope;role=wanted.role;normalizeRoute();nav();
@@ -452,6 +527,66 @@ document.addEventListener("submit",async e=>{
   finally{values.password="";if(operationSession===sessionGeneration)busy=false;if(button?.isConnected)button.disabled=false;}
 });
 document.addEventListener("submit",async event=>{
+  const form=event.target;if(form.dataset.mfaForm!=="verify")return;
+  const proof=form.dataset.mfaContext==="proof";
+  event.preventDefault();if(busy||(proof?!proofMfaActive():state?.state!=="mfa_required"))return;
+  let code;
+  try{code=mfaCode(form.elements.code.value);}catch(error){status(error.message,true);return;}
+  const operationSession=sessionGeneration,account=proof?accessFlow.email:state.account.email,flow=proof?accessFlow.flow:null;
+  const current=()=>operationSession===sessionGeneration&&(proof?proofMfaActive()&&accessFlow.email===account&&accessFlow.flow===flow:state?.state==="mfa_required"&&state.account.email===account);
+  const factorId=form.elements.factorId.value;selectedMfaFactor=factorId;
+  busy=true;for(const input of form.elements)input.disabled=true;status("Verifying your authenticator…");
+  try{
+    const result=await request(proof?"auth.proof.mfa.verify":"auth.mfa.verify",{factorId,code});code="";form.elements.code.value="";
+    if(!current())return;
+    if(proof){
+      if(result.state!=="set_password"||result.email!==account||result.flow!==flow)throw Error("Your email verification changed. Check its current step before continuing.");
+      accessFlow={...result,emailReady:accessFlow.emailReady};selectedMfaFactor="";renderAccessFlow();return;
+    }
+    clearMfaState();content.innerHTML=intro("TWO-STEP VERIFICATION","Opening your workspace","Checking your approved access…");
+    sessionSync.publish("changed");await load();
+  }catch(error){if(current())await reconcileMfa(error,current,proof);}
+  finally{
+    code="";if(form.elements.code)form.elements.code.value="";
+    if(operationSession===sessionGeneration){busy=false;for(const input of el("mfa-form")?.elements||[])input.disabled=false;}
+  }
+});
+async function reconcileMfa(error,current,proof=false){
+  if([401,403].includes(error.status)){signedOut(proof?"Your email verification ended. Reopen your invitation or request a new recovery email.":"Your sign-in session ended. Sign in again to continue.");return;}
+  try{
+    // Resolve uncertain verification/enrollment outcomes before offering another
+    // attempt. No QR or key is ever recovered from a cookie or browser storage.
+    const received=await request(proof?"auth.flow":"state");if(!current())return;
+    if(proof){
+      if(!["mfa_required","set_password"].includes(received.state)||received.email!==accessFlow.email||received.flow!==accessFlow.flow){signedOut("Your email verification ended. Reopen your invitation or request a new recovery email.");return;}
+      accessFlow=received;renderAccessFlow();if(received.state==="mfa_required")status(error.message,true);return;
+    }
+    if(received.state==="ready"){
+      clearMfaState();sessionSync.publish("changed");await load();return;
+    }
+    if(received.state!=="mfa_required"){signedOut("Your sign-in session ended. Sign in again to continue.");return;}
+    receiveMfa(received);
+    if(error.code==="MFA_TOO_MANY_FACTORS"){mfaEnrollment=null;mfaEnrollmentBlocked=true;renderMfa();}
+    status(error.message,true);
+  }catch(verificationError){if(current())signedOut(proof?"Your email verification could not be checked. Reopen your invitation or request a new recovery email.":"Your authenticator step could not be verified. Sign in again to continue.");}
+}
+document.addEventListener("click",async event=>{
+  const button=event.target.closest("[data-mfa-action]");if(!button)return;
+  if(button.dataset.mfaAction==="cancel"){await logoutSession("auth.mfa.cancel");return;}
+  if(busy||state?.state!=="mfa_required"||state.mfa.stage!=="enroll"||mfaEnrollmentBlocked)return;
+  const operationSession=sessionGeneration,account=state.account.email,current=()=>operationSession===sessionGeneration&&state?.state==="mfa_required"&&state.account.email===account;
+  busy=true;button.disabled=true;status("Preparing your private setup key…");
+  try{
+    const restartFactorId=state.mfa.pendingFactorId;
+    const result=await request("auth.mfa.enroll",restartFactorId?{restartFactorId}:{});
+    if(!current())return;
+    const enrollment=normalizeMfaEnrollment(result);
+    if(result.account?.email!==account||result.mfa?.stage!=="enroll"||result.mfa.pendingFactorId!==enrollment.factorId)throw Error("Your authenticator setup changed. Check the current step before continuing.");
+    receiveMfa(result);mfaEnrollment=enrollment;renderMfa();el("mfa-add-title")?.scrollIntoView({block:"nearest"});
+  }catch(error){if(current())await reconcileMfa(error,current);}
+  finally{if(operationSession===sessionGeneration){busy=false;const action=content.querySelector('[data-mfa-action="enroll"]');if(action)action.disabled=false;}}
+});
+document.addEventListener("submit",async event=>{
   const form=event.target,kind=form.dataset.accountForm;if(!kind)return;
   event.preventDefault();if(busy||form.dataset.accountBlocked==="true")return;busy=true;
   const operationSession=sessionGeneration,formEpoch=epoch,formRoute=view(),current=()=>epoch===formEpoch&&view()===formRoute&&form.isConnected;
@@ -482,6 +617,18 @@ document.addEventListener("submit",async event=>{
     }
   }catch(error){
     if(!current())return;
+    if(kind==="password"&&error.code==="AUTH_PROOF_MFA_REQUIRED"){
+      form.reset();
+      try{
+        const received=await request("auth.flow");if(!current())return;
+        if(!["mfa_required","set_password"].includes(received.state)||received.flow!==accessFlow.flow||received.email!==accessFlow.email){
+          signedOut("Your email verification changed. Reopen your invitation or request a new recovery email.");return;
+        }
+        accessFlow=received;accessFresh=false;renderAccessFlow();
+        status(received.state==="mfa_required"?"Confirm your existing authenticator before changing your password.":"Your verification is current. Enter your new password.");
+      }catch(verificationError){if(current())signedOut("Your email verification could not be checked. Reopen your invitation or request a new recovery email.");}
+      return;
+    }
     status(error.message,true);
     if(kind==="password"&&passwordAttempted&&error.status!==400){
       form.reset();form.dataset.accountBlocked="true";button.hidden=true;button.disabled=true;
@@ -503,7 +650,7 @@ document.addEventListener("submit",async event=>{
 document.addEventListener("click",async event=>{
   const start=event.target.closest("[data-account-start]");
   if(start){
-    event.preventDefault();if(busy)return;accessFresh=true;
+    event.preventDefault();if(busy||state?.state==="mfa_required")return;accessFresh=true;
     const url=new URL(location.href);url.hash=start.getAttribute("href").slice(1);history.replaceState(null,"",url);
     closePracticeNav();await loadAccessFlow();el("portal-main").focus({preventScroll:true});return;
   }
@@ -587,6 +734,7 @@ document.querySelector(".skip").addEventListener("click",event=>{
 window.addEventListener("hashchange",async()=>{
   consumeInvitationLink();
   const navigationEpoch=++epoch;
+  if(state?.state==="mfa_required"){nav();if(!el("mfa-heading"))renderMfa();return;}
   if(accessRoutes.has(view())){closePracticeNav();closeOffice();await loadAccessFlow(navigationEpoch);return;}
   if(state?.state==="ready"){
     if(!railNav())closePracticeNav();closeOffice();normalizeRoute();
@@ -618,6 +766,7 @@ async function startPortal(){
     state={state:"signed_out"};nav();content.innerHTML=intro("PRIVATE PRACTICE","Verifying your link","Please keep this browser open.");
     try{
       const result=await request("auth.callback",{code});if(token!==epoch)return;
+      signedOut();sessionSync.publish("logout");
       accessFlow={...result,emailReady:true};accessFresh=false;
       const current=new URL(location.href);current.hash=accessFlow.flow==="invitation"?"activate":"recover/"+recoveryReturnTo();history.replaceState(null,"",current);renderAccessFlow();
     }catch(error){if(token!==epoch)return;await loadAccessFlow(token);if(token===epoch)status(error.message,true);}
