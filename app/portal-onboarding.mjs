@@ -25,6 +25,7 @@ const password = raw => {
   requireThat(typeof raw === "string" && raw.length >= 12 && raw.length <= 72, 400, "Choose a password between 12 and 72 characters.");
   return raw;
 };
+const returnDestination = raw => raw === "office" ? "office" : "client";
 const publicProblem = (status, publicCode, message) => Object.assign(new Problem(status, message), { publicCode });
 const scope = raw => {
   requireThat(["live", "review"].includes(raw), 400, "Select a workspace.");
@@ -76,6 +77,7 @@ export function createPortalOnboarding(cfg, { auth = authService(cfg), provider 
   async function startEmail(req, b, kind) {
     if (cfg.emailReady !== true) throw publicProblem(503, "EMAIL_NOT_READY", "Email verification is not available yet. An existing approved account can still sign in.");
     const address = email(b.email);
+    const returnTo = kind === "recovery" ? returnDestination(b.returnTo) : "client";
     let invitation = null;
     if (kind === "invitation") {
       requireThat(b.consent === true, 400, "Confirm that you want to verify this email for client access.");
@@ -93,9 +95,9 @@ export function createPortalOnboarding(cfg, { auth = authService(cfg), provider 
       result.status === 429 ? "Please wait before requesting another email." : "Email verification could not be started. Try again later or use your existing password.");
     // A successful provider response deliberately does not disclose whether an
     // address exists. It is not proof that a message reached an inbox.
-    return { state: "email_requested", flow: kind,
+    return { state: "email_requested", flow: kind, returnTo,
       message: "If this address can continue, check its email and open the verification link in this browser.",
-      cookie: [storeCookie(flowName, { kind, verifier, email: address, invitation }, 1800), cookie(proofName, "", 0)] };
+      cookie: [storeCookie(flowName, { kind, verifier, email: address, invitation, returnTo }, 1800), cookie(proofName, "", 0)] };
   }
   async function callback(req, b) {
     const flow = pending(req, flowName);
@@ -107,9 +109,9 @@ export function createPortalOnboarding(cfg, { auth = authService(cfg), provider 
     requireThat(user.email === flow.email, 401, "Verified email does not match this request.");
     const nonce = randomBytes(32).toString("base64url");
     await rpc("finish_begin", { k: flow.kind, v: digest(nonce), invitation: flow.invitation }, user);
-    return { state: "set_password", flow: flow.kind, email: user.email,
+    return { state: "set_password", flow: flow.kind, email: user.email, returnTo: returnDestination(flow.returnTo),
       cookie: [cookie(flowName, "", 0), storeCookie(proofName,
-        { kind: flow.kind, email: user.email, actor: user.actor, access: user.access, invitation: flow.invitation, nonce }, 600)] };
+        { kind: flow.kind, email: user.email, actor: user.actor, access: user.access, invitation: flow.invitation, nonce, returnTo: returnDestination(flow.returnTo) }, 600)] };
   }
   async function finish(req, b, kind) {
     const proof = pending(req, proofName);
@@ -133,10 +135,10 @@ export function createPortalOnboarding(cfg, { auth = authService(cfg), provider 
     requireThat(signed.user.actor === user.actor, 401, "Verified identity changed. Start again.");
     if (kind === "invitation") {
       const accepted = await rpc("invitation_accept", { v: proof.invitation, display: name, consent: true }, signed.user);
-      return { state: "signed_in", scope: accepted.scope, cookie: [signed.cookie, ...clearOnboardingCookies()] };
+      return { state: "signed_in", scope: accepted.scope, returnTo: "client", cookie: [signed.cookie, ...clearOnboardingCookies()] };
     }
     requireThat(await rpc("enrolled", {}, signed.user) === true, 403, "This account has no approved practice access.");
-    return { state: "signed_in", cookie: [signed.cookie, ...clearOnboardingCookies()] };
+    return { state: "signed_in", returnTo: returnDestination(proof.returnTo), cookie: [signed.cookie, ...clearOnboardingCookies()] };
   }
   return {
     async api(req, b) {
@@ -145,7 +147,8 @@ export function createPortalOnboarding(cfg, { auth = authService(cfg), provider 
       if (b.op === "auth.flow") {
         const proof = pending(req, proofName), flow = pending(req, flowName);
         return { state: proof ? "set_password" : flow ? "email_requested" : "idle", flow: proof?.kind || flow?.kind || null,
-          email: proof?.email || flow?.email || "", emailReady: cfg.emailReady === true };
+          email: proof?.email || flow?.email || "", emailReady: cfg.emailReady === true,
+          ...(proof || flow ? { returnTo: returnDestination((proof || flow).returnTo) } : {}) };
       }
       if (b.op === "auth.callback") return callback(req, b);
       if (b.op === "auth.recovery.request") return startEmail(req, b, "recovery");
@@ -158,7 +161,7 @@ export function createPortalOnboarding(cfg, { auth = authService(cfg), provider 
         await checkInvite(hash, address);
         const signed = await signIn(address, b.password);
         const accepted = await rpc("invitation_accept", { v: hash, display: name, consent: true }, signed.user);
-        return { state: "signed_in", scope: accepted.scope, cookie: [signed.cookie, ...clearOnboardingCookies()] };
+        return { state: "signed_in", scope: accepted.scope, returnTo: "client", cookie: [signed.cookie, ...clearOnboardingCookies()] };
       }
       const user = await enrolled(req);
       if (b.op === "profile.save") {

@@ -2,10 +2,11 @@ import { strict as assert } from "node:assert";
 import test from "node:test";
 import { clientPage, publicPage } from "../preview/ui/pages.js";
 
-test("landing explains inquiry-review steps without inventing practice claims or live delivery", () => {
+test("landing links to real intake while preserving practice claims and reference isolation", () => {
   const page = publicPage({mode:"firm", displayName:"Atty. Rudeza Sheena A. Calibugan",
     credentials:[{label:"Private number",value:"Do not display"}]});
-  assert.match(page,/This page does not accept inquiries or bookings\./);
+  assert.match(page,/href="\/consultation\.html"/);
+  assert.match(page,/An appointment or engagement requires separate confirmation/);
   assert.doesNotMatch(page,/data-act="inquiry"/);
   assert.match(publicPage({}, {reference:true}),/data-act="inquiry"/);
   assert.match(page,/href="#intake-process"/);

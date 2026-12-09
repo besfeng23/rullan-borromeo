@@ -100,7 +100,10 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
     }
     requireThat(authorRoles.has(membership.role),403,"Only an authorized release manager can perform this action.");
     if(op==="author")return {result:await rpc(user,"author",{s:b.scope})};
-    if(op==="office")return {result:await rpc(user,"office",{s:b.scope})};
+    if(op==="office"){
+      const [result,inquiries]=await Promise.all([rpc(user,"office",{s:b.scope}),rpc(user,"inquiries",{s:b.scope})]);
+      return {result:{...result,inquiries}};
+    }
     if(op==="office.detail")return {result:await rpc(user,"case_detail",{s:b.scope,target:uuid(b.id)})};
     if(op==="office.search")return {result:await rpc(user,"search",{s:b.scope,term:value(b.term,120,2),exclude:b.exclude?uuid(b.exclude):null})};
     if(op==="office.file"){
@@ -124,6 +127,12 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
       const a=b.action,p=b.payload;
       requireThat(p&&typeof p==="object"&&!Array.isArray(p),400,"Invalid office record.");
       let fields;
+      if(["inquiry.import","inquiry.dismiss"].includes(a)){
+        fields={id:uuid(p.id)};
+        if(a==="inquiry.import")Object.assign(fields,{caseId:uuid(p.caseId),reference:value(p.reference,40),title:value(p.title,140),category:value(p.category,100),parties:value(p.parties,1000),summary:value(p.summary,4000)});
+        else fields.reason=value(p.reason,1000);
+        return {result:await rpc(user,"inquiry_action",{s:b.scope,op:a,b:fields})};
+      }
       if(a==="case.create"){
         fields={id:uuid(p.id),recipient:p.recipient?uuid(p.recipient):null,reference:value(p.reference,40),title:value(p.title,140),category:value(p.category,100),parties:value(p.parties,1000),summary:value(p.summary,4000)};
       }else{
