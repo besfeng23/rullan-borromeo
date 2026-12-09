@@ -453,3 +453,43 @@ html[data-portal-view=client] #portal-main{max-width:920px}
 }
 
 .website-inquiry{overflow-wrap:anywhere}
+
+/* Authenticator setup shares the quiet, paper-based account surfaces. */
+.mfa-intro{max-width:700px}
+.mfa-intro h1:focus{outline:none}
+.mfa-panel{max-width:740px}
+.mfa-panel.mfa-start,.mfa-panel.mfa-challenge{max-width:460px}
+.mfa-identity{margin:0 0 25px;padding-bottom:18px;border-bottom:1px solid var(--line);color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.mfa-panel h2{font-size:20px;line-height:1.3;margin:0 0 12px}
+.mfa-copy{font-size:13px;line-height:1.75;color:var(--muted);margin:0 0 18px}
+.mfa-hint{font-size:11px;line-height:1.7;color:var(--muted);margin:0}
+.mfa-start>.mfa-hint{margin-bottom:24px}
+.mfa-start>.primary{width:100%}
+.mfa-setup-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px}
+.mfa-step{font-size:9px;line-height:1.5;font-weight:650;letter-spacing:.13em;color:var(--accent);margin:0 0 14px}
+.mfa-qr{display:flex;align-items:center;justify-content:center;width:232px;max-width:100%;padding:12px;margin:20px 0 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.mfa-qr img{display:block;width:208px;height:auto;max-width:100%;aspect-ratio:1}
+.mfa-manual,.mfa-help{font-size:12px;line-height:1.75;color:var(--muted)}
+.mfa-manual summary,.mfa-help summary{padding:12px 0;min-height:44px;color:var(--green);font-weight:550;cursor:pointer}
+.mfa-manual p,.mfa-help p{margin:0 0 12px}
+.mfa-secret{display:block;padding:12px;margin:8px 0 12px;border:1px solid var(--line);border-radius:5px;background:var(--paper);font-size:13px;line-height:1.8;letter-spacing:.08em;color:var(--ink);overflow-wrap:anywhere;user-select:all}
+#mfa-form{gap:14px}
+#mfa-code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:24px;letter-spacing:.25em;min-height:56px;padding-inline:16px}
+#mfa-code::placeholder{color:#8f9b93;opacity:1}
+.mfa-device-note{margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+.mfa-cancel{display:block;margin-top:22px;padding-inline:0;color:var(--muted);font-size:12px}
+.mfa-help{margin-top:18px;border-top:1px solid var(--line)}
+.mfa-panel output{display:block;margin-top:14px;line-height:1.7;overflow-wrap:anywhere}
+.mfa-panel output:empty{display:none}
+.account-security{border-top:1px solid var(--line);padding-top:22px;margin-top:26px}
+.account-security h2{font-size:15px;margin-bottom:8px}
+@media(max-width:700px){
+ .mfa-intro{padding-top:36px}
+ .mfa-intro h1{font-size:38px;line-height:1.1}
+ .mfa-setup-grid{grid-template-columns:minmax(0,1fr);gap:28px}
+ .mfa-confirm{padding-top:24px;border-top:1px solid var(--line)}
+ .mfa-identity{margin-bottom:22px}
+ .mfa-qr{margin-inline:auto}
+ .mfa-panel h2{font-size:19px}
+}
+@media print{.mfa-panel,.mfa-intro{display:none!important}}

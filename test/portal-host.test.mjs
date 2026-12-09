@@ -123,7 +123,8 @@ test("password sessions remain bound to the exact alias and use secure host-only
       const headers = { cookie: cookie.split(";")[0] };
       const sameHost = await request(production, { headers });
       assert.equal(sameHost.statusCode, 200);
-      assert.equal(sameHost.body.state, "ready");
+      assert.equal(sameHost.body.state, "mfa_required");
+      assert.equal(sameHost.body.mfa.stage, "enroll");
       const before = calls;
       const otherHost = await request(branch, { headers });
       assert.deepEqual(otherHost.body, { state: "signed_out" });

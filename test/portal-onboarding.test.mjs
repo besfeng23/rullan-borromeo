@@ -10,6 +10,7 @@ const flowName = "__Host-calibugan-auth-flow", proofName = "__Host-calibugan-aut
 const id = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa", caseId = "bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
 const requestId = "cccccccc-cccc-4ccc-cccc-cccccccccccc", code = "dddddddd-dddd-4ddd-dddd-dddddddddddd";
 const token = "A".repeat(43), address = "recipient@example.test", secret = "Synthetic-pass-42!";
+const strongIdentity = { aal: "aal2", factors: [{ id: caseId, factor_type: "totp", status: "verified", friendly_name: "Existing authenticator" }] };
 const cookieHeader = cookies => cookies.filter(x => !x.includes("Max-Age=0")).map(x => x.split(";")[0]).join("; ");
 const req = (cookies = []) => new Request(cfg.origin + "/api/client-portal", { headers: { cookie: cookieHeader(cookies) } });
 const opened = (cookies, name, configuration = cfg) => {
@@ -21,7 +22,8 @@ const ok = data => ({ ok: true, status: 200, data });
 function fixture(options = {}) {
   const calls = [], used = new Set(), tickets = new Map();
   let profile = "Original display", exchangeUsed = false, currentTime = Date.now();
-  const identity = access => ({ actor: id, email: options.identityEmail || address, verified: true, access, displayName: profile });
+  const identity = access => ({ actor: id, email: options.identityEmail || address, verified: true, access, displayName: profile,
+    aal: access === "proof-access-aal2" ? "aal2" : options.aal || "aal1", factors: options.factors || [], sessionId: requestId });
   const auth = {
     async identify(request) {
       calls.push({ type: "identify" });
@@ -30,8 +32,13 @@ function fixture(options = {}) {
     },
     async verifyAccess(access) {
       calls.push({ type: "verifyAccess" });
-      if (access !== "proof-access" && access !== "password-access") throw new Problem(401, "Invalid access.");
+      if (!["proof-access", "proof-access-aal2", "password-access"].includes(access)) throw new Problem(401, "Invalid access.");
       return identity(access);
+    },
+    async verifyProofMfa(access, body) {
+      calls.push({ type: "proofMfa", access, factorId: body.factorId });
+      if (options.proofMfaFails || body.code !== "123456") throw Object.assign(new Problem(400, "Invalid code."), { publicCode: "MFA_VERIFICATION_FAILED" });
+      return { access: "proof-access-aal2", user: identity("proof-access-aal2") };
     },
     async action(request, op, b) {
       calls.push({ type: "signIn", op, email: b.email });
@@ -64,6 +71,8 @@ function fixture(options = {}) {
     if (url.includes("/otp?") || url.includes("/recover?")) return options.emailFails ?
       { ok: false, status: 429, data: { message: "provider secret detail" } } : ok({});
     if (url.endsWith("/user") && init.method === "PUT") {
+      if (body.password && options.factors?.some(f => f.status === "verified") && init.headers.Authorization !== "Bearer proof-access-aal2")
+        return { ok: false, status: 401, data: { error_code: "insufficient_aal" } };
       if (options.updateThrows) throw new Error("provider secret detail");
       if (options.updateFails) return { ok: false, status: 422, data: { message: "provider secret detail" } };
       if (body.data) profile = body.data.display_name;
@@ -122,7 +131,7 @@ test("callback issues only a bounded password proof and exchanges each provider 
   assert.equal(proof.state, "set_password");
   assert.equal(proof.flow, "recovery");
   assert.equal(proof.email, address);
-  assert.ok(proof.cookie.every(x => !x.startsWith("__Host-calibugan-portal=")));
+  assert.ok(proof.cookie.filter(x => x.startsWith("__Host-calibugan-portal=")).every(x => x.includes("Max-Age=0")), "Email callback clears ordinary access rather than issuing a portal session");
   const protectedProof = opened(proof.cookie, proofName);
   assert.equal(protectedProof.actor, id);
   assert.equal(protectedProof.access, "proof-access");
@@ -149,7 +158,9 @@ test("callback rejects email mismatch and missing current database proof authori
 test("recovery consumes its proof before password mutation then uses normal password sign-in", async () => {
   const f = fixture(), { proof } = await prepared(f);
   const done = await f.service.api(req(proof.cookie), { op: "auth.recovery.finish", password: secret, role: "attorney", email: "ignored@example.test" });
-  assert.equal(done.state, "signed_in");
+  assert.equal(done.state, "mfa_required");
+  assert.deepEqual(done.account, { email: address });
+  assert.equal(done.mfa.stage, "enroll");
   assert.ok(done.cookie.some(x => x.startsWith("__Host-calibugan-portal=")));
   assert.equal(done.cookie.filter(x => x.includes("Max-Age=0")).length, 2);
   const claimAt = f.calls.findIndex(x => x.type === "finish_claim"), updateAt = f.calls.findIndex(x => x.method === "PUT"), signinAt = f.calls.findIndex(x => x.type === "signIn");
@@ -185,6 +196,8 @@ test("verified invitation creates no app session before password sign-in and ato
   const f = fixture(), { proof } = await prepared(f, "invitation");
   const done = await f.service.api(req(proof.cookie), { op: "invitation.finish", password: secret, displayName: " Fictional Client ", consent: true });
   assert.equal(done.scope, "live");
+  assert.equal(done.state, "mfa_required");
+  assert.equal(done.mfa.stage, "enroll");
   const update = f.calls.find(x => x.method === "PUT");
   assert.deepEqual(update.body, { password: secret, data: { display_name: "Fictional Client" } });
   const acceptance = f.calls.find(x => x.type === "invitation_accept");
@@ -195,7 +208,7 @@ test("verified invitation creates no app session before password sign-in and ato
 test("existing invited accounts use ordinary password sign-in even when email sending is disabled", async () => {
   const f = fixture({ cfg: { emailReady: false } });
   const done = await f.service.api(req(), { op: "invitation.signin", token, email: address, password: "existing-password", displayName: "Fictional Client", consent: true });
-  assert.equal(done.state, "signed_in");
+  assert.equal(done.state, "mfa_required");
   assert.equal(done.scope, "live");
   assert.equal(f.calls.some(x => x.url?.includes("/otp?")), false);
   const denied = fixture({ inviteMissing: true });
@@ -204,7 +217,7 @@ test("existing invited accounts use ordinary password sign-in even when email se
 });
 
 test("invitation creation is retry-safe, stores only a verifier and ignores caller-selected authority", async () => {
-  const f = fixture(), request = req(["__Host-calibugan-portal=synthetic"]);
+  const f = fixture(strongIdentity), request = req(["__Host-calibugan-portal=synthetic"]);
   const body = { op: "invitation.create", scope: "live", caseId, email: address, requestId, confirmed: true, role: "attorney", issuer: "ignored" };
   const first = (await f.service.api(request, body)).result, second = (await f.service.api(request, body)).result;
   assert.equal(first.url, second.url);
@@ -219,7 +232,7 @@ test("invitation creation is retry-safe, stores only a verifier and ignores call
 });
 
 test("profile save changes only own display metadata with provider readback", async () => {
-  const f = fixture(), request = req(["__Host-calibugan-portal=synthetic"]);
+  const f = fixture(strongIdentity), request = req(["__Host-calibugan-portal=synthetic"]);
   const result = await f.service.api(request, { op: "profile.save", displayName: "  Fictional New Name  ", email: "ignored@example.test", role: "attorney", scope: "live" });
   assert.deepEqual(result, { ok: true, account: { email: address, displayName: "Fictional New Name" } });
   assert.deepEqual(f.calls.find(x => x.method === "PUT").body, { data: { display_name: "Fictional New Name" } });
@@ -227,6 +240,89 @@ test("profile save changes only own display metadata with provider readback", as
   const unapproved = fixture({ enrolled: false });
   await assert.rejects(unapproved.service.api(request, { op: "profile.save", displayName: "Fictional" }), e => e.status === 403);
   assert.equal(unapproved.calls.some(x => x.method === "PUT"), false);
+});
+
+test("AAL1 bootstrap cannot manage invitations or change account metadata", async () => {
+  const request = req(["__Host-calibugan-portal=synthetic"]);
+  for (const options of [{}, { aal: "aal1", factors: strongIdentity.factors }, { aal: "aal2", factors: [] }]) {
+    const f = fixture(options);
+    for (const op of ["profile.save", "invitation.create", "invitation.list", "invitation.revoke"]) await assert.rejects(
+      f.service.api(request, { op, scope: "live", caseId, requestId, id, displayName: "Ignored", email: address, confirmed: true,
+        aal: "aal2", factors: strongIdentity.factors }), e => e.status === 403 && e.publicCode === "MFA_REQUIRED");
+    assert.ok(f.calls.every(x => ["identify", "enrolled"].includes(x.type)));
+  }
+});
+
+test("password recovery and invitation sign-in preserve existing factors and require their challenge", async () => {
+  const f = fixture({ factors: strongIdentity.factors }), { proof } = await prepared(f);
+  assert.equal(proof.state, "mfa_required");
+  const elevated = await f.service.api(req(proof.cookie), { op: "auth.proof.mfa.verify", factorId: caseId, code: "123456" });
+  const recovery = await f.service.api(req(elevated.cookie), { op: "auth.recovery.finish", password: secret });
+  assert.equal(recovery.state, "mfa_required");
+  assert.equal(recovery.mfa.stage, "challenge");
+  assert.equal(recovery.mfa.factors[0].id, caseId);
+  assert.equal(recovery.memberships, undefined);
+  const invited = fixture({ factors: strongIdentity.factors });
+  const invitation = await invited.service.api(req(), { op: "invitation.signin", token, email: address, password: secret,
+    displayName: "Fictional Client", consent: true });
+  assert.equal(invitation.state, "mfa_required");
+  assert.equal(invitation.mfa.stage, "challenge");
+  assert.equal(invitation.returnTo, "client");
+  assert.equal(invitation.memberships, undefined);
+  assert.ok([...f.calls, ...invited.calls].every(x => x.method !== "DELETE" && !x.url?.includes("/factors")));
+});
+
+test("isolated recovery and invitation proofs require their own MFA before consuming the password ticket", async () => {
+  for (const kind of ["recovery", "invitation"]) {
+    const f = fixture({ factors: strongIdentity.factors }), { proof } = await prepared(f, kind);
+    assert.equal(proof.state, "mfa_required");
+    assert.equal(proof.flow, kind);
+    assert.equal(proof.mfa.stage, "challenge");
+    assert.deepEqual(proof.account, { email: address });
+    assert.equal(proof.memberships, undefined);
+    const original = opened(proof.cookie, proofName);
+    const body = { op: kind === "recovery" ? "auth.recovery.finish" : "invitation.finish", password: secret, displayName: "Fictional Client", consent: true };
+    await assert.rejects(f.service.api(req(proof.cookie), body), e => e.status === 403 && e.publicCode === "AUTH_PROOF_MFA_REQUIRED");
+    assert.equal(f.calls.some(x => x.type === "finish_claim" || x.method === "PUT"), false);
+    const current = await f.service.api(req(proof.cookie), { op: "auth.flow" });
+    assert.equal(current.state, "mfa_required");
+    assert.equal(current.flow, kind);
+    await assert.rejects(f.service.api(req(proof.cookie), { op: "auth.proof.mfa.verify", factorId: caseId, code: "000000" }), e => e.status === 400);
+    assert.equal(f.used.size, 0);
+    await assert.rejects(f.service.api(req(proof.cookie), { op: "auth.proof.mfa.verify", factorId: id, code: "123456" }), e => e.status === 403);
+    f.advance(120000);
+    const verified = await f.service.api(req(proof.cookie), { op: "auth.proof.mfa.verify", factorId: caseId, code: "123456", returnTo: "ignored", actor: "ignored" });
+    assert.equal(verified.state, "set_password");
+    assert.equal(verified.flow, kind);
+    assert.equal(verified.cookie.length, 1);
+    assert.ok(verified.cookie[0].startsWith(proofName + "="));
+    const changed = opened(verified.cookie, proofName);
+    assert.equal(changed.access, "proof-access-aal2");
+    assert.equal(changed.exp, original.exp, "MFA does not extend the email-proof lifetime");
+    assert.equal(changed.nonce, original.nonce);
+    assert.equal(changed.actor, original.actor);
+    assert.equal(changed.returnTo, original.returnTo);
+    assert.equal(f.used.size, 0, "MFA does not consume the one-use password ticket");
+    assert.equal((await f.service.api(req(verified.cookie), { op: "auth.flow" })).state, "set_password");
+    const done = await f.service.api(req(verified.cookie), body);
+    assert.equal(done.state, "mfa_required", "A fresh password sign-in remains AAL1 and must prove its own authenticator");
+    assert.equal(done.mfa.stage, "challenge");
+    assert.equal(f.calls.find(x => x.method === "PUT").headers.Authorization, "Bearer proof-access-aal2");
+    assert.equal(f.used.size, 1);
+    await assert.rejects(f.service.api(req(verified.cookie), body), e => e.status === 403);
+  }
+});
+
+test("expired, missing and wrong-identity email proofs cannot initiate MFA", async () => {
+  const f = fixture({ factors: strongIdentity.factors }), { proof } = await prepared(f);
+  await assert.rejects(f.service.api(req(), { op: "auth.proof.mfa.verify", factorId: caseId, code: "123456" }), e => e.status === 401);
+  f.advance(600001);
+  await assert.rejects(f.service.api(req(proof.cookie), { op: "auth.proof.mfa.verify", factorId: caseId, code: "123456" }), e => e.status === 401);
+  assert.equal((await f.service.api(req(proof.cookie), { op: "auth.flow" })).state, "idle");
+  assert.equal(f.calls.some(x => x.type === "proofMfa"), false);
+  const wrong = fixture({ factors: strongIdentity.factors, identityEmail: "wrong@example.test" });
+  await assert.rejects(wrong.service.api(req(proof.cookie), { op: "auth.proof.mfa.verify", factorId: caseId, code: "123456" }), e => e.status === 401);
+  assert.equal(wrong.calls.some(x => x.type === "proofMfa"), false);
 });
 
 

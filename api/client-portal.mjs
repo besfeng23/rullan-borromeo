@@ -51,7 +51,17 @@ export default async function handler(req,res){
     return reply(res,200,data,cookie);
   }catch(e){
     const status=Number.isInteger(e?.status)&&e.status>=400&&e.status<600?e.status:503;
-    const known={EMAIL_NOT_READY:"Email delivery has not been activated for this practice. Your existing password still works.",PASSWORD_UPDATE_UNCERTAIN:"The password change could not be confirmed. Try signing in with your chosen password. If that fails, request a fresh recovery link.",PASSWORD_SIGNIN_REQUIRED:"Try signing in with your chosen password. For a new client account, reopen the original invitation and choose existing-account sign-in to finish activating access."};
+    const known={EMAIL_NOT_READY:"Email delivery has not been activated for this practice. Your existing password still works.",PASSWORD_UPDATE_UNCERTAIN:"The password change could not be confirmed. Try signing in with your chosen password. If that fails, request a fresh recovery link.",PASSWORD_SIGNIN_REQUIRED:"Try signing in with your chosen password. For a new client account, reopen the original invitation and choose existing-account sign-in to finish activating access.",
+      MFA_REQUIRED:"Verify your authenticator before opening practice records.",
+      AUTH_PROOF_MFA_REQUIRED:"Verify your existing authenticator before changing your password.",
+      MFA_SETUP_RESTART_REQUIRED:"Authenticator setup already started. Check its status, then choose Start again if you no longer have the QR code.",
+      MFA_SETUP_CHANGED:"Authenticator setup changed. Refresh its status before continuing.",
+      MFA_SETUP_UNCERTAIN:"Authenticator setup could not be confirmed. Check its status before starting again.",
+      MFA_VERIFY_UNCERTAIN:"Authenticator verification could not be confirmed. Check your sign-in status before trying another code.",
+      MFA_VERIFICATION_FAILED:"That code could not be verified. Enter the current six-digit code from your authenticator.",
+      MFA_RATE_LIMITED:"Please wait before trying another authenticator code.",
+      MFA_TOO_MANY_FACTORS:"Authenticator setup is paused because this account has too many pending factors. Contact the practice before trying again.",
+      MFA_UNAVAILABLE:"Authenticator verification is unavailable. Contact the practice if this continues."};
     const publicMessage=known[e?.publicCode];
     return reply(res,status,{error:publicMessage||(status===503?"The portal service is unavailable. Refresh your records before retrying any interrupted change.":e.message||"The request was rejected."),...(publicMessage?{code:e.publicCode}:{})});
   }
