@@ -1,12 +1,13 @@
 # Calibugan · Private practice workspace
 
-Calibugan provides a public attorney profile and an authenticated attorney and client portal. The private portal uses verified Supabase Auth accounts and server-backed records. Every private record operation requires the account's current approved membership and the relevant scope, role and record permissions. A Vercel deployment login does not grant practice access.
+Calibugan provides a public attorney profile and an authenticated attorney and client portal. The private portal requires a verified Supabase Auth account and authenticator verification before opening server-backed records. On their next sign-in, accounts without a verified authenticator must set one up; accounts with an authenticator enter its current code. Every private record operation also requires the account's current approved membership and the relevant scope, role and record permissions. A Vercel deployment login does not grant practice access.
 
 A separate **fictional browser reference** retains the original sample workflows. Its local records are not uploaded to the private portal. Use fictional details only in that reference and in the authenticated Review workspace.
 
 ## Open the workspace
 
-- `/` or `/#site` · **Public attorney profile.** Preparation information and links to the private portals. This page does not accept inquiries or bookings.
+- `/` or `/#site` · **Public attorney profile.** Preparation information and links to the private portals and consultation form.
+- `/consultation.html` · **Consultation request.** A bounded public submission enters the private practice inbox. An attorney must review and explicitly import it before conflict review; submission does not establish engagement or book an appointment.
 - `/portal.html#office` · **Attorney workspace.** Approved author accounts can record inquiries, review conflicts and engagement, manage matters and docket items, and maintain private documents and records.
 - `/portal.html#client` · **Client portal.** Approved recipients can read only active records expressly released to their account.
 - `/portal.html#manage` · **Client releases.** Authorized authors approve an exact recipient-bound snapshot or revoke an existing release.
@@ -15,7 +16,7 @@ A separate **fictional browser reference** retains the original sample workflows
 
 The portal offers only the workspaces returned by the authenticated account's memberships. **Live practice** requires expressly approved live membership; **Review workspace** contains fictional records. Attorney and client access are distinct permissions, even when both are approved for one account. This documentation describes supported behavior, not a claim that any account grant or deployment has already been applied.
 
-Private intake is an attorney operation: an authorized author can record an inquiry before a client account is bound, then make separate conflict and engagement decisions. An exact-email, expiring invitation can then enroll a verified client for that matter with explicit acceptance. It does not enable anonymous public submissions or appointment booking. Google file references open under Google's existing permissions; saving a link does not connect or synchronize a Google account.
+Private intake is an attorney operation: an authorized author can record an inquiry before a client account is bound, then make separate conflict and engagement decisions. An exact-email, expiring invitation can then enroll a verified client for that matter with explicit acceptance. Public consultation requests use the separate capability-gated submission service; they never create client access or appointments. Google file references open under Google's existing permissions; saving a link does not connect or synchronize a Google account.
 
 Private documents support bounded, resumable 25 MiB transfers and current-authorization checks on each downloaded part. An owner can download an encrypted recovery copy of one selected matter; its passphrase remains on the device. These capabilities retain original records and require separately approved releases before clients can see them.
 
@@ -67,4 +68,5 @@ Source lineage: private `besfeng23/Calibugan`, base commit `5559d14d01eecb848bad
 - `npm run build`: bundles the browser worker and local WASM/data, then copies the active HTML, styles, modules, fonts and font licenses.
 - `scripts/browser-check.mjs`: browser acceptance against the built preview on localhost. The workflow pins Playwright 1.58.2. To run locally, install the QA tool without changing the source lockfile, run `npx playwright install chromium`, start the server, then run `node scripts/browser-check.mjs`. The optional `CALIBUGAN_CHROMIUM` value chooses an existing Chromium executable.
 - `scripts/portal-completion-browser.mjs`: focused invitation, recovery, account, document-transfer and recovery-copy acceptance using controlled transport. CI executes it in Chromium and WebKit at phone and desktop sizes. This does not constitute actual email delivery or a physical-device test.
-- Source changes and local or simulated checks do not prove applied memberships, a deployment, a real password sign-in journey or attorney acceptance. Those require separate evidence for the exact account, environment and release. No payment collection or public inquiry/booking service is implemented by these portal routes.
+- `scripts/portal-mfa-browser.mjs`: authenticator setup, existing-factor challenges, interrupted setup, failed codes, cancellation, cross-tab clearing and responsive access gating using simulated provider responses. Production enforcement also requires the additive authenticator database migration and current provider settings.
+- Source changes and local or simulated checks do not prove applied memberships, a deployment, actual provider verification or attorney acceptance. Those require separate evidence for the exact account, environment and release. Payment collection and appointment booking are not implemented by these portal routes.
