@@ -1,8 +1,8 @@
 {
   "method": "Synthetic agent labels. Distinct record counts within each order. Check supporting substrings literally. Elapsed time includes first cold call, excludes analysis imports and data setup. Reversal uses an independently supplied second state. No OCR, authentication, actual persistence, provider or lawyer.",
   "labelsSHA256": "6a9b1dbf341eec681af700007cb9efd64da4848adbb7e3670fdd2a78efa81aee",
-  "impactSHA256": "811901a11aa737a9e38a538766f2480a21bed9e127768a4d4b3ce561a2dff360",
-  "directionsSHA256": "d4e271de7869dc9d9d56078056d6e417a609090830bde08241e2b9b880168554",
+  "impactSHA256": "662a71ec756d189441fa91f27208d83d0818227c65a8fa146533bc86c7c75f4a",
+  "directionsSHA256": "f8fe4f5bac2329b13047d05abd74e03d534db65c5b74f6e97c1322ef7f5fa2d0",
   "runtime": "v24.22.3",
   "summary": {
     "orders": 8,
@@ -15,7 +15,7 @@
     "failures": 0,
     "unsupportedPairs": 0,
     "pairCount": 22,
-    "elapsedMs": 52.215154,
+    "elapsedMs": 40.12274900000001,
     "clearDateCorrect": 1,
     "inventedDate": 0,
     "modelCalls": 0,
@@ -25,7 +25,7 @@
   "rows": [
     {
       "id": "audiovisual",
-      "ms": 30.559759,
+      "ms": 23.029336,
       "found": [
         1,
         0,
@@ -69,7 +69,7 @@
     },
     {
       "id": "dual-directions",
-      "ms": 9.429518000000002,
+      "ms": 7.762599000000009,
       "found": [
         0,
         1,
@@ -123,7 +123,7 @@
     },
     {
       "id": "conditional-security",
-      "ms": 1.8839119999999951,
+      "ms": 1.4195710000000048,
       "found": [
         0,
         1
@@ -163,7 +163,7 @@
     },
     {
       "id": "revision-money",
-      "ms": 3.662076000000013,
+      "ms": 2.847634999999997,
       "found": [
         0,
         1,
@@ -207,7 +207,7 @@
     },
     {
       "id": "partial-scan",
-      "ms": 2.3649680000000046,
+      "ms": 1.6456519999999983,
       "found": [
         0,
         1,
@@ -254,7 +254,7 @@
     },
     {
       "id": "identity",
-      "ms": 3.1686309999999906,
+      "ms": 2.5389899999999983,
       "found": [
         0,
         1,
@@ -298,7 +298,7 @@
     },
     {
       "id": "media-first",
-      "ms": 0.27298199999998474,
+      "ms": 0.20999700000000132,
       "found": [
         0,
         1
@@ -335,7 +335,7 @@
     },
     {
       "id": "media-reversal",
-      "ms": 0.8733080000000086,
+      "ms": 0.6689690000000041,
       "found": [
         0,
         1,

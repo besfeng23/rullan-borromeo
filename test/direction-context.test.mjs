@@ -98,3 +98,36 @@ test('withdrawn permission and a changed delivery medium preserve both operative
     [],
   );
 });
+
+test('negative or contested changes cannot become instructions, even across PDF line breaks', () => {
+  const records = [
+    'The budget for the coastal appraisal is P22,000.',
+    'Deliver the traffic recording on a compact disc.',
+  ];
+  for (const source of [
+    ...['revised', 'adjusted', 'raised', 'lowered', 'changed'].map((v) =>
+      'The budget for the coastal appraisal has not\nbeen ' + v + ' from P22,000 to P19,000.'),
+    'The budget for the coastal appraisal is not revised from P22,000 to P19,000.',
+    'The parties dispute whether permission is granted to submit the traffic recording on a compact disc.',
+    'The parties contest the statement that leave is granted to submit the traffic recording.',
+    'Permission is not\nhereby granted to submit the traffic recording.',
+    'The parties dispute whether the hearing is reset from 20 March 2028 to 28 March 2028.',
+    'The hearing has not\nbeen reset from 20 March 2028 to 28 March 2028.',
+  ]) {
+    const result = compare(source, records);
+    assert.ok(result.warnings.length, source);
+    assert.equal(result.proposedDate, null, source);
+    assert.ok(!result.directions.some((d) => d.certainty === 'explicit' || d.proposed), source);
+    assert.deepEqual(ids(result), [], source);
+  }
+});
+
+test('named expenses must agree before matching the same sum and budget heading', () => {
+  const result = compare('The budget for the coastal appraisal is revised from P22,000 to P19,000.', [
+    'The budget for the private appraisal is P22,000.',
+    'The budget for the coastal appraisal is P22,000.',
+    'Budget P22,000 for an inland appraisal.',
+    'Check the appraisal budget of P22,000.',
+  ]);
+  assert.deepEqual(ids(result), [1, 3]);
+});

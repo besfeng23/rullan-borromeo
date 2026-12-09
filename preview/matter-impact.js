@@ -1,4 +1,5 @@
 import {
+  contestedChange,
   pendingRuling,
   conditional,
   screenSource,
@@ -146,7 +147,7 @@ function span(text, start, end, width) {
 }
 function detectReset(text, dates, warnings) {
   const pairs = [];
-  const disputedOrder = disputed.test(text);
+  const disputedOrder = disputed.test(text) || contestedChange.test(text);
   if (disputedOrder)
     warnings.add(
       'The wording may describe a request, cancellation or disputed change. Confirm the operative direction yourself.',

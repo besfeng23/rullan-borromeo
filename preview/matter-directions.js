@@ -4,6 +4,10 @@ const directive =
   /\b(?:shall|must|is hereby|are hereby|direct(?:s|ed)|order(?:s|ed) to|required|instructed|dispensed with|waived|withdrawn|vacated|supersed(?:ed|es)|replace(?:d|s)?|substitut(?:e|ed|es|ion)|correct(?:ed|s)|amend(?:ed|s)|chang(?:ed|es)|revis(?:ed|es)|increas(?:ed|es)|reduc(?:ed|es)|rais(?:ed|es)|lower(?:ed|s)|fixed (?:at|in)|adjusted|now set|set aside|reinstated|no longer|withdraws?|dispenses? with|rescinded|relieved|revoked|excused|lifted|discharged|dispensed|cancelled|rescinds|revokes|discontinued|unnecessary|cancel(?:s|led)?|need not|waives?|transferred|moved|reset|re[- ]?scheduled|added as|removed as|impleaded|delet(?:ed|e)|stricken|cancel(?:l)?ed|postponed|rescheduled)\b|^(?:please\s+)?(?:file|submit|produce|serve|furnish|provide|pay|deposit|post|deliver|attach|present|bring|appear|attend|replace|correct|amend)\b/i;
 const contingent =
   /\b(?:request(?:s|ed|ing)?|propos(?:es?|al|ed)|recommend(?:s|ed)?|alleg(?:es|ed|ation)|seek(?:s|ing)?|sought|denied|denies|not granted|not (?:hereby |been )?(?:directed|amended|corrected|increased|reduced|replaced|ordered|withdrawn|revoked|rescinded|waived|postponed|permitted)|disapproved|tentative(?:ly)?|if (?:granted|approved)|subject to|may(?!\s+\d{1,2}\b)|might|would|should|could|draft order|movant|motion to|alternatively)\b|\?\s*$/i;
+// A question about an apparent order, or the denial of a change, cannot
+// supply a positive instruction. Preserve the original spacing in evidence.
+export const contestedChange =
+  /\b(?:whether|disput(?:es|ed|ing)|contest(?:s|ed|ing)|(?:dispute|contest)\s+(?:the|that|this|a|any|an|such)|(?:not|never)\s+(?:(?:yet|been|be|being|hereby|expressly|otherwise|in\s+fact)\s+){0,3}(?:granted|permitted|authorized|authorised|revised|adjusted|raised|lowered|changed|reduced|increased|withdrawn|revoked|waived|rescinded|amended|corrected|replaced|substituted|directed|ordered|reset|moved|rescheduled|postponed|extended))\b/i;
 const party =
   /\b(?:defendant|plaintiff|petitioner|respondent|appellant|appellee|party|parties|caption|complainant|claimant|heir)s?\b/i;
 const partyChange =
@@ -382,6 +386,10 @@ function collect(text, warnings, incomplete, dateDirection) {
   const items = [];
   for (const s of evidenceClauses(text)) {
     if (!s) continue;
+    if (contestedChange.test(s)) {
+      warnings.add('The wording questions or denies a change. Read the complete ruling before relying on it.');
+      continue;
+    }
     if (pendingRuling.test(s)) {
       warnings.add(
         'A decision is deferred or unresolved. Check the later ruling separately. No extension was assumed.',
@@ -932,6 +940,15 @@ export function prepareComparison(directions, selected, work, datesIn, incomplet
           sourceTerms = terms(source);
         const shared = [...terms(text)].filter(([key]) => sourceTerms.has(key));
         const secondary = shared.length >= 2 && shared.find(([key]) => purposeTerms.has(key));
+        if (!exact && secondary) {
+          // “Budget” and the same sum cannot reconcile two differently
+          // qualified purposes. Allow a bare subject only as an uncertain hint.
+          const before = text.slice(0, secondary[1].index);
+          const modifier = before.match(/([\p{L}-]+)\s+$/u)?.[1]?.toLowerCase();
+          if (modifier && !generic.test(modifier) &&
+              !/^(?:a|an|in|on|of|at|to|for|per|by|as|re|check|pay|confirm|verify|prepare|review|budget)$/i.test(modifier) &&
+              !purposeTerms.has(modifier.replace(/s$/, ''))) continue;
+        }
         const anchor = exact || (amounts.includes(oldMoney) && secondary?.[1]);
         if (anchor && !past.test(context))
           return {
