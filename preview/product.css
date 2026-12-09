@@ -106,6 +106,13 @@ svg {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+svg.direction-icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  flex: none;
+  vertical-align: middle;
+}
 [hidden] {
   display: none !important;
 }

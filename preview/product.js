@@ -64,6 +64,7 @@ if (workflow) {
         select(tab.dataset.stage);
       });
       tab.addEventListener("keydown", (event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
         const forward = orientation.matches ? "ArrowRight" : "ArrowDown";
         const backward = orientation.matches ? "ArrowLeft" : "ArrowUp";
         let next;
@@ -101,23 +102,33 @@ if (menu) {
   });
 }
 
-if ("IntersectionObserver" in window) {
-  const links = [...document.querySelectorAll('.desktop-nav a[href^="#"]')];
-  const observer = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        for (const link of links) {
-          if (link.hash === `#${entry.target.id}`)
-            link.setAttribute("aria-current", "location");
-          else link.removeAttribute("aria-current");
-        }
-      }
-    },
-    { rootMargin: "-15% 0px -65% 0px", threshold: 0 },
-  );
-  for (const link of links) {
-    const section = document.querySelector(link.hash);
-    if (section) observer.observe(section);
+const sectionLinks = [
+  ...document.querySelectorAll('.desktop-nav a[href^="#"]'),
+];
+const navigationSections = sectionLinks.map((link) => ({
+  link,
+  section: document.querySelector(link.hash),
+}));
+let navigationFramePending = false;
+function updateCurrentSection() {
+  navigationFramePending = false;
+  const readingLine = Math.min(innerHeight * 0.3, 180);
+  const current = navigationSections.find(({ section }) => {
+    if (!section) return false;
+    const bounds = section.getBoundingClientRect();
+    return bounds.top <= readingLine && bounds.bottom > readingLine;
+  })?.link;
+  for (const link of sectionLinks) {
+    if (link === current) link.setAttribute("aria-current", "location");
+    else link.removeAttribute("aria-current");
   }
 }
+function scheduleNavigationUpdate() {
+  if (navigationFramePending) return;
+  navigationFramePending = true;
+  requestAnimationFrame(updateCurrentSection);
+}
+window.addEventListener("scroll", scheduleNavigationUpdate, { passive: true });
+window.addEventListener("resize", scheduleNavigationUpdate);
+window.addEventListener("load", scheduleNavigationUpdate, { once: true });
+updateCurrentSection();
