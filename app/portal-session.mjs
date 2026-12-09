@@ -193,7 +193,7 @@ export function authService(cfg, provider = providerJson) {
     const data = result.data, totp = data?.totp;
     requireThat(data?.type === "totp" && reference.test(data.id) &&
       typeof totp?.secret === "string" && /^[A-Z2-7]{16,256}={0,6}$/.test(totp.secret) &&
-      typeof totp.qr_code === "string" && totp.qr_code.length > 0 && totp.qr_code.length <= 200000 &&
+      typeof totp.qr_code === "string" && totp.qr_code.length > 0 && totp.qr_code.length <= 1048576 &&
       typeof totp.uri === "string" && totp.uri.startsWith("otpauth://totp/") && totp.uri.length <= 4096,
       503, "Authenticator setup could not be confirmed. Refresh its status before retrying.");
     const current = await verifyAccess(user.access);
