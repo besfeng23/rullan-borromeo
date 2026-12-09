@@ -6,6 +6,7 @@ A separate **fictional browser reference** retains the original sample workflows
 
 ## Open the workspace
 
+- `/product` · **Product overview.** A public explanation of the matter workflow, controlled client releases, supported capabilities and current access boundaries. Illustrations use fictional details; the page does not access account or practice data.
 - `/` or `/#site` · **Public attorney profile.** Preparation information and links to the private portals and consultation form.
 - `/consultation.html` · **Consultation request.** A bounded public submission enters the private practice inbox. An attorney must review and explicitly import it before conflict review; submission does not establish engagement or book an appointment.
 - `/portal.html#office` · **Attorney workspace.** Approved author accounts can record inquiries, review conflicts and engagement, manage matters and docket items, and maintain private documents and records.

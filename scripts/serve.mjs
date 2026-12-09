@@ -27,7 +27,7 @@ createServer(async (req, res) => {
     }
     const path = resolve(
       root,
-      "." + (pathname === "/" ? "/index.html" : pathname),
+      "." + (pathname === "/" ? "/index.html" : ["/product", "/product/"].includes(pathname) ? "/product.html" : pathname),
     );
     if (!path.startsWith(root + sep)) throw Error("Invalid path");
     const body = await readFile(path);
