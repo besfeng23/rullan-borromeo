@@ -45,6 +45,10 @@ export async function restoreRecoveryInMemory({ snapshot, files }) {
       CREATE TABLE recovery_evidence.snapshot(evidence jsonb NOT NULL);
       CREATE TABLE recovery_evidence.release_history(id uuid PRIMARY KEY,evidence jsonb NOT NULL);
       CREATE TABLE recovery_evidence.release_audit(id bigint PRIMARY KEY,evidence jsonb NOT NULL);
+      CREATE TABLE recovery_evidence.review_history (
+        collection text NOT NULL, position integer NOT NULL, evidence jsonb NOT NULL,
+        PRIMARY KEY(collection, position)
+      );
       REVOKE ALL ON SCHEMA recovery_evidence FROM PUBLIC,authenticated,anon;
       REVOKE ALL ON ALL TABLES IN SCHEMA recovery_evidence FROM PUBLIC,authenticated,anon;`);
     await db.query("INSERT INTO recovery_evidence.snapshot(evidence) VALUES($1::jsonb)", [JSON.stringify(snapshot)]);
@@ -76,7 +80,8 @@ export async function restoreRecoveryInMemory({ snapshot, files }) {
         [file.id, file.scope, file.owner_id, file.case_id, file.name, file.mime, file.storage === "inline" ? bytes : null,
           file.created_at, file.storage === "chunks" ? file.bytes : null, file.storage === "chunks" ? file.sha256 : null]);
       if (file.storage === "chunks") {
-        // Reconstructed transport containers, not historical upload evidence.
+        // Reconstructed transport containers, not historical upload or scanner
+        // evidence. Object-backed originals use the same v1 chunked transport.
         // They remain local, inaccessible to every portal identity.
         await db.query(`INSERT INTO calibugan_portal.document_uploads(id,scope,owner_id,case_id,name,mime,expected_bytes,expected_sha256,state,created_at,expires_at,completed_at,file_id)
           VALUES($1,$2,$3,$4,$5,$6,$7,$8,'complete',$9,$9,$9,$1)`,
@@ -95,6 +100,21 @@ export async function restoreRecoveryInMemory({ snapshot, files }) {
       await db.query("INSERT INTO recovery_evidence.release_history(id,evidence) VALUES($1,$2::jsonb)", [release.id, JSON.stringify(release)]);
     for (const event of snapshot.releaseAudit)
       await db.query("INSERT INTO recovery_evidence.release_audit(id,evidence) VALUES($1,$2::jsonb)", [event.id, JSON.stringify(event)]);
+    // No review, assignment, approval or sharing command is replayed. Verify
+    // exact array order and every retained field using an inert evidence table.
+    const history = snapshot.reviewHistory;
+    if (history) {
+      for (const [name, count] of Object.entries(history.counts)) {
+        const rows = JSON.stringify(history[name]);
+        await db.query(`INSERT INTO recovery_evidence.review_history(collection, position, evidence)
+          SELECT $1, ordinal, record FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS rows(record, ordinal)`,
+          [name, rows]);
+        const check = (await db.query(`SELECT count(*)::int AS n,
+          coalesce(jsonb_agg(evidence ORDER BY position),'[]'::jsonb) = $2::jsonb AS same
+          FROM recovery_evidence.review_history WHERE collection=$1`, [name, rows])).rows[0];
+        insist(check.n === count && check.same === true);
+      }
+    }
     const inert = (await db.query(`SELECT
       (SELECT count(*)::int FROM recovery_evidence.release_history) AS history,
       (SELECT count(*)::int FROM recovery_evidence.release_audit) AS audit,
@@ -110,7 +130,9 @@ export async function restoreRecoveryInMemory({ snapshot, files }) {
       insist(access.access.length === 0 && access.records.length === 0 && access.author === false);
     });
     return { verified: true, formatVersion: 1, sourceScope: snapshot.scope, counts, originalHashes: "all matched",
-      releaseHistory: "preserved as inert evidence", activeReleases: 0, restoredPermissions: 0, hostedDataChanged: false };
+      ...(history ? { reviewHistory: { version: history.version, counts: history.counts, restoredAs: "inert evidence" } } : {}),
+      releaseHistory: "preserved as inert evidence", activeReleases: 0, restoredPermissions: 0,
+      securityEvidence: "not restored; future hosted use requires a new security check", hostedDataChanged: false };
   } finally { await db.close(); }
 }
 

@@ -1,9 +1,19 @@
 import {googleReference,workspaceKind} from "./ui/google-links.js";
+import {documentAvailability} from "./portal-transfer.js";
 const e=v=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
 export const size=n=>n>=1048576?(n/1048576).toFixed(1)+" MiB":Math.max(0,Math.ceil(n/1024))+" KiB";
 export const action=(name,op,id="")=>'<button type="button" class="secondary" data-op="'+e(op)+'" data-id="'+e(id)+'">'+e(name)+'</button>';
 export function fileRows(data,files){
- return files.length?files.map(f=>'<article class="resource-row"><div class="resource-symbol" aria-hidden="true">'+(f.mime==="application/pdf"?"PDF":"IMG")+'</div><div class="resource-main"><h3>'+e(f.name)+'</h3><p>'+e(size(f.bytes))+' · '+e(data.cases.find(c=>c.id===f.case_id)?.file_ref||"Matter file")+'</p><small>Private original</small></div>'+action("Download","office-download",f.id)+'</article>').join(""):'<div class="office-collection-empty resource-empty"><h3>No documents here yet.</h3><p>Add a PDF or image to an active matter. The original stays private until a separate copy is released.</p></div>';
+ return files.length?files.map(f=>{
+   const status=documentAvailability(f),description="document-status-"+f.id;
+   return '<article class="resource-row"><div class="resource-symbol" aria-hidden="true">'+(f.mime==="application/pdf"?"PDF":"IMG")+'</div><div class="resource-main"><h3>'+e(f.name)+'</h3><p>'+e(size(f.bytes))+' · '+e(data.cases.find(c=>c.id===f.case_id)?.file_ref||"Matter file")+'</p><small>Private original'+(status.state==="legacy"&&status.canDownload?"":" · "+e(status.label))+'</small>'+(status.message?'<p id="'+e(description)+'">'+e(status.message)+'</p>':"")+'</div>'+(status.canDownload?action("Download","office-download",f.id):'<button type="button" class="secondary" disabled aria-disabled="true"'+(status.message?' aria-describedby="'+e(description)+'"':"")+'>Download</button>')+'</article>';
+ }).join(""):'<div class="office-collection-empty resource-empty"><h3>No documents here yet.</h3><p>Add a PDF or image to an active matter. The original stays private until a separate copy is released.</p></div>';
+}
+export function fileReleaseOptions(files){
+ return files.map(f=>{
+   const status=documentAvailability(f);
+   return '<option value="'+e(f.id)+'"'+(status.canShare?"":' disabled')+'>'+e(f.name)+(status.canShare?"":" · "+e(status.label))+'</option>';
+ }).join("");
 }
 export function linkRows(data,links){
  return links.length?links.map(x=>{const g=googleReference(x.url);return '<article class="resource-row"><div class="resource-symbol google-symbol" aria-hidden="true">'+(g?({document:"DOC",spreadsheets:"XLS",presentation:"SLD",folder:"DIR",file:"DRV"}[g.kind]||"DRV"):"LINK")+'</div><div class="resource-main"><h3>'+e(x.title)+'</h3><p>'+e(g?workspaceKind[g.kind]:"Reference unavailable")+' · '+e(data.cases.find(c=>c.id===x.case_id)?.file_ref||"Matter file")+'</p></div><div class="resource-actions">'+(g?'<a class="office-link" href="'+e(g.url)+'" target="_blank" rel="noopener noreferrer" aria-label="'+e('Open '+x.title+' in Google, in a new tab')+'">Open in Google ↗</a>':'')+action("Remove","google-remove",x.id)+'</div></article>';}).join(""):'<div class="office-collection-empty resource-empty"><h3>No Google links yet.</h3><p>Keep an existing file or folder with its matter. Google sharing permissions stay unchanged.</p></div>';

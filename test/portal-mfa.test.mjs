@@ -2,10 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { authService, readSession } from "../app/portal-session.mjs";
 import { createPortalService } from "../app/portal-service.mjs";
-import { seal, unseal } from "../app/common.mjs";
+import { digest, seal, unseal } from "../app/common.mjs";
 
 const cfg = { origin: "https://calibugan.vercel.app", authUrl: "https://example.supabase.co",
-  authKey: "synthetic-publishable-key", encryption: Buffer.alloc(32, 3) };
+  authKey: "synthetic-publishable-key", emailReady: true, encryption: Buffer.alloc(32, 3) };
 const actor = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa", otherActor = "bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
 const factorId = "cccccccc-cccc-4ccc-cccc-cccccccccccc", unrelatedId = "dddddddd-dddd-4ddd-dddd-dddddddddddd";
 const secret = "JBSWY3DPEHPK3PXP", qrCode = '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h1v1H0z"/></svg>';
@@ -17,6 +17,7 @@ const proofName = "__Host-calibugan-auth-proof";
 const proofFor = f => {
   const saved = unseal(cfg.encryption, readSession(f.cookie()), cfg.origin);
   const data = { kind: "recovery", actor, email: "approved@example.test", access: saved.access,
+    factorSet: digest(JSON.stringify(f.factors().filter(factor => factor.status === "verified").map(factor => factor.factor_type + "/" + factor.id).sort())),
     invitation: null, nonce: "synthetic-one-use-ticket", returnTo: "office", exp: Date.now() + 600000 };
   return { data, cookie: proofName + "=" + seal(cfg.encryption, data, proofName + ":" + cfg.origin) };
 };

@@ -1,6 +1,7 @@
 import { createPortalService } from "../app/portal-service.mjs";
 import { providerJson, Problem } from "../app/common.mjs";
 import { portalHosts } from "../app/portal-host.mjs";
+import { documentStorageConfiguration } from "../app/private-document-store.mjs";
 
 function configuration(req,env=process.env){
   const host=String(req.headers.host||"").toLowerCase();
@@ -9,7 +10,7 @@ function configuration(req,env=process.env){
   const encryption=Buffer.from(env.CALIBUGAN_SESSION_KEY||"","base64");
   if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(authUrl||"")||!authKey||encryption.length!==32)
     throw new Problem(503,"Portal configuration is unavailable.");
-  return {origin:"https://"+host,authUrl,authKey,encryption,emailReady:env.CALIBUGAN_EMAIL_READY==="true"};
+  return {origin:"https://"+host,authUrl,authKey,encryption,matterReview:env.CALIBUGAN_MATTER_REVIEW==="true",emailReady:env.CALIBUGAN_EMAIL_READY==="true",documentGateway:documentStorageConfiguration(env)};
 }
 function reply(res,status,data,cookie){
   res.statusCode=status;
@@ -51,7 +52,7 @@ export default async function handler(req,res){
     return reply(res,200,data,cookie);
   }catch(e){
     const status=Number.isInteger(e?.status)&&e.status>=400&&e.status<600?e.status:503;
-    const known={EMAIL_NOT_READY:"Email delivery has not been activated for this practice. Your existing password still works.",PASSWORD_UPDATE_UNCERTAIN:"The password change could not be confirmed. Try signing in with your chosen password. If that fails, request a fresh recovery link.",PASSWORD_SIGNIN_REQUIRED:"Try signing in with your chosen password. For a new client account, reopen the original invitation and choose existing-account sign-in to finish activating access.",
+    const known={DOCUMENT_SECURITY_PENDING:"This document is awaiting a security check or is unavailable. Refresh the matter before trying again.",DOCUMENT_INTEGRITY_BLOCKED:"The stored document could not be verified. It remains unavailable.",EMAIL_NOT_READY:"Email delivery has not been activated for this practice. Your existing password still works.",PASSWORD_UPDATE_UNCERTAIN:"The password change could not be confirmed. Try signing in with your chosen password. If that fails, request a fresh recovery link.",PASSWORD_SIGNIN_REQUIRED:"Try signing in with your chosen password. For a new client account, reopen the original invitation and choose existing-account sign-in to finish activating access.",
       MFA_REQUIRED:"Verify your authenticator before opening practice records.",
       AUTH_PROOF_MFA_REQUIRED:"Verify your existing authenticator before changing your password.",
       MFA_SETUP_RESTART_REQUIRED:"Authenticator setup already started. Check its status, then choose Start again if you no longer have the QR code.",

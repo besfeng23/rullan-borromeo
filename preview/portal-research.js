@@ -1,0 +1,572 @@
+// The editor and search term exist only for the lifetime of this authenticated
+// view. The server creates the immutable references section at save time.
+const labels = {
+  order: "Reviewed passage",
+  matter: "Matter excerpt",
+  authority: "Public authority",
+  template: "Approved template",
+};
+const escape = (v) =>
+  String(v ?? "").replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+const exactLink = (url) =>
+  /^https:\/\/(?:elibrary\.judiciary\.gov\.ph|sc\.judiciary\.gov\.ph|www\.officialgazette\.gov\.ph)\/[A-Za-z0-9_./%~-]+$/.test(
+    url,
+  );
+const external = (url, label) =>
+  '<a rel="noopener noreferrer" target="_blank" href="' +
+  escape(url) +
+  '">' +
+  escape(label) +
+  "</a>";
+const day = (value) =>
+  new Date(value).toLocaleDateString("en-PH", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Manila",
+  });
+const library = "https://elibrary.judiciary.gov.ph/";
+const normalize = (term) =>
+  term.toLocaleLowerCase("en-PH").normalize("NFD").replace(/\p{M}/gu, "");
+export function searchCollection(items, query) {
+  const terms = [...new Set(normalize(query).split(/\s+/).filter(Boolean))];
+  return items
+    .map((item) => {
+      const title = normalize(item.title),
+        locator = normalize(item.locator),
+        body = normalize(item.body);
+      const scores = terms.map((t) =>
+        title.includes(t)
+          ? 4
+          : locator.includes(t)
+            ? 2
+            : body.includes(t)
+              ? 1
+              : 0,
+      );
+      return {
+        item,
+        score: scores.includes(0) ? -1 : scores.reduce((n, v) => n + v, 0),
+      };
+    })
+    .filter((hit) => hit.score >= 0)
+    .sort((a, b) => b.score - a.score)
+    .map((hit) => hit.item);
+}
+export function citationAppendix(items) {
+  return items.length
+    ? "\n\nSources and template" +
+        items
+          .map(
+            (r, i) =>
+              "\n\n[" +
+              (i + 1) +
+              "] " +
+              r.title +
+              " — " +
+              r.locator +
+              (r.kind === "template"
+                ? "\nApproved template"
+                : "\n“" + r.body + "”") +
+              (r.url ? "\n" + r.url : "") +
+              "\nRecord " +
+              r.id,
+          )
+          .join("")
+    : "";
+}
+
+// Build from the authenticated matter projection only. Do not infer dates
+// or turn an incomplete register into an assertion that nothing is pending.
+export function preparationOutline(current, detail) {
+  const rows = (detail.work || [])
+    .filter((row) => row.case_id === current.id && row.state !== "done")
+    .sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999"));
+  const parts = [
+    "Preparation notes · " + current.file_ref,
+    current.title,
+    "Current brief\n" + current.summary,
+    "Open work and dates",
+  ];
+  if (Number(detail.work_count) > detail.work?.length)
+    parts.push(
+      "Partial register. Check the complete docket before relying on this outline.",
+    );
+  if (!rows.length) parts.push("No open items in the loaded docket.");
+  for (const row of rows.slice(0, 8)) {
+    parts.push(
+      (row.state === "confirmed"
+        ? "Confirmed"
+        : row.state === "proposed"
+          ? "Proposed, verify"
+          : "Open") +
+        " · " +
+        (row.due || "No date recorded") +
+        " · " +
+        row.label +
+        "\nSource — " +
+        row.source,
+    );
+  }
+  if (rows.length > 8)
+    parts.push(
+      "Only the first eight open items are shown. Review the remaining docket separately.",
+    );
+  parts.push(
+    "Questions for counsel\nWhich facts or dates still need verification?\nWhich instructions or drafts need revision?",
+    "Before release\nCheck the complete source documents and later changes. Record the decision and next owner separately.",
+  );
+  return parts.join("\n\n");
+}
+
+export async function mountResearch(
+  root,
+  { call, caseId, detail, saveDraft, refresh },
+) {
+  const current = detail?.cases?.find((row) => row.id === caseId);
+  if (!current || current.stage !== "engaged") {
+    root.textContent =
+      "Research and drafting are available after engagement is approved.";
+    return;
+  }
+  const block = document.createElement("section");
+  block.className = "matter-research";
+  block.setAttribute("aria-label", "Research and drafting");
+  root.replaceChildren(block);
+  const here = () => block.isConnected && block.parentNode === root;
+  block.innerHTML = `
+    <div class="rs-layout">
+      <section aria-label="Private collection">
+        <h2>Sources</h2>
+        <p class="rs-note">Search saved items and up to 12 recent reviewed passages from available originals. Check current law and the full text at the source.</p>
+        <nav aria-label="Open official research sites">${external(library + "caseindex", "Case index")}${external(library + "thebookshelf/11", "Rules of Court")}${external(library + "thebookshelf/2", "Republic Acts")}</nav>
+        <label>Search collection<input type="search" autocomplete="off" maxlength="120" placeholder="Title, passage or reference" data-query></label>
+        <details class="rs-add"><summary>Add a source or template</summary>
+          <form autocomplete="off" data-add>
+            <label>Save as<select name="kind"><option value="matter">Excerpt for this matter</option><option value="authority">Reusable public authority</option><option value="template">Reusable firm template</option></select></label>
+            <p class="rs-note" data-purpose></p>
+            <label>Title<input name="title" required maxlength="160"></label>
+            <label><span data-ref>Page or paragraph</span><input name="locator" required maxlength="180"></label>
+            <label data-url hidden>Official source URL<input name="url" type="url" maxlength="600" disabled placeholder="https://elibrary.judiciary.gov.ph/…"></label>
+            <label><span data-copy>Exact passage</span><textarea name="body" rows="5" required maxlength="1200" spellcheck="false"></textarea></label>
+            <label class="rs-check"><input type="checkbox" name="confirmed" required><span data-attestation></span></label>
+            <button class="secondary" type="submit">Save to collection</button>
+            <output class="rs-note" role="status"></output>
+          </form>
+        </details>
+        <div class="rs-feedback"><output role="status" class="rs-note" data-count>Checking your collection…</output><button data-reload type="button" class="rs-text">Refresh sources</button></div>
+        <div data-results></div>
+      </section>
+      <section aria-label="Private writing">
+        <h2>Working draft</h2>
+        <p class="rs-note">Only you can see this draft. Save before leaving. Nothing is sent to the client.</p>
+        <form autocomplete="off" data-draft>
+          <label>Draft title<input name="title" required maxlength="160" placeholder="For counsel’s review"></label>
+          <label>Draft text<textarea name="body" required rows="10" maxlength="10000" spellcheck="false" placeholder="Set out the issue, the supporting record and the points still to verify."></textarea></label>
+          <div class="rs-actions"><button class="rs-text" type="button" data-outline>Build preparation outline</button><button class="rs-text" type="button" data-brief>Insert matter summary</button></div>
+          <div data-lines></div>
+          <p data-link-note hidden class="rs-note">A cited order links this draft to its recorded docket date so later changes can flag it for review.</p>
+          <details data-preview hidden><summary>Review appended references</summary><pre></pre></details>
+          <p class="rs-note" data-limit></p>
+          <button type="submit" class="primary">Save private draft</button>
+          <output role="status" class="rs-note"></output>
+        </form>
+      </section>
+    </div>`;
+  const get = (selector) => block.querySelector(selector),
+    add = get("[data-add]"),
+    draft = get("[data-draft]"),
+    results = get("[data-results]");
+  const query = get("[data-query]"),
+    count = get("[data-count]"),
+    msg = draft.querySelector("output"),
+    addMsg = add.querySelector("output");
+  let offset = 0,
+    items = [],
+    selected = [],
+    saveId = crypto.randomUUID(),
+    addId = crypto.randomUUID(),
+    locked = false,
+    loaded = false;
+  const ids = () => selected.map((item) => item.id);
+  function feedback(output, text, bad = false) {
+    output.textContent = text;
+    output.classList.toggle("rs-error", bad);
+  }
+  function purpose() {
+    const kind = add.elements.kind.value,
+      template = kind === "template",
+      publicText = kind === "authority";
+    get("[data-purpose]").textContent = template
+      ? "Available in your other matters within this workspace. Use {{matter}} for the title and {{reference}} for the file number. Omit client details."
+      : publicText
+        ? "Reusable in your other matters within this workspace. Cite a public Supreme Court, E-Library or Official Gazette page. Omit private annotations."
+        : "Visible only in this matter. Identify the original document and the precise location of the passage.";
+    get("[data-ref]").textContent = template
+      ? "Firm approval reference and version"
+      : "Source and page or paragraph";
+    get("[data-copy]").textContent = template
+      ? "Template text"
+      : "Exact passage";
+    get("[data-url]").hidden = !publicText;
+    add.elements.url.disabled = !publicText;
+    add.elements.url.required = publicText;
+    add.elements.body.maxLength = template ? 4000 : 1200;
+    get("[data-attestation]").textContent = template
+      ? "I am authorised to record this version as approved by the firm."
+      : publicText
+        ? "I checked this quotation against the public source and approve reuse."
+        : "I checked the saved passage against the original.";
+    add.elements.confirmed.checked = false;
+  }
+  add.elements.kind.addEventListener("change", purpose);
+  purpose();
+  add.addEventListener("input", (e) => {
+    if (e.target !== add.elements.confirmed)
+      add.elements.confirmed.checked = false;
+    addId = crypto.randomUUID();
+    feedback(addMsg, "");
+  });
+  function updateDraft() {
+    const appendix = citationAppendix(selected),
+      size = Array.from(draft.elements.body.value.trim() + appendix).length;
+    get("[data-link-note]").hidden = !selected.some((r) => r.kind === "order");
+    get("[data-preview]").hidden = !selected.length;
+    get("[data-preview] pre").textContent = appendix.trim();
+    get("[data-lines]").innerHTML = selected
+      .map(
+        (r, i) =>
+          '<div class="rs-ref"><span>[' +
+          (i + 1) +
+          "] " +
+          escape(r.title) +
+          '</span><button type="button" class="rs-text" data-remove="' +
+          i +
+          '" aria-label="Remove reference ' +
+          (i + 1) +
+          '">Remove</button></div>',
+      )
+      .join("");
+    get("[data-limit]").textContent =
+      size.toLocaleString("en-PH") +
+      " of 10,000 characters including references.";
+    get("[data-limit]").classList.toggle("rs-error", size > 10000);
+    draft.querySelector('[type="submit"]').disabled =
+      size > 10000 || locked || (!loaded && selected.length > 0);
+  }
+  function edited() {
+    saveId = crypto.randomUUID();
+    feedback(msg, "");
+    updateDraft();
+  }
+  draft.addEventListener("input", edited);
+  function append(text) {
+    const field = draft.elements.body;
+    const value = field.value + (field.value ? "\n\n" : "") + text;
+    if (value.length > 10000) {
+      feedback(msg, "That addition would exceed the draft limit.", true);
+      return false;
+    }
+    field.value = value;
+    edited();
+    field.focus();
+    return true;
+  }
+  get("[data-brief]").onclick = () => append(current.summary);
+  get("[data-outline]").onclick = () => {
+    if (!append(preparationOutline(current, detail))) return;
+    if (!draft.elements.title.value)
+      draft.elements.title.value = (
+        "Preparation notes · " + current.file_ref
+      ).slice(0, 160);
+    feedback(
+      msg,
+      "Outline added from the loaded brief and docket. Review it before saving.",
+    );
+  };
+  get("[data-lines]").onclick = (e) => {
+    const button = e.target.closest("[data-remove]");
+    if (!button || locked) return;
+    const [removed] = selected.splice(Number(button.dataset.remove), 1);
+    edited();
+    render();
+    if (removed.kind === "template")
+      feedback(msg, "The reference was removed. The draft text is unchanged.");
+  };
+  function render() {
+    if (!loaded) return;
+    const rows = searchCollection(items, query.value);
+    feedback(
+      count,
+      items.length
+        ? rows.length + " of " + items.length + " saved"
+        : "No sources saved yet.",
+    );
+    if (offset >= rows.length) offset = 0;
+    results.innerHTML = rows
+      .slice(offset, offset + 6)
+      .map((r) => {
+        const chosen = ids().includes(r.id),
+          template = r.kind === "template";
+        const link =
+          r.kind === "authority" && exactLink(r.url)
+            ? external(r.url, "Open original")
+            : "";
+        return `<article data-item="${escape(r.id)}">
+        <p class="rs-meta">${escape(labels[r.kind])} · ${escape(day(r.createdAt))}</p>
+        <h3>${escape(r.title)}</h3><p class="rs-note">${escape(r.locator)}</p>
+        <details><summary>Read ${template ? "template" : "passage"}</summary>
+          <blockquote>${escape(r.body)}</blockquote>
+          ${r.assist && r.kind === "authority" ? '<label class="rs-check"><input type="checkbox" data-consent><span>I authorise Google Gemini to inspect only the public passage above for this request.</span></label><button type="button" class="secondary" data-highlight>Highlight a passage with Gemini</button><output role="status" class="rs-note"></output>' : ""}
+          <div class="rs-meta">Record ${escape(r.id)}</div>
+          ${r.kind === "order" ? "" : '<button type="button" class="rs-text" data-retire>Retire from collection</button>'}
+        </details>
+        <div class="rs-actions"><button type="button" class="secondary" data-cite ${chosen ? "disabled" : ""}>${chosen ? "Attached" : template ? "Use template" : "Attach citation"}</button>${link}</div>
+      </article>`;
+      })
+      .join("");
+    if (rows.length > 6)
+      results.insertAdjacentHTML(
+        "beforeend",
+        '<div class="rs-feedback"><button type="button" class="rs-text" data-page="-6" ' +
+          (!offset ? "disabled" : "") +
+          ">Previous</button><span>" +
+          (offset + 1) +
+          "–" +
+          Math.min(rows.length, offset + 6) +
+          " of " +
+          rows.length +
+          '</span><button type="button" class="rs-text" data-page="6" ' +
+          (offset + 6 >= rows.length ? "disabled" : "") +
+          ">Next</button></div>",
+      );
+    if (!rows.length)
+      results.textContent = items.length
+        ? "No saved item matches all search terms."
+        : "Add a checked passage or an approved template to begin.";
+  }
+  async function reload() {
+    try {
+      const data = await call("list", { caseId });
+      if (!here()) return;
+      if (!Array.isArray(data?.items)) throw Error();
+      items = data.items;
+      loaded = true;
+      render();
+      if (selected.some((r) => !items.some((item) => item.id === r.id))) {
+        feedback(
+          msg,
+          "A reference is no longer available. Remove it before saving.",
+          true,
+        );
+      }
+    } catch {
+      if (!here()) return;
+      loaded = false;
+      results.replaceChildren();
+      feedback(
+        count,
+        "Collection unavailable. Refresh before relying on these sources.",
+        true,
+      );
+    }
+    updateDraft();
+  }
+  async function action(output, callback) {
+    if (locked || !here()) return;
+    locked = true;
+    block.setAttribute("aria-busy", "true");
+    const controls = [
+      ...block.querySelectorAll(
+        "button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled)",
+      ),
+    ];
+    for (const field of controls) field.disabled = true;
+    feedback(output, "Checking…");
+    try {
+      await callback();
+    } catch (e) {
+      if (here())
+        feedback(
+          output,
+          e.message ||
+            "The request could not be verified. Refresh and check before retrying.",
+          true,
+        );
+    } finally {
+      if (here()) {
+        locked = false;
+        block.removeAttribute("aria-busy");
+        for (const field of controls) field.disabled = false;
+        purposeAfterAction();
+        updateDraft();
+      }
+    }
+  }
+  function purposeAfterAction() {
+    add.elements.url.disabled = add.elements.kind.value !== "authority";
+  }
+  query.oninput = () => {
+    offset = 0;
+    render();
+  };
+  get("[data-reload]").onclick = () => action(count, reload);
+  add.onsubmit = (e) => {
+    e.preventDefault();
+    const payload = {
+      ...Object.fromEntries(new FormData(add)),
+      id: addId,
+      caseId,
+      confirmed: add.elements.confirmed.checked,
+    };
+    action(addMsg, async () => {
+      await call("add", payload);
+      if (!here()) return;
+      add.reset();
+      addId = crypto.randomUUID();
+      purpose();
+      get(".rs-add").open = false;
+      query.value = "";
+      offset = 0;
+      feedback(addMsg, "");
+      await reload();
+      if (here() && loaded)
+        feedback(count, "Saved to your private collection.");
+    });
+  };
+  results.onclick = async (e) => {
+    const step = e.target.closest("[data-page]");
+    if (step && !locked) {
+      offset += Number(step.dataset.page);
+      render();
+      results.tabIndex = -1;
+      results.focus();
+      results.scrollTop = 0;
+      return;
+    }
+    const row = e.target.closest("[data-item]");
+    if (!row || locked) return;
+    const r = items.find((x) => x.id === row.dataset.item);
+    if (!r) return;
+    if (e.target.closest("[data-cite]") && !ids().includes(r.id)) {
+      if (selected.length >= 6) {
+        feedback(count, "A draft can reference up to six items.", true);
+        return;
+      }
+      if (r.kind === "template") {
+        if (selected.some((x) => x.kind === "template")) {
+          feedback(
+            count,
+            "Remove the previous template reference first.",
+            true,
+          );
+          return;
+        }
+        if (
+          !append(
+            r.body.replace(/\{\{(matter|reference)\}\}/g, (_, key) =>
+              key === "matter" ? current.title : current.file_ref,
+            ),
+          )
+        )
+          return;
+        if (!draft.elements.title.value) draft.elements.title.value = r.title;
+      }
+      selected.push(r);
+      edited();
+      render();
+      feedback(
+        count,
+        "Attached to the draft as reference [" + selected.length + "].",
+      );
+      return;
+    }
+    if (e.target.closest("[data-retire]")) {
+      if (ids().includes(r.id)) {
+        feedback(count, "Remove this reference from your draft first.", true);
+        return;
+      }
+      if (
+        !window.confirm(
+          "Retire this item from " +
+            (r.kind === "matter" ? "this matter" : "your reusable collection") +
+            "? Existing saved drafts retain their references.",
+        )
+      )
+        return;
+      await action(count, async () => {
+        await call("retire", { caseId, id: r.id, confirmed: true });
+        if (here()) await reload();
+      });
+    }
+    if (e.target.closest("[data-highlight]")) {
+      const consent = row.querySelector("[data-consent]"),
+        out = row.querySelector("output");
+      if (!consent.checked) {
+        feedback(out, "Confirm permission for this request first.", true);
+        return;
+      }
+      consent.checked = false;
+      await action(out, async () => {
+        const answer = await call("assist", {
+          caseId,
+          id: r.id,
+          requestId: crypto.randomUUID(),
+          confirmed: true,
+        });
+        if (!here()) return;
+        if (answer.id !== r.id || !r.body.includes(answer.quote))
+          throw Error("Unable to confirm this quotation.");
+        feedback(
+          out,
+          "Gemini suggests checking the " +
+            answer.focus +
+            " in “" +
+            answer.quote +
+            "”. Verify it in the full source.",
+        );
+      });
+    }
+  };
+  draft.onsubmit = (e) => {
+    e.preventDefault();
+    const title = draft.elements.title.value.trim(),
+      body = draft.elements.body.value.trim();
+    if (!title || !body) {
+      feedback(msg, "A title and draft text are required.", true);
+      return;
+    }
+    if (selected.some((r) => !items.some((item) => item.id === r.id))) {
+      feedback(msg, "Remove unavailable references before saving.", true);
+      return;
+    }
+    action(msg, async () => {
+      if (selected.length)
+        await call("draft", {
+          caseId,
+          id: saveId,
+          title,
+          body,
+          sources: ids(),
+          confirmed: true,
+        });
+      else await saveDraft({ title, body, id: saveId });
+      if (!here()) return;
+      draft.reset();
+      selected = [];
+      saveId = crypto.randomUUID();
+      render();
+      updateDraft();
+      feedback(msg, "Private draft saved.");
+      await refresh();
+    });
+  };
+  updateDraft();
+  await reload();
+}

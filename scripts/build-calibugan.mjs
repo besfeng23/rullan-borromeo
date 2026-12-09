@@ -33,6 +33,13 @@ await copyFile(
   "node_modules/@noble/hashes/LICENSE",
   "dist/notices/noble-hashes-MIT.txt",
 );
+// Load the PDF reader only on a protected user's extraction request. Both
+// modules are unmodified, same-origin assets. No viewer or scripting sandbox.
+for (const [source, asset] of [
+  ["build/pdf.min.mjs", "assets/pdf-reader.js"],
+  ["build/pdf.worker.min.mjs", "assets/pdf-worker.js"],
+  ["LICENSE", "notices/PDFjs-Apache-2.0.txt"],
+]) await copyFile("node_modules/pdfjs-dist/" + source, "dist/" + asset);
 console.log("Calibugan built in dist/.");
 
 // Permit only the protected production domain or the exact generated preview.

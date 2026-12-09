@@ -7,6 +7,13 @@ export const onboardingOperations = new Set([
   "invitation.start", "invitation.finish", "auth.callback", "auth.flow",
   "auth.recovery.request", "auth.recovery.finish", "auth.proof.mfa.verify", "profile.save",
 ]);
+// Binding the factor set prevents a removed/replaced authenticator from silently
+// turning an in-progress challenge into a password-only completion.
+const factorSet = user => digest(JSON.stringify((user.factors || [])
+  .filter(f => f.status === "verified")
+  .map(f => f.factor_type + "/" + f.id).sort()));
+const proofOperations = new Set(["invitation.start", "auth.recovery.request", "auth.callback",
+  "auth.proof.mfa.verify", "invitation.finish", "auth.recovery.finish"]);
 const flowName = "__Host-calibugan-auth-flow";
 const proofName = "__Host-calibugan-auth-proof";
 const cookie = (name, contents, seconds) => `${name}=${contents}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${seconds}`;
@@ -83,7 +90,8 @@ export function createPortalOnboarding(cfg, { auth = authService(cfg), provider 
   }
   async function proofIdentity(proof) {
     const user = await auth.verifyAccess(proof.access);
-    requireThat(user.actor === proof.actor && user.email === proof.email, 401, "Verified identity changed. Start again.");
+    requireThat(user.actor === proof.actor && user.email === proof.email && proof.factorSet === factorSet(user),
+      401, "Verified identity or authenticator changed. Start again.");
     return user;
   }
   async function verifyProof(req, b) {
@@ -96,7 +104,7 @@ export function createPortalOnboarding(cfg, { auth = authService(cfg), provider 
       403, "Use an existing authenticator for this verified email.");
     const elevated = await auth.verifyProofMfa(proof.access, { factorId: b.factorId, code: b.code });
     requireThat(elevated.user.actor === proof.actor && elevated.user.email === proof.email &&
-      elevated.user.sessionId === user.sessionId, 401, "Verified identity changed. Start again.");
+      elevated.user.sessionId === user.sessionId && factorSet(elevated.user) === proof.factorSet, 401, "Verified identity changed. Start again.");
     requireMfa(elevated.user);
     const seconds = Math.floor((proof.exp - now()) / 1000);
     requireThat(seconds > 0, 401, "Your email verification expired. Start again.");
@@ -104,9 +112,12 @@ export function createPortalOnboarding(cfg, { auth = authService(cfg), provider 
     return { ...proofState(renewed, elevated.user),
       cookie: [cookie(proofName, seal(cfg.encryption, renewed, purpose(proofName)), seconds)] };
   }
-  const checkInvite = (hash, address, forEmail = false) => rpc("invitation_check", { v: hash, address, for_email: forEmail });
+  async function checkInvite(hash, address, forEmail = false) {
+    const result = await rpc("invitation_check", { v: hash, address, for_email: forEmail });
+    requireThat(["review", "live"].includes(result?.scope) && typeof result.expiresAt === "string" && result.expiresAt,
+      403, "The invitation could not be verified. Check with the practice.");
+  }
   async function startEmail(req, b, kind) {
-    if (cfg.emailReady !== true) throw publicProblem(503, "EMAIL_NOT_READY", "Email verification is not available yet. An existing approved account can still sign in.");
     const address = email(b.email);
     const returnTo = kind === "recovery" ? returnDestination(b.returnTo) : "client";
     let invitation = null;
@@ -139,10 +150,11 @@ export function createPortalOnboarding(cfg, { auth = authService(cfg), provider 
     const user = await auth.verifyAccess(result.data.access_token);
     requireThat(user.email === flow.email, 401, "Verified email does not match this request.");
     const nonce = randomBytes(32).toString("base64url");
-    await rpc("finish_begin", { k: flow.kind, v: digest(nonce), invitation: flow.invitation }, user);
+    requireThat(await rpc("finish_begin", { k: flow.kind, v: digest(nonce), invitation: flow.invitation }, user) === true,
+      403, "Email verification could not be confirmed. Start again.");
     return { ...proofState(flow, user),
       cookie: [sessionCookie("", 0), cookie(flowName, "", 0), storeCookie(proofName,
-        { kind: flow.kind, email: user.email, actor: user.actor, access: user.access, invitation: flow.invitation, nonce, returnTo: returnDestination(flow.returnTo) }, 600)] };
+        { kind: flow.kind, email: user.email, actor: user.actor, access: user.access, factorSet: factorSet(user), invitation: flow.invitation, nonce, returnTo: returnDestination(flow.returnTo) }, 600)] };
   }
   async function finish(req, b, kind) {
     const proof = pending(req, proofName);
@@ -155,7 +167,8 @@ export function createPortalOnboarding(cfg, { auth = authService(cfg), provider 
     if (kind === "invitation") await checkInvite(proof.invitation, user.email);
     // Consume before the credential change. Any ambiguous provider outcome
     // requires a new email proof rather than replaying a password mutation.
-    await rpc("finish_claim", { v: digest(proof.nonce) }, user);
+    requireThat(await rpc("finish_claim", { v: digest(proof.nonce) }, user) === true,
+      403, "Email verification expired or could not be confirmed. Start again.");
     let updated;
     try { updated = await authCall("user", { password: secret, ...(name ? { data: { display_name: name } } : {}) }, user.access, "PUT"); }
     catch { /* The provider may have applied the change before its response failed. */ }
@@ -175,13 +188,24 @@ export function createPortalOnboarding(cfg, { auth = authService(cfg), provider 
     async revokeProof(req) {
       const proof = pending(req, proofName);
       if (!proof) return;
-      const user = await proofIdentity(proof);
-      await authCall("logout?scope=local", {}, user.access);
+      // Cleanup remains available after factor changes and on legacy proofs.
+      const user = await auth.verifyAccess(proof.access);
+      if (user.actor === proof.actor && user.email === proof.email)
+        await authCall("logout?scope=local", {}, user.access);
     },
     async api(req, b) {
       requireThat(b && typeof b === "object" && onboardingOperations.has(b.op), 404, "Unknown account action.");
       requireThat(cfg.authUrl && cfg.authKey && cfg.encryption, 503, "Account services are unavailable.");
+      // Disabling email also fences callbacks and outstanding verification tickets.
+      // Ordinary sign-in, existing-user invitations, and logout remain independent.
+      if (cfg.emailReady !== true && proofOperations.has(b.op))
+        throw publicProblem(503, "EMAIL_NOT_READY", "Email verification is not available yet. An existing approved account can still sign in.");
       if (b.op === "auth.flow") {
+        if (cfg.emailReady !== true) {
+          const hasFlow = read(req, flowName) || read(req, proofName);
+          return { state: "idle", flow: null, email: "", emailReady: false,
+            ...(hasFlow ? { cookie: clearOnboardingCookies() } : {}) };
+        }
         const proof = pending(req, proofName), flow = pending(req, flowName);
         if (proof) return { ...proofState(proof, await proofIdentity(proof)), emailReady: cfg.emailReady === true };
         return { state: proof ? "set_password" : flow ? "email_requested" : "idle", flow: proof?.kind || flow?.kind || null,

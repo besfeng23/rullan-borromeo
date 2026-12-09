@@ -1,0 +1,33 @@
+# Matter research and drafting
+
+## Attorney workflow
+
+Open an engaged matter and choose **Research & drafts**. The search is local to the records loaded for this authenticated view. It matches every search word against the title, reference and text. Title matches rank first. No search term goes to an external service.
+
+- **Reviewed passages** show up to 12 recent accepted or corrected changes for this matter. The source must still pass the document availability check and match its recorded fingerprint. The passage is the text recorded by counsel, which can be manually transcribed. Check it against the original. An accepted revision can itself be superseded.
+- **Matter excerpts** are confined to the selected file. Record the original document, page or paragraph, and checked passage.
+- **Public authorities** are reusable within the same attorney account and workspace. Save an exact public quotation, a citation with a pinpoint, and a direct link on the Supreme Court, its E-Library or the Official Gazette. Check amendments, later treatment and applicability independently. Link validation does not prove the quoted text. The external links open [case index](https://elibrary.judiciary.gov.ph/caseindex), [Rules of Court](https://elibrary.judiciary.gov.ph/thebookshelf/11) and [Republic Acts](https://elibrary.judiciary.gov.ph/thebookshelf/2). There is no background crawl, comprehensive law search, automated legal conclusion or court connection.
+- **Templates** require the recording lawyer's express attestation of firm approval and a version reference. A template may contain `{{matter}}` and `{{reference}}`. Omit client details from reusable entries. Approval is an attestation by the recording attorney. It does not represent a separate partner's electronic signature or confer cross-account access.
+- **Build preparation outline** inserts the loaded brief and the first eight unfinished docket items, preserving the recorded status and source. The outline identifies incomplete coverage. Recheck it before relying on dates or sharing any statement. The editor appends text to preserve work. It does not autosave.
+
+The owner can attach up to six references, including one template. Preview the appended section before saving. A cited draft uses a single database transaction to recheck eligibility, attach verbatim excerpts from the stored records, append the new private draft, and link each reviewed order's docket item to the draft for future review. Replaying the same save cannot restore a later manual unlink. The body and references together have a limit of 10,000 characters. Plain drafts use the existing private entry command. Neither route creates a client release.
+
+Each collection holds up to 64 active matter excerpts per matter and 64 active reusable items per attorney and workspace. Retire superseded items and save corrected versions separately. Existing drafts retain the source snapshot. A retired item is excluded from new citations. Loss of connectivity leaves the current editor intact while the page remains open and exposes the failure. Reconcile ambiguous saves before editing or retrying.
+
+## Boundaries and rollout
+
+Apply `supabase/calibugan_matter_research.sql` after mandatory MFA. Install the companion document, team, review and encrypted recovery migrations before enabling the combined workflow. The migration does not grant practice access, publish content or change accounts. The service and database independently enforce the authenticated route and author/owner checks. The SQL function requires a currently engaged, scoped matter, current MFA and active author membership. Only the owner has collection access. A client or task delegate receives no library access. The browser stores no editor state in local storage or analytics. The normal portal session and sign-out controls remain responsible for hiding and clearing the mounted root.
+
+Treat these internal records and drafts as restricted. Original text and approval records remain in the practice database. Retirement preserves history. Apply the firm's authorized retention, correction, legal hold and erasure policy to primary data, archived entries, encrypted copies and provider backups before real use. The recovery bundle is matter-scoped. Do not use a single matter export as a backup of the whole collection. Suspend new actions, preserve evidence, and revoke access to the new RPCs if rollback is necessary. Avoid dropping stored research or drafting history.
+
+## Optional external reading aid
+
+Off by default. Local retrieval, cited drafts and templates work with no model key. Activating or paying for a provider requires separate authorization, verified vendor terms and security controls, retention review and environment-specific checks. Never use private matter, client, order, template or account content in the allowlist.
+
+The server accepts an exact workspace in `CALIBUGAN_RESEARCH_GEMINI`, an approved model in `CALIBUGAN_GEMINI_MODEL`, a Vault-injected server-only `CALIBUGAN_GEMINI_API_KEY`, and comma-separated public reference approvals in `CALIBUGAN_PUBLIC_EXCERPTS`. Each approval consists of the immutable public record UUID, a slash and the lowercase SHA-256 of its exact stored UTF-8 passage. Approve only the reviewed public material. Remove the approval or clear the scope setting to stop further attempts. Never commit provider credentials, allowlists or private inputs.
+
+When enabled, counsel sees the exact public passage and must authorize each attempt. The server re-reads the original and reserves one request, capped at six per attorney per workspace per rolling hour, including failed attempts. The ledger records request, item, actor, scope, matter and time. A reservation does not prove a successful provider response. The outbound body contains a fixed instruction and the approved passage alone. The [Gemini generateContent API](https://ai.google.dev/api/generate-content) receives no file, identifier, search term or draft. The response must specify a whitelisted focus and an exact substring of that passage. Redirects, malformed responses, oversized results, ungrounded quotations and stale access fail closed. No answer is saved or published. The adapter is bounded quotation selection, without autonomous drafting or advice.
+
+## Verification
+
+Run `node --test test/matter-research.test.mjs` against the in-memory migrations and `node scripts/research-browser.mjs` with the installed Playwright QA runtime. The latter uses synthetic records, intercepted transport, and the selected browser at 320, 390 and 1280 pixels. Provider requests in the Node test use a local test double. These checks do not establish live provider, SMTP, hosted database or multi-user pilot acceptance.
