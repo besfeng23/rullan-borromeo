@@ -243,3 +243,53 @@
   padding: 6px 12px;
   background: var(--soft);
 }
+.matter-research .rs-write {
+  border-block: 1px solid var(--line);
+  margin: 10px 0 14px;
+  padding-bottom: 4px;
+}
+.matter-research .rs-write[open] {
+  padding-bottom: 14px;
+}
+.matter-research .rs-write label:not(.rs-check) {
+  overflow: hidden;
+  padding-bottom: 4px;
+  grid-template-columns: minmax(0, 1fr);
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 10px 0;
+  font: 550 13px/1.45 var(--body-font);
+}
+.matter-research .rs-write select {
+  text-overflow: ellipsis;
+}
+.matter-research .rs-write button {
+  max-width: 100%;
+  white-space: normal;
+  min-height: 44px;
+}
+.matter-research .rs-write output:not(:empty),
+.matter-research .rs-write h3 {
+  margin: 12px 0 8px;
+}
+.matter-research .rs-write [data-material] {
+  max-height: 27rem;
+  overflow-y: auto;
+  margin-top: 10px;
+}
+.matter-research .rs-write [data-prose] {
+  margin-top: 10px;
+  font:
+    400 17px/1.5 Newsreader,
+    Georgia,
+    serif;
+}
+.matter-research .rs-write [data-cited] {
+  font-size: 13px;
+  margin-block: 10px;
+}
+
+.matter-research .rs-write select:focus-visible {
+  outline-offset: -3px;
+}

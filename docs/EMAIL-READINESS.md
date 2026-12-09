@@ -12,6 +12,25 @@ For a separately authorized management read, add `--provider` and use an existin
 
 The provider checks look for custom SMTP fields, signup and email confirmation, the exact return URL, native verification links, TOTP support, provider capacity and incompatible challenges. Missing or unrecognized fields fail the corresponding check. An email hook needs its own review. The command cannot prove that SMTP credentials work, a domain is verified, quotas suffice, or a link reaches a recipient. Inspect any current-password or reauthentication controls for compatibility. Preserve them during testing.
 
+## Observed state and the smallest sender decision
+
+On 9 December 2026 the canonical portal returned a disabled email flow. The connected Resend account listed zero domains and a limit of 100 messages per day and 3,000 per month. No isolated recipient was contacted. The portal check does not reveal the Supabase SMTP settings, which were unavailable for management readback. Neither external delivery nor password recovery has been witnessed. Keep `CALIBUGAN_EMAIL_READY` off.
+
+For an external pilot, the owner can authorize **Supabase Auth with Resend SMTP** for one named, firm-controlled sender subdomain and a designated test inbox outside the project team. This changes the current built-in-only delivery decision. Resend would handle recipient addresses and Auth message bodies, including verification links. Exclude matter data, limit provider log access and review retention before enabling it. The expected incremental sending charge is **US$0/month** within the [free allowance](https://resend.com/pricing), assuming existing DNS ownership, sufficient unused account capacity and no plan change. Domain acquisition, paid tiers and overages are excluded. Stop before exceeding available capacity.
+
+| Setting | Proposed value or verification |
+| --- | --- |
+| DNS | An authorized DNS operator adds [the provider-issued records](https://resend.com/docs/dashboard/domains/introduction) for a dedicated subdomain such as `auth.firm.example`. Verify DKIM TXT, SPF TXT and the return-path MX. Leave the firm's mailbox MX intact. Disable open and click tracking. |
+| Sender | Use `Calibugan` and an approved address such as `access@auth.firm.example`. The example domain cannot send mail. |
+| [Supabase SMTP](https://resend.com/docs/send-with-supabase-smtp) | Host `smtp.resend.com`, TLS port `465`, user `resend`. Bind the password from a Vault-held [sending-only key scoped to the approved domain](https://resend.com/docs/api-reference/api-keys/create-api-key) through an authorized Auth administrator. Never place it in the portal, repository or diagnostics. |
+| Auth | Retain email confirmation, native verification links, PKCE, current MFA and abuse protections. Allow the isolated origin's exact `/portal.html` callback on its own project. The canonical callback is `https://calibugan.vercel.app/portal.html`. Check both project and shared account limits before the trial. |
+
+## Comparing the approved sender with the configured sender
+
+After verifying the canonical project binding, an operator can run `node scripts/check-email-readiness.mjs --sender` with the same read-only management binding as above. Set `CALIBUGAN_SMTP_FROM`, `CALIBUGAN_SMTP_SENDER_NAME` and `CALIBUGAN_SMTP_DOMAIN_ID` independently from the approved sender record. Feed standard input a JSON object with `observedAt` (UTC timestamp ending in `Z`) and `domain` (the unmodified [Resend domain response](https://resend.com/docs/api-reference/domains/get-domain) from an authorized read). The checker requires a matching domain ID, a receipt at most ten minutes old and a maximum input size of 64 KiB. No Resend key is needed by this command.
+
+The comparison checks the proposed SMTP profile, identity, DNS statuses, sending capability, tracking and native links as well as the general Auth checks. It recognizes a plain `{{ .ConfirmationURL }}` or a simple direct `<a href="{{ .ConfirmationURL }}">` anchor. Review differing templates and incompatible challenges separately without weakening protections. The operator must establish the receipt's origin. The check cannot authenticate a JSON file, verify the password, detect every template problem or demonstrate delivery. It targets only the canonical project and never activates email.
+
 ## Acceptance before public activation
 
 1. Obtain approval for an externally capable sender and an isolated test recipient outside the project team. Confirm sender ownership, capacity, security controls and the exact allowed return URL for the isolated deployment. Use a separately authorized test environment with fictional data and no access to Live practice.

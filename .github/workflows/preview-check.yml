@@ -46,6 +46,12 @@ jobs:
           CALIBUGAN_QA_BROWSER=webkit node scripts/portal-extract-browser.mjs || status=1
           CALIBUGAN_QA_BROWSER=chromium node scripts/research-browser.mjs || status=1
           CALIBUGAN_QA_BROWSER=webkit node scripts/research-browser.mjs || status=1
+          CALIBUGAN_QA_BROWSER=chromium node scripts/analysis-panel-browser.mjs || status=1
+          CALIBUGAN_QA_BROWSER=webkit node scripts/analysis-panel-browser.mjs || status=1
+          CALIBUGAN_QA_BROWSER=chromium node scripts/assisted-draft-browser.mjs || status=1
+          CALIBUGAN_QA_BROWSER=webkit node scripts/assisted-draft-browser.mjs || status=1
+          CALIBUGAN_QA_BROWSER=chromium node scripts/portal-assistance-browser.mjs || status=1
+          CALIBUGAN_QA_BROWSER=webkit node scripts/portal-assistance-browser.mjs || status=1
           CALIBUGAN_QA_BROWSER=chromium node scripts/review-browser.mjs || status=1
           CALIBUGAN_QA_BROWSER=webkit node scripts/review-browser.mjs || status=1
           exit "$status"

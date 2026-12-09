@@ -33,7 +33,7 @@ const centavos = v => {
   requireThat(Number.isSafeInteger(n)&&n>0,400,"Enter a positive amount.");
   return n;
 };
-export function createPortalService(cfg, { auth = authService(cfg), provider = providerJson, documentStore } = {}) {
+export function createPortalService(cfg, { auth = authService(cfg), provider = providerJson, documentStore, assistanceEnv=process.env, sendModel=globalThis.fetch } = {}) {
   const onboarding=createPortalOnboarding(cfg,{auth,provider});
   const privateStore=()=>documentStore||(cfg.documentGateway?(documentStore=createPrivateDocumentStore(cfg,{provider})):null);
   async function rpc(user, name, args = {}) {
@@ -119,7 +119,7 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
     requireThat(authorRoles.has(membership.role),403,"Only an authorized release manager can perform this action.");
     if(["office.review","office.research","office.team"].includes(op)){
       requireThat(cfg.matterReview===true,403,"Matter review is not active in this environment.");
-      return {result:await matterCommand(b,{rpc:(name,args)=>rpc(user,name,args),env:process.env,signal:req.signal})};
+      return {result:await matterCommand(b,{rpc:(name,args)=>rpc(user,name,args),env:assistanceEnv,signal:req.signal,user,sendModel,reauthorize:async()=>{const fresh=await scoped(req,b.scope); requireThat(authorRoles.has(fresh.membership.role),403,"Access changed. Reopen the matter.");return fresh.user;}})};
     }
     if(op==="author")return {result:await rpc(user,"author",{s:b.scope})};
     if(op==="office"){

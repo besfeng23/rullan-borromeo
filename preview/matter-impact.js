@@ -1,5 +1,6 @@
 import {
   pendingRuling,
+  conditional,
   screenSource,
   directionsFor,
   prepareComparison,
@@ -113,7 +114,8 @@ export function suggestMatter(text, cases) {
   if (!identifiers.size)
     return {
       caseId: null,
-      reason: 'No exact file reference matched. Check the case number and parties before choosing a matter.',
+      reason:
+        'No exact file reference matched. Check the case number and parties before choosing a matter.',
     };
   return {
     caseId: [...identifiers][0],
@@ -162,7 +164,8 @@ function detectReset(text, dates, warnings) {
     const oldPhrase = beforeOld.test(before);
     const newPhrase =
       change.test(prefix) &&
-      (connector.test(prefix) || /\b(?:new (?:hearing )?date|reset|rescheduled)\s*(?:is\s*)?$/i.test(prefix));
+      (connector.test(prefix) ||
+        /\b(?:new (?:hearing )?date|reset|rescheduled)\s*(?:is\s*)?$/i.test(prefix));
     const transition =
       previousClose &&
       !/[;!?]|[.]\s+\p{L}/u.test(prefix) &&
@@ -214,6 +217,7 @@ function affected({
   selected,
   oldDate,
   directions,
+  passageText,
   source,
   incomplete,
 }) {
@@ -258,6 +262,29 @@ function affected({
         connection = match.uncertain ? 'uncertain' : 'inferred';
         reason = match.reason;
         evidence = match.source;
+        // A single work item may depend on consecutive directions. Preserve
+        // both verbatim when they fit the same bounded comparison, rather
+        // than silently stopping at the first match or duplicating a task.
+        for (const d of directions) {
+          if (evidence.includes(d.passage) || d.kind === 'date' || !excerpt) continue;
+          const other = compare(excerpt, type, context, d);
+          if (!other) continue;
+          const a = passageText.indexOf(evidence),
+            b = passageText.indexOf(other.source);
+          if (a < 0 || b < 0) continue;
+          const from = Math.min(a, b),
+            to = Math.max(a + evidence.length, b + other.source.length);
+          const between =
+            a < b
+              ? passageText.slice(a + evidence.length, b)
+              : passageText.slice(b + other.source.length, a);
+          if (to - from > 360 || between.trim()) continue;
+          evidence = passageText.slice(from, to);
+          if (other.uncertain) connection = 'uncertain';
+          reason =
+            'Several directions may affect this same work. Check each passage and any conditions. ' +
+            match.reason;
+        }
         break;
       }
     }
@@ -283,7 +310,8 @@ function affected({
       ]);
   }
   for (const row of work) {
-    if (row.id === selected?.id || ['done', 'closed', 'cancelled', 'canceled'].includes(row.state)) continue;
+    if (row.id === selected?.id || ['done', 'closed', 'cancelled', 'canceled'].includes(row.state))
+      continue;
     const type = row.kind === 'task' ? 'task' : 'date';
     // Sharing a calendar day alone does not establish a dependency.
     inspect(type, row, row.label || 'Docket item', [row.label, row.source]);
@@ -337,7 +365,9 @@ export function analyzeOrder({
     detail?.incomplete ||
     detail?.truncated;
   if (missing)
-    warnings.add('Some matter records are missing. Refresh the complete file before relying on this review.');
+    warnings.add(
+      'Some matter records are missing. Refresh the complete file before relying on this review.',
+    );
   if (!text.trim()) warnings.add('No text to inspect. Read the original before recording a change.');
   const quality = screenSource(text, extractionIncomplete, warnings);
   const blocked = quality.incomplete || quality.instruction;
@@ -354,8 +384,15 @@ export function analyzeOrder({
   const dates = [...findDates(text, dateWarnings)],
     candidates = unique(dates.map((x) => x.date));
   for (const issue of dateWarnings) warnings.add(issue);
+  const dependentDate = dates.length > 0 && change.test(text) && conditional.test(text);
+  if (dependentDate)
+    warnings.add(
+      'The setting may depend on a condition. Check the trigger before selecting a replacement date.',
+    );
   const pair =
-    blocked || dateWarnings.size || pendingRuling.test(text) ? null : detectReset(text, dates, warnings);
+    blocked || dependentDate || dateWarnings.size || pendingRuling.test(text)
+      ? null
+      : detectReset(text, dates, warnings);
   const eligible = work.filter(
     (x) =>
       ['hearing', 'deadline', 'appointment'].includes(x.kind) &&
@@ -366,7 +403,10 @@ export function analyzeOrder({
   if (selectedWorkId && !selected)
     warnings.add('The selected date is unavailable or no longer active. Refresh the docket.');
   const old = selected?.due || validISO(oldDate) || pair?.old?.date || null;
-  if ((oldDate && (!validISO(oldDate) || validISO(oldDate) !== old)) || (pair?.old && old !== pair.old.date))
+  if (
+    (oldDate && (!validISO(oldDate) || validISO(oldDate) !== old)) ||
+    (pair?.old && old !== pair.old.date)
+  )
     warnings.add('The earlier date differs from the selected record. Verify the matter and docket item.');
   // Omitted means "suggest a setting". An explicit blank is the lawyer's
   // choice to review the brief without attaching a docket item or its links.
@@ -381,7 +421,9 @@ export function analyzeOrder({
           ? 'deadline'
           : null;
     if (matches.length === 1 && kind && matches[0].kind !== kind)
-      warnings.add('The date matches a different kind of docket item. Check the event before selecting it.');
+      warnings.add(
+        'The date matches a different kind of docket item. Check the event before selecting it.',
+      );
     else if (matches.length === 1) selected = matches[0];
     else
       warnings.add(
@@ -405,7 +447,10 @@ export function analyzeOrder({
       'The replacement date was entered manually and was not found in this text. Verify the correction.',
     );
   const focus =
-    pair?.next || dates.find((x) => x.date === proposedDate) || dates.find((x) => x.date === old) || dates[0];
+    pair?.next ||
+    dates.find((x) => x.date === proposedDate) ||
+    dates.find((x) => x.date === old) ||
+    dates[0];
   let passage = '';
   if (focus) {
     const priorDate = pair?.next === focus ? pair.old : null;
@@ -433,7 +478,9 @@ export function analyzeOrder({
       : null;
   if (pair && !dateQuote)
     warnings.add('Select a shorter complete passage around the date change for comparison.');
-  const directions = quality.instruction ? [] : directionsFor(text, dateQuote, warnings, quality.incomplete);
+  const directions = quality.instruction
+    ? []
+    : directionsFor(text, dateQuote, warnings, quality.incomplete);
   if (!pair && directions.length) passage = directions[0].passage;
   const dateReview = Boolean(
     selectedWorkId || newDate || old || pair || (!directions.length && event.test(text)),
@@ -459,6 +506,7 @@ export function analyzeOrder({
     selected,
     oldDate: old,
     directions,
+    passageText: text,
     source,
     incomplete: quality.incomplete,
   });

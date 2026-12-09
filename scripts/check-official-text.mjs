@@ -1,9 +1,9 @@
-// Optional, networked read of exactly two HTTPS pages. Everything except the
-// statutory text is fictional and stays in this process. No application keys.
+// Optional, networked read of the fixed official HTTPS pages. Everything except the
+// official text is fictional and stays in this process. No application keys.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { researchAction } from "../app/matter-research.mjs";
-import { checkedRecord } from "../app/official-authorities.mjs";
+import { checkedRecord, recheckRecord } from "../app/official-authorities.mjs";
 import { createReviewFixture } from "./review-fixture.mjs";
 
 const f = await createReviewFixture();
@@ -31,10 +31,69 @@ try {
       op,
       { ...b, caseId },
     ]);
+  const started = performance.now();
+  const library = await run("library");
+  assert.deepEqual(library.unavailable, []);
+  assert.equal(library.editions.length, 7);
+  assert.deepEqual(
+    library.questions.map((q) =>
+      q.results.map((r) => r.code + ":" + r.section),
+    ),
+    [
+      ["amendment:1", "rule13a:1"],
+      ["rule13a:11", "rule13a:13", "rule13a:15"],
+      ["portal:1", "portal:2", "portal:7"],
+      ["video:3", "video:5", "video:9"],
+      ["video:18", "video:21", "video:12"],
+      ["commerce:12", "authentication:1", "authentication:2"],
+      ["affidavits:2", "affidavits:10"],
+    ],
+  );
+  for (const question of library.questions) {
+    assert.equal(question.missing.length, 0);
+    for (const r of question.results) {
+      const edition = library.editions.find((v) => v.code === r.code);
+      assert.ok(
+        edition.sections
+          .find((s) => s.section === r.section)
+          .body.includes(r.passage),
+      );
+    }
+  }
+  console.log(
+    JSON.stringify({
+      questions: library.questions.length,
+      anchoredPassages: library.questions.flatMap((q) => q.results).length,
+      elapsedMs: Math.round(performance.now() - started),
+    }),
+  );
+  let authorizationChecks = 0;
+  await assert.rejects(
+    researchAction(
+      "library",
+      { caseId },
+      {
+        scope: "live",
+        rpc: async () => {
+          if (++authorizationChecks === 2)
+            throw Error("Owner access withdrawn during retrieval");
+          return direct("list", {});
+        },
+      },
+    ),
+    /Owner access withdrawn/,
+  );
+  assert.equal(authorizationChecks, 2);
   const sources = [];
+  let verified = 0;
   for (const [code, section, count] of [
     ["rule13a", 15, 15],
     ["commerce", 12, 10],
+    ["amendment", 1, 1],
+    ["portal", 7, 8],
+    ["video", 12, 24],
+    ["authentication", 2, 2],
+    ["affidavits", 10, 2],
   ]) {
     const book = await run("official", { code });
     assert.equal(book.sections.length, count);
@@ -89,11 +148,31 @@ try {
     }
     const { id } = await run("capture", fields);
     sources.push(id);
+    verified += book.sections.length;
     const row = (await run("list")).items.find((r) => r.id === id);
     assert.equal(row.body, quote);
     assert.equal(Object.hasOwn(row, "sectionText"), false);
     assert.equal(row.url, book.url);
     assert.ok(row.locator.includes(book.version));
+    assert.ok(row.locator.endsWith(" · read " + book.retrievedAt));
+    assert.ok(row.locator.length <= 180);
+    // Simulate a retry with a later verification read. The recorded time
+    // belongs to the first capture and the new read must not create a duplicate.
+    const fresh = {
+      ...book,
+      retrievedAt: new Date(Date.now() + 1000).toISOString(),
+    };
+    assert.equal(recheckRecord(fresh, row), item.body);
+    const retried = await direct("add", {
+      ...checkedRecord(fresh, fields),
+      id,
+      confirmed: true,
+    });
+    assert.equal(retried.id, id);
+    assert.equal(
+      (await run("list")).items.find((r) => r.id === id).locator,
+      row.locator,
+    );
     console.log(
       JSON.stringify({
         edition: book.edition,
@@ -110,7 +189,7 @@ try {
       id: randomUUID(),
       title: "Synthetic comparison",
       body: "Inspect sources separately.",
-      sources,
+      sources: sources.slice(0, 6),
       frame: packet.frame,
       confirmed: true,
     };
@@ -119,11 +198,26 @@ try {
   const body = (await detail()).detail.entries.find(
     (r) => r.id === draft.id,
   )?.body;
-  assert.ok(sources.every((id) => body.includes(id)));
+  assert.ok(draft.sources.every((id) => body.includes(id)));
+  const second = {
+    ...draft,
+    id: randomUUID(),
+    frame: (await detail()).frame,
+    sources: sources.slice(6),
+    parent: draft.id,
+  };
+  await run("draft", second);
+  assert.ok(
+    (await detail()).detail.entries
+      .find((r) => r.id === second.id)
+      .body.includes(sources.at(-1)),
+  );
   assert.ok(body.includes("Topic only."));
   assert.equal((await detail()).releases.length, packet.releases.length);
   console.log(
-    "All 25 section digests, direct RPC forgery rejection, changed edition, unsupported text and private draft readback passed in a local test database.",
+    "All " +
+      verified +
+      " section digests, direct RPC forgery rejection, changed edition, unsupported text and private draft readback passed in a local test database.",
   );
 } finally {
   await f.pg.close();

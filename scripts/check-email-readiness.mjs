@@ -1,5 +1,10 @@
 // This is an operator-only, read-only diagnostic. It never asks Auth to send
 // mail, changes settings, or returns provider fields, headers or errors.
+import {
+  domainReceipt,
+  senderChecks,
+  readDomainReceipt,
+} from "./email-sender-profile.mjs";
 const origin = "https://calibugan.vercel.app";
 const management =
   "https://api.supabase.com/v1/projects/upvrrdllwmcrpugwwibi/config/auth";
@@ -61,6 +66,7 @@ async function readJson(request, url, options) {
   const response = await request(url, {
     ...options,
     redirect: "error",
+    credentials: "omit",
     signal: AbortSignal.timeout(10000),
     cache: "no-store",
   });
@@ -81,6 +87,7 @@ export async function inspectEmail({
   provider = false,
   token,
   request = fetch,
+  sender,
 } = {}) {
   const output = {
     portal: "unavailable",
@@ -88,6 +95,18 @@ export async function inspectEmail({
     delivery: "unproven",
     journey: "unproven",
   };
+  let dns;
+  if (sender !== undefined) {
+    output.sender = "unavailable";
+    output.provider = "unavailable";
+    if (!provider) return output;
+    try {
+      dns = domainReceipt(sender.receipt, sender.approved);
+    } catch {
+      return output;
+    }
+    output.sender = dns;
+  }
   try {
     const health = await readJson(request, portal, { method: "GET" });
     const flow = await readJson(request, portal, {
@@ -115,7 +134,17 @@ export async function inspectEmail({
           method: "GET",
           headers: { Authorization: "Bearer " + token },
         });
-        output.provider = classifyMailConfig(config);
+        const status = classifyMailConfig(config);
+        if (dns) {
+          Object.assign(
+            status.checks,
+            senderChecks(config, sender.approved, dns),
+          );
+          status.configurationCandidate = Object.values(status.checks).every(
+            Boolean,
+          );
+        }
+        output.provider = status;
       } catch {
         /* Never print an endpoint error, raw configuration or token. */
       }
@@ -126,13 +155,30 @@ export async function inspectEmail({
 
 if (import.meta.main) {
   const args = process.argv.slice(2);
-  if (args.length > 1 || (args.length === 1 && args[0] !== "--provider")) {
-    console.error("Usage: node scripts/check-email-readiness.mjs [--provider]");
+  if (
+    args.length > 1 ||
+    (args.length === 1 && !["--provider", "--sender"].includes(args[0]))
+  ) {
+    console.error(
+      "Usage: node scripts/check-email-readiness.mjs [--provider | --sender]",
+    );
     process.exitCode = 64;
   } else {
-    const provider = args[0] === "--provider";
+    const provider = args[0] === "--provider" || args[0] === "--sender";
+    const sender =
+      args[0] === "--sender"
+        ? {
+            approved: {
+              from: process.env.CALIBUGAN_SMTP_FROM,
+              name: process.env.CALIBUGAN_SMTP_SENDER_NAME,
+              id: process.env.CALIBUGAN_SMTP_DOMAIN_ID,
+            },
+            receipt: await readDomainReceipt(process.stdin).catch(() => null),
+          }
+        : undefined;
     const result = await inspectEmail({
       provider,
+      sender,
       token: provider ? process.env.SUPABASE_ACCESS_TOKEN : undefined,
     });
     console.log(JSON.stringify(result, null, 2));

@@ -71,12 +71,74 @@ BEGIN
      WHEN '14' THEN '1671b3c6c6a30bbb84de2731f060ffb8479533f83325b5e77427ac2881795788'
      WHEN '15' THEN 'f84c88861b634e48ff6a875934ad3bd41be0ee6066d67737de15d3b3a094d0b6'
      ELSE NULL END;
+ ELSIF p_url='https://elibrary.judiciary.gov.ph/thebookshelf/showdocs/11/98802' THEN
+   expected_title:='Rule 13-A amendment · A.M. No. 25-01-13-SC';
+   edition_suffix:=' · edition 2025-02-04 · text eda208263906d5e62c31104ff95101e3fc350d660c8ab0323065fd43daf7522f';
+   expected_hash:=CASE section_no
+     WHEN '1' THEN '03d6d8fd244d041ebc69978180674f8252cf6169050413c76f7c314025f2cb83'
+     ELSE NULL END;
+ ELSIF p_url='https://elibrary.judiciary.gov.ph/thebookshelf/showdocs/11/99262' THEN
+   expected_title:='Supreme Court electronic filing transition · A.M. No. 25-05-16-SC';
+   edition_suffix:=' · edition 2025-07-01 · text b56a7eb91d72b8255f7f956f7f9d71f5abb37b4857ed8bbfd864b9865300065f';
+   expected_hash:=CASE section_no
+     WHEN '1' THEN 'fb58d7d1223fad58132c25dbb1efeba56414c65806fe5d1b8a326c781a55f0f1'
+     WHEN '2' THEN '0ff170dec785b7f4a286e60e285684e8422faf0a7f37e9342dd32170ae6a33e3'
+     WHEN '3' THEN '4861749f46032d0f925abe2bb257e0630929355926aa3dc4c39120ec9d77c2be'
+     WHEN '4' THEN '159767dd8044599c2c2c9d347da3cc060ed2050fe3151ac5f3438d7217611a59'
+     WHEN '5' THEN '4f8b8eeec45f0d278eff5d3f24f2564df3f2fa18eadc2fd1c6e7b2b026990c27'
+     WHEN '6' THEN '90837595fef8b92244602d36a1e7fa976a8c7dc44e983e16cfa10da1d45a4ede'
+     WHEN '7' THEN '0c156d8cdc080431fd7c1c0a03c24d1442df72308f46000a5bacb5bfcfa7f2fc'
+     WHEN '8' THEN '08242e3cea8d9b6c18829959579ad3b480cc7733fa267fb105bef9589bdc13f7'
+     ELSE NULL END;
+ ELSIF p_url='https://elibrary.judiciary.gov.ph/thebookshelf/showdocs/11/101170' THEN
+   expected_title:='Videoconferencing guidelines · A.M. No. 24-11-02-SC';
+   edition_suffix:=' · edition 2025-11-04 · text 4b1c2aad1695c4ac2a91b162cde904cd58858a56c4fbd2eedd49372e04a5d946';
+   expected_hash:=CASE section_no
+     WHEN '1' THEN '3f6122ee80a7bf0e5920b35e5792cf0e81bd2af1f743aa990943a0daf4c09d8f'
+     WHEN '2' THEN '59db75e82c9570a0dc827f60e0a3f6ba80e6dc22aca1c3904de8f1a34183d110'
+     WHEN '3' THEN '77b9c14267ada9b5627e2e660295e477836966fbc8dcad391b8031483ecf820f'
+     WHEN '4' THEN 'b0c85dd705fad9e88648b9d98ca38d51a14a5fa4e521942e57695fb6d5368bb4'
+     WHEN '5' THEN 'b3e58a0986f49419755f97ffe4f19e370ae7ef30574f579434034a10cba7d175'
+     WHEN '6' THEN 'f16cac3fd4fe245d4e126417c57ac3971c88ba681f2215bc2cf299029c71c8e3'
+     WHEN '7' THEN '925bd92a051a3f868eaf90c1cb45b2af912b85022b72123a1e9679c024fe2b4e'
+     WHEN '8' THEN '16872cd99a2377e9294050cad19a5ea897ed08356fc2ba4bf21f9a7d3aa5e9b4'
+     WHEN '9' THEN '74f35b809e7b18bc0a8716fa93c803f212e533240b58240f0ec028ec8cee4e29'
+     WHEN '10' THEN '85250737269e63b83e96b0a6838c26e99b82cf88a44de1fd96aacac0f589c9da'
+     WHEN '11' THEN '7b71214a261d2c5167a3375c789e333a4c244e1d764a82528a6a04e2a2d575b6'
+     WHEN '12' THEN '35c78f1916a5692c49fbff350dbee2d12047c07dfea332d320d1ba5b1a46a381'
+     WHEN '13' THEN '1bee289761164f133acc809dff105430ae955f5fd18ecace9e8bce7c06be02c5'
+     WHEN '14' THEN '021b54665f699fe5ba2b49ae69a503d2494277ad047aa43126d0402dab7762d5'
+     WHEN '15' THEN 'c77e1b9d1a3fe695485a3cbf27101b57a5b4ba32026a1ac908539e0455422346'
+     WHEN '16' THEN 'ef6351b918152ba40e6b4d216a59daaaaaa052d8d3d52234260fb74735a111ed'
+     WHEN '17' THEN '6e9432dfb7a3d0b562e75103924c61d469c148dec5eec9aa1dada83c6760edad'
+     WHEN '18' THEN '798cf0c6493e72bb6917ac985d79b5dd093c848245384deda5200ca59040dd3c'
+     WHEN '19' THEN 'ba2121653db9e38c442aea301c0297acefa37243894640a292df201703eede84'
+     WHEN '20' THEN 'e9fd170a9c435c935e066580781f942e066b652aa25075833e3d27947993f275'
+     WHEN '21' THEN '79aa55b155948fdf00f800c32d40b05cee87c3f6afaa7ee6e2ca2884c47bcf16'
+     WHEN '22' THEN '8276616dbf3e8a1287833811edbffe2bee43b195c8a7f4f64f14b27e70f16a2d'
+     WHEN '23' THEN '1aa4d07173c940423d64b6863389fbea67600174104f4bc46ca34cb8c015f774'
+     WHEN '48' THEN 'f912cb2153f7c198fc4dff4de4d43c1f0b141babb26d3025a52c3156f80f7912'
+     ELSE NULL END;
+ ELSIF p_url='https://elibrary.judiciary.gov.ph/thebookshelf/showdocs/1/69463' THEN
+   expected_title:='Electronic Evidence Rule 5 · quoted in G.R. No. 259868, n. 69';
+   edition_suffix:=' · edition 2023-11-13 · text 6e532760428f33fc58b043f468f1b3faa93df8c4289babb40fa417e1085fd7c8';
+   expected_hash:=CASE section_no
+     WHEN '1' THEN '0759378ead5663436cc4e6ae002cd615cc5771cedaf3b3eea82076b87df98801'
+     WHEN '2' THEN '1ce9fa10b71f9768ba4e875c3195fe09bad8b5b1853191b6e81473e435819fa8'
+     ELSE NULL END;
+ ELSIF p_url='https://elibrary.judiciary.gov.ph/thebookshelf/showdocs/1/66372' THEN
+   expected_title:='Judicial Affidavit Rule · quoted in G.R. No. 227457';
+   edition_suffix:=' · edition 2020-06-22 · text 1a31c7024009deaa83f50c71efeb182c80abf48fc28ccf9a6b7315ed48fb2042';
+   expected_hash:=CASE section_no
+     WHEN '2' THEN '590c40787c658396842fcd4cc72bb415ccdb5bed057136df05f88ef799c7ef11'
+     WHEN '10' THEN '4e9b474426b3b3eea785ad71b9ed83c21816250c28bf515a58618f52b214cf25'
+     ELSE NULL END;
  ELSIF coalesce(p_locator,'') NOT LIKE 'Philippines · sec.%' AND p_section IS NULL THEN
    RETURN; -- A manually recorded entry or a firm template.
  END IF;
  IF expected_hash IS NULL OR p_kind IS DISTINCT FROM 'authority'
    OR p_title IS DISTINCT FROM expected_title
-   OR p_locator IS DISTINCT FROM ('Philippines · sec. '||section_no||edition_suffix)
+   OR regexp_replace(p_locator,' · read [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$','') IS DISTINCT FROM ('Philippines · sec. '||section_no||edition_suffix)
    OR coalesce(octet_length(p_section),0) NOT BETWEEN 16 AND 16384
    OR coalesce(length(p_body),0) NOT BETWEEN 16 AND 1200
    OR encode(sha256(convert_to(p_section,'UTF8')),'hex') IS DISTINCT FROM expected_hash
@@ -143,7 +205,11 @@ BEGIN
      IF src.scope IS DISTINCT FROM s OR src.owner_id IS DISTINCT FROM actor OR src.origin_case IS DISTINCT FROM matter
         OR src.kind IS DISTINCT FROM b->>'kind' OR src.title IS DISTINCT FROM b->>'title'
         OR src.body IS DISTINCT FROM b->>'body' OR src.url IS DISTINCT FROM coalesce(b->>'url','')
-        OR src.locator IS DISTINCT FROM b->>'locator' OR src.retired_at IS NOT NULL THEN
+        OR (src.locator IS DISTINCT FROM b->>'locator' AND
+           (b->>'sectionText' IS NULL OR
+            regexp_replace(src.locator,' · read [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$','')
+              IS DISTINCT FROM regexp_replace(b->>'locator',' · read [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$','')))
+        OR src.retired_at IS NOT NULL THEN
        RAISE EXCEPTION 'Research request changed' USING ERRCODE='23505'; END IF;
      RETURN jsonb_build_object('id',item);
    END IF;
@@ -158,6 +224,9 @@ BEGIN
    RETURN jsonb_build_object('id',item);
  END IF;
  IF op='draft' THEN
+   IF b->'requireScan'='true'::jsonb AND s IS DISTINCT FROM 'review' THEN
+     RAISE EXCEPTION 'Assisted drafts are restricted to review' USING ERRCODE='42501';
+   END IF;
    link_notes:=coalesce(b->'support','{}'::jsonb);
    IF jsonb_typeof(link_notes) IS DISTINCT FROM 'object' OR
       jsonb_typeof(b->'sources') IS DISTINCT FROM 'array' OR jsonb_array_length(b->'sources') NOT BETWEEN 0 AND 6
@@ -170,6 +239,15 @@ BEGIN
      IF left(source_key,6)='order:' THEN
        SELECT x INTO ord FROM jsonb_array_elements(orders) x WHERE x->>'id'=source_key;
        IF NOT FOUND THEN RAISE EXCEPTION 'Reviewed order unavailable' USING ERRCODE='40001'; END IF;
+       -- The legacy read gate can permit a pre-migration original. A draft
+       -- based on assisted retrieval always requires current scanner evidence.
+       IF b->'requireScan'='true'::jsonb AND NOT EXISTS (
+          SELECT 1 FROM calibugan_portal.matter_changes e
+          WHERE e.scope=s AND e.owner_id=actor AND e.case_id=matter AND ('order:'||e.id::text)=source_key
+            AND e.status IN ('accepted','corrected') AND calibugan_portal.document_scan_current(e.file_id)
+       ) THEN
+          RAISE EXCEPTION 'Current scan required for assisted order citation' USING ERRCODE='40001';
+       END IF;
        appendix:=appendix||E'\n\n['||cardinality(seen)::text||'] '||(ord->>'title')||' — '||(ord->>'locator')||
          E'\n“'||(ord->>'body')||'”'||E'\nRecord '||source_key;
        CONTINUE;

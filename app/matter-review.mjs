@@ -1,3 +1,4 @@
+import { assist, approvedEffects, checkDraft } from "./matter-assistance.mjs";
 import { requireThat, uuid, value, choice } from "./common.mjs";
 import { analyzeOrder } from "../preview/matter-impact.js";
 import { researchAction } from "./matter-research.mjs";
@@ -8,14 +9,25 @@ const iso = v => {
 };
 // Authorization and record versions are checked again inside each RPC. The
 // client is never trusted to supply the results of an impact assessment.
-export async function matterCommand(body,{rpc,env,signal}) {
+export async function matterCommand(body,context) {
+  const {rpc,env,signal}=context;
   const {scope:s,action:op,payload:p,op:route}=body;
   requireThat(p && typeof p==="object" && !Array.isArray(p) && Buffer.byteLength(JSON.stringify(p))<=260000,400,"Check the review details.");
-  if(route==="office.research")return researchAction(op,p,{scope:s,rpc,env,signal});
+  if(route==="office.research"){
+    const checkedRPC=async(name,args)=>{
+      if(op==="draft"&&p.assistance&&args.op==="draft"){
+        await checkDraft({...context,s},p);
+        args.b.requireScan=true;
+      }
+      return rpc(name,args);
+    };
+    return researchAction(op,p,{scope:s,rpc:checkedRPC,env,signal});
+  }
   if(route==="office.team"){
     choice(op,["list","detail","grant","revoke","assign","acknowledge","report","close","reopen","reassign"]);
     return rpc("team",{s,op,b:p});
   }
+  if(op==="assist")return assist({...context,s},p);
   choice(op,["queue","detail","link","unlink","propose","decide","resolve","publish"]);
   const run=(action,b)=>rpc("review",{s,op:action,b});
   if(op==="queue")return run(op,{});
@@ -33,6 +45,7 @@ export async function matterCommand(body,{rpc,env,signal}) {
       packet.detail?.files?.some(file=>file.id===fileId && file.can_download===true),
       409,"The original or the matter changed. Refresh and check the source again.");
     const check=analyzeOrder({...packet,text:passage,selectedWorkId:workId,newDate});
+    if(p.assistance)await approvedEffects({...context,s},p,packet,check.impacts);
     requireThat(!packet.incomplete && check.impacts.length<=100,409,"This file exceeds the review limit. Inspect the complete matter separately.");
     const flags = [...new Set([...(p.uncertainty?[value(p.uncertainty,1000)]:[]),...check.warnings])].join(" ");
     requireThat(!signal?.aborted,409,"Review interrupted. Refresh the matter before trying again.");

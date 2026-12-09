@@ -65,7 +65,10 @@ const groups = {
     ],
     ['deed of sale', /\b(?:deeds? of (?:absolute )?sale|sale deeds?)\b/i],
     ['tax declaration', /\b(?:tax declarations?|declarations? of (?:real )?property)\b/i],
-    ['bank statements', /\b(?:bank (?:statements?|records?)|statements? of account|account statements?)\b/i],
+    [
+      'bank statements',
+      /\b(?:bank (?:statements?|records?)|statements? of account|account statements?)\b/i,
+    ],
     ['birth certificate', /\b(?:birth (?:certificates?|records?)|certificates? of (?:live )?birth)\b/i],
     ['death certificate', /\b(?:death (?:certificates?|records?)|certificates? of death)\b/i],
     ['marriage certificate', /\b(?:marriage (?:certificates?|records?)|certificates? of marriage)\b/i],
@@ -118,7 +121,7 @@ const groups = {
     ['inspection', /\b(?:inspect(?:ion)?|site visit|ocular)\b/i],
     [
       'attendance',
-      /\b(?:attend(?:ance)?|appear(?:ance)?|in person|personal appearance|physically present|video(?:conference|conferencing)?|remote(?:ly)?|online|virtual|zoom)\b/i,
+      /\b(?:attend(?:ance)?|appear(?:ance)?|in[- ]person|personal appearance|physically present|video(?:conference|conferencing)?|remote(?:ly)?|online|virtual|zoom)\b/i,
     ],
     ['testimony', /\b(?:testif(?:y|ies)|testimony|witness(?:es)?|subpoenas?)\b/i],
     ['mediation', /\b(?:mediat(?:e|ion|or)|conciliation|settlement conference)\b/i],
@@ -170,7 +173,9 @@ function values(text) {
       .trim();
   const raw = text.match(/\bfrom\s+(.{1,90}?)\s+(?:to|into)\s+(.{1,90})$/iu);
   if (raw) return [clean(raw[1]), clean(raw[2])];
-  const alt = text.match(/\b(?:to read|to|read|as)\s+(.{1,90}?)\s+(?:instead of|in lieu of)\s+(.{1,90})$/iu);
+  const alt = text.match(
+    /\b(?:to read|to|read|as)\s+(.{1,90}?)\s+(?:instead of|in lieu of)\s+(.{1,90})$/iu,
+  );
   return alt ? [clean(alt[2]), clean(alt[1])] : [null, null];
 }
 function namedParty(value) {
@@ -250,7 +255,7 @@ function* clauses(text) {
 const lodging =
   /\b(?:produc(?:e|tion)|submit(?:ting)?|submission|file|filing|furnish|attach|bring|present|send|deliver|provide|lodge|supply)\b/i;
 const documentName =
-  /\b(?:reports?|records?|affidavits?|abstracts?|statements?|registers?|certificates?|documents?|letters?|memorand(?:um|a)|clearances?|transcripts?|receipts?|permits?|returns?|schedules?|rosters?|sheets?|invoices?|lists?|notices?|forms?|declarations?|plans?|accounts?)\b/i;
+  /\b(?:reports?|records?|manifests?|affidavits?|abstracts?|statements?|registers?|certificates?|documents?|letters?|memorand(?:um|a)|clearances?|transcripts?|receipts?|permits?|returns?|schedules?|rosters?|sheets?|invoices?|lists?|notices?|forms?|declarations?|plans?|accounts?)\b/i;
 const generic =
   /^(?:and|or|the|court|this|that|with|from|their|our|must|shall|hereby|expect|his|her|serve|produce|submit|order|file|filed|copies|copy|filing|original|new|prior|earlier|previous|revised|certified|true|specified|required|such|amended|respondent|plaintiff|defendant|petitioner|counsel|provide|following|other|these|above|said|bring|attach|attached|present|furnish|deliver|additional|submit|related|relevant|documents?|supporting|all|any|each|every)$/i;
 function namedDocuments(s) {
@@ -263,10 +268,13 @@ function namedDocuments(s) {
 }
 export const pendingRuling =
   /\b(?:held in abeyance|reserv(?:es?|ed) (?:the |its )?(?:ruling|resolution|decision)|defer(?:s|red|ring)? (?:(?:a|the|its|further|any) )?(?:action|ruling|resolution|decision|consideration|determination)|(?:resolution|decision|ruling|motion|application|request|extension) (?:is |was |remains |has been )?(?:deferred|pending|unresolved)|to be resolved|under advisement|pending (?:a |the )?(?:ruling|determination|resolution))\b/i;
+export const conditional = /\b(?:if|unless|provided that|in the event that)\b/i;
+const changedMode =
+  /\b(?:will|shall|is to) (?:proceed|be (?:held|conducted)) (?:by|via|through|in|remotely|online)\b/i;
 const hearingChange =
   /\b(?:cancel(?:l)?ed|vacated|set aside|reinstated|postponed|no longer|re[- ]?set|re[- ]?scheduled|moved|deferred|transferred)\b/i;
 const withdrawal =
-  /\b(?:dispens(?:ed|es?) with|waived|no longer required|set aside|withdrawn|rescinded|lifted|excused|need not|not required)\b/i;
+  /\b(?:dispens(?:ed|es?) with|waived|no longer required|set aside|vacated|withdrawn|rescinded|lifted|excused|need not|not required)\b/i;
 // A withdrawn requirement may name a filing outside the subject catalogue.
 // Compare literal distinctive words only. Avoid matching a bare legal role,
 // directive verb or administrative term without the object of the duty.
@@ -280,9 +288,42 @@ function terms(text) {
   }
   return out;
 }
+// An adjacent rejection can identify what “the original instrument” refers
+// to. Never supply an identity from another page, a long gap or a recital.
+const rejectedCopy =
+  /^(?:the |a )?(?:photocopy|copy|reproduction|scan) of (?:the |a )?(?:executed |signed )?(deed|conveyance|contract|agreement|lease|certificate|affidavit) (?:is insufficient|is rejected|will not suffice|is inadmissible)[.;]?$/i;
+const originalDemand =
+  /\b(?:shall|must|is directed to|is required to) (?:now )?(?:lodge|submit|produce|present|bring|tender|file) (?:the |an )?original (?:signed |executed )?(?:instrument|document)\b/i;
+function* evidenceClauses(text) {
+  let prior,
+    offset = 0;
+  for (const s of clauses(text)) {
+    if (!s) continue;
+    const start = text.indexOf(s, offset);
+    if (
+      prior &&
+      rejectedCopy.test(prior) &&
+      originalDemand.test(s) &&
+      !contingent.test(s) &&
+      !ending.test(s) &&
+      !conditional.test(s) &&
+      start >= offset &&
+      !text.slice(offset, start).trim() &&
+      start + s.length - (offset - prior.length) <= 360
+    ) {
+      yield text.slice(offset - prior.length, start + s.length);
+    } else yield s;
+    prior = s;
+    offset = start + s.length;
+  }
+}
+function copySubject(text) {
+  if (!originalDemand.test(text)) return null;
+  return [...clauses(text)][0]?.match(rejectedCopy)?.[1]?.toLowerCase() || null;
+}
 function collect(text, warnings, incomplete, dateDirection) {
   const items = [];
-  for (const s of clauses(text)) {
+  for (const s of evidenceClauses(text)) {
     if (!s) continue;
     if (pendingRuling.test(s)) {
       warnings.add(
@@ -301,7 +342,13 @@ function collect(text, warnings, incomplete, dateDirection) {
     const words = s.replace(/^\s*(?:\d+[.)]|[-•])\s+/, '');
     const moneySubject = topics('amount', s).length > 0;
     const moneySignal = /(?:₱|\b(?:PHP|P)\s*\d|pesos?\b)/i.test(s);
-    if (!directive.test(words) && !(incomplete && moneySubject && moneySignal)) continue;
+    const mode =
+      event.test(s) && changedMode.test(s) && topics('obligation', s).some(([k]) => k === 'attendance');
+    if (!mode && !directive.test(words) && !(incomplete && moneySubject && moneySignal)) continue;
+    if (conditional.test(words))
+      warnings.add(
+        'A direction depends on a condition. Check the trigger and any alternative before acting.',
+      );
     const kinds = [];
     if (amounts.length || (moneySubject && (moneySignal || incomplete || ending.test(s))))
       kinds.push('amount');
@@ -322,11 +369,16 @@ function collect(text, warnings, incomplete, dateDirection) {
     }
     if (
       topics('fact', s).length &&
-      /\b(?:correct\w*|revis\w*|amend\w*|chang\w*|in lieu of|instead of|read as|transferred|moved)\b/i.test(s)
+      /\b(?:correct\w*|revis\w*|amend\w*|chang\w*|in lieu of|instead of|read as|transferred|moved)\b/i.test(
+        s,
+      )
     )
       kinds.push('fact');
     if (
-      topics('document', s).length ||
+      // An event can be named after a document. Moving that event does
+      // not, by itself, direct anyone to file or change the document.
+      copySubject(s) ||
+      (topics('document', s).length && (!(event.test(s) && hearingChange.test(s)) || lodging.test(s))) ||
       ((lodging.test(s) || ending.test(s)) && namedDocuments(s).length) ||
       (withdrawal.test(s) && lodging.test(s) && terms(s).size)
     )
@@ -358,7 +410,9 @@ function collect(text, warnings, incomplete, dateDirection) {
       );
     for (const kind of kinds) {
       if (items.length >= 8) {
-        warnings.add('Only the first eight directions were compared. Review the other passages separately.');
+        warnings.add(
+          'Only the first eight directions were compared. Review the other passages separately.',
+        );
         return items;
       }
       const [old, next] =
@@ -371,6 +425,7 @@ function collect(text, warnings, incomplete, dateDirection) {
               : [null, null];
       const uncertain =
         incomplete ||
+        conditional.test(words) ||
         kind === 'hearing' ||
         contingent.test(s) ||
         /\bor\b/i.test(s) ||
@@ -398,6 +453,30 @@ function collect(text, warnings, incomplete, dateDirection) {
 }
 export function directionsFor(text, dateDirection, warnings, incomplete) {
   const items = collect(text, warnings, incomplete, dateDirection);
+  // Keep a paired conditional alternative visible with the first branch.
+  // Only join contiguous text when the same actor is directed in both.
+  const sentences = [...clauses(text)].filter(Boolean);
+  for (const item of items) {
+    if (item.kind !== 'document' || !conditional.test(item.passage)) continue;
+    const i = sentences.indexOf(item.passage);
+    const next = sentences[i + 1];
+    const subject = item.passage.match(/,\s+((?:the )?[\p{L} -]{2,48})\s+(?:shall|must)\b/iu)?.[1];
+    if (
+      i < 0 ||
+      !next ||
+      !subject ||
+      !conditional.test(next) ||
+      !contains(next, subject) ||
+      !/\binstead\b/i.test(next) ||
+      !directive.test(next)
+    )
+      continue;
+    const start = text.indexOf(item.passage);
+    const end = text.indexOf(next, start + item.passage.length);
+    if (end < 0 || end + next.length - start > 360 || text.slice(start + item.passage.length, end).trim())
+      continue;
+    item.passage = text.slice(start, end + next.length);
+  }
   if (dateDirection)
     items.unshift({ ...dateDirection, kind: 'date', certainty: 'explicit', review: check.date });
   if (
@@ -419,7 +498,7 @@ export function directionsFor(text, dateDirection, warnings, incomplete) {
 const past =
   /\b(?:unrelated|different (?:hearing|case|matter)|another (?:hearing|matter)|previous (?:case|matter)|already held|hearing (?:was )?held|historical|prior year)\b/i;
 const otherBusiness =
-  /\b(?:rent|lease|birthday|anniversary|payroll|invoice|billing|retainer|vacation|holiday|conference fee|medical|payment|paid|deposit|receipt|signed|issued|filed|served|notari[sz]ed|delivered|received|dated|executed|property tax)\b/i;
+  /\b(?:rent|lease|birthday|anniversary|audit|payroll|invoice|billing|retainer|vacation|holiday|conference fee|medical|payment|paid|deposit|receipt|signed|issued|filed|served|notari[sz]ed|delivered|received|dated|executed|property tax)\b/i;
 export function incidentalDate(text, hit, hearing) {
   if (!hearing) return false;
   const at = text
@@ -438,7 +517,7 @@ const attendance =
 const scheduling =
   /\b(?:appear(?:ance)?|attend(?:ance)?|confirm|availability|available|arrange|contact|call|notify|advise|inform|remind|coordinate|prepare|prep|bring|book|travel|reserve|reschedule|schedule|testify|summon|subpoena|presentation|produce|report|attending|present|notice of|calendar|block|scheduled)\b/i;
 const attendanceSubject =
-  /\b(?:hearing|trial|court date|courtroom|witness(?:es)?|testify|testimony|subpoenas?|pagdinig|mediation|conference|arraignment|oral argument|appearance|court attendance)\b/i;
+  /\b(?:hearings?|trials?|court date|courtroom|witness(?:es)?|testify|testimony|subpoenas?|pagdinig|mediation|conferences?|arraignments?|oral argument|appearance|court attendance)\b/i;
 const role =
   /\b(?:defendant|plaintiff|petitioner|respondent|appellant|appellee|heir|claimant|party|complainant)s?\b/gi;
 const delivery =
@@ -469,21 +548,31 @@ export function prepareComparison(directions, selected, work, datesIn, incomplet
     .filter(
       (d) =>
         d.certainty === 'explicit' ||
+        (conditional.test(d.passage) &&
+          d.kind === 'document' &&
+          !incomplete &&
+          !contingent.test(d.passage)) ||
         (d.kind === 'hearing' && !contingent.test(d.passage)) ||
         (incomplete && d.kind === 'amount' && !contingent.test(d.passage)),
     )
     .map((d) => ({
       d,
       subjects: topics(d.kind, d.passage),
+      copy: d.kind === 'document' ? copySubject(d.passage) : null,
+      named:
+        d.kind === 'hearing' && hearings.length > 1
+          ? hearings.filter((r) => r.label?.trim().split(/\s+/).length > 1 && contains(d.passage, r.label))
+          : [],
       names: d.kind === 'document' ? namedDocuments(d.passage) : [],
       withdrawn: d.kind === 'document' && withdrawal.test(d.passage) ? terms(d.passage) : null,
       oldMoney: d.kind === 'amount' ? amountKey(d.prior) : null,
     }));
   // Return anchor offsets only. The caller takes an unmodified excerpt from
   // the actual record and supplies its own current record identity.
-  return function compare(text, type, context) {
+  return function compare(text, type, context, only) {
     if (!text || !compiled.length) return null;
-    for (const { d, subjects, names, oldMoney, withdrawn } of compiled) {
+    for (const { d, subjects, names, named, oldMoney, withdrawn, copy } of compiled) {
+      if (only && only !== d) continue;
       const source = d.passage;
       if (d.kind === 'date' || d.kind === 'hearing') {
         if (
@@ -505,6 +594,9 @@ export function prepareComparison(directions, selected, work, datesIn, incomplet
         if ([...datesIn(context)].some((row) => row.date !== possibleDate)) continue;
         if (uncertainSetting) {
           if (hearings.length > 1 && !event.test(context)) continue;
+          // A distinct full event label is stronger than the shared word
+          // “hearing”. Never turn that text match into a date selection.
+          if (type === 'date' && named.length === 1 && !contains(context, named[0].label)) continue;
           return {
             anchor,
             source,
@@ -521,7 +613,7 @@ export function prepareComparison(directions, selected, work, datesIn, incomplet
         ) {
           const common = /\b(?:hearing|trial|conference|mediation|arraignment|pagdinig)\b/gi;
           const labels = source.toLowerCase().match(common) || [];
-          if (!labels.some((label) => contains(context, label))) continue;
+          if (!labels.some((label) => contains(context, label) || contains(context, label + 's'))) continue;
           return {
             anchor,
             source,
@@ -564,6 +656,53 @@ export function prepareComparison(directions, selected, work, datesIn, incomplet
       // A translation is a separate deliverable. Reference to the underlying
       // instrument alone is too weak to flag the work as translation-related.
       if (d.kind === 'document') {
+        if (copy) {
+          // An open, unqualified exhibit-preparation task is a possible
+          // dependency. Never assert it includes this particular document.
+          const prep =
+            type === 'task' &&
+            text.match(
+              /^(?:prepare|organize|organise|assemble|collate|check) (?:the )?(?:exhibits|exhibit (?:list|inventory|binder)|documentary evidence)[.!]?$/i,
+            );
+          if (
+            prep &&
+            !/\b(?:only|unrelated|excluding|except|separate|another|archived|historical)\b/i.test(context)
+          )
+            return {
+              anchor: prep,
+              source,
+              uncertain: true,
+              reason:
+                'The order calls for an original. Check whether this exhibit preparation includes the named document.',
+            };
+          const target = phraseAnchor(text, copy);
+          if (
+            target &&
+            /\b(?:photocop(?:y|ies)|cop(?:y|ies)|reproductions?|scans?|duplicate|facsimile|tender|produce|bring|submit|exhibit|attach)\b/i.test(
+              context,
+            ) &&
+            !past.test(context)
+          )
+            return {
+              anchor: target,
+              source,
+              uncertain: true,
+              reason:
+                'The order rejects a copy and calls for an original. Check whether this work concerns the same instrument and form.',
+            };
+          continue;
+        }
+        // Completed historical work alone does not depend on a withdrawn
+        // duty. Retain mixed passages with a present or future instruction.
+        if (
+          withdrawn &&
+          /\b(?:reviewed|examined|inspected|audited|returned)\b/i.test(context) &&
+          /\b(?:last (?:month|week|year)|previously|years? ago|in (?:19|20)\d{2})\b/i.test(context) &&
+          !/\b(?:shall|must|will|now|still|bring|provide|produce|submit|present|deliver|prepare|pending|next|upcoming|require[sd]?)\b/i.test(
+            context,
+          )
+        )
+          continue;
         const translation = subjects.find(([name]) => name === 'translation');
         if (translation && !translation[1].test(context)) continue;
       }
@@ -571,7 +710,12 @@ export function prepareComparison(directions, selected, work, datesIn, incomplet
         if (!contains(text, name)) continue;
         const anchor = phraseAnchor(text, name);
         if (anchor)
-          return { anchor, source, reason: 'Both passages name the same document. ' + check.document };
+          return {
+            anchor,
+            source,
+            uncertain: d.certainty === 'uncertain',
+            reason: 'Both passages name the same document. ' + check.document,
+          };
       }
       if (withdrawn && withdrawn.size && !background.test(context)) {
         const matching = [...terms(text)].filter(([word]) => withdrawn.has(word));
@@ -608,6 +752,7 @@ export function prepareComparison(directions, selected, work, datesIn, incomplet
           };
       }
       for (const [name, pattern] of subjects) {
+        if (name === 'testimony' && changedMode.test(source) && !event.test(context)) continue;
         const anchor = text.match(pattern);
         if (!anchor) continue;
         if (
@@ -622,6 +767,13 @@ export function prepareComparison(directions, selected, work, datesIn, incomplet
           if (values.length && oldMoney && !values.includes(oldMoney)) continue;
           if (d.proposed && values.includes(amountKey(d.proposed))) continue;
         }
+        if (d.certainty === 'uncertain' && d.kind === 'document')
+          return {
+            anchor,
+            source,
+            uncertain: true,
+            reason: 'A conditional filing may affect this work. Check the trigger and any alternative.',
+          };
         if (d.certainty === 'uncertain')
           return {
             anchor,

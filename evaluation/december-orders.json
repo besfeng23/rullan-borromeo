@@ -1,0 +1,129 @@
+{
+  "scope": "Independent engineering labels for fictional order excerpts. No legal authority or real matter. Each affected index refers to a record in its own snapshot, starting at zero. Each point names the direction to check and the record it affects.",
+  "cases": [
+    {
+      "id": "warehouse-1",
+      "text": "The hearing on the warehouse inventory set for 16 February 2027 is moved to 23 February 2027. All other settings stand.",
+      "records": [
+        ["brief","The warehouse inventory hearing is the next event."],
+        ["date","Warehouse inventory hearing","2027-02-16"],
+        ["task","Arrange transport for the warehouse inventory hearing."],
+        ["draft","A deed was notarized on 16 February 2027."],
+        ["note","Financial audit booked for 16 February 2027."]
+      ],
+      "affected": [0,1,2], "newDate": "2027-02-23", "points": [["warehouse inventory",2]], "classes":["date","hearing","obligation"]
+    },
+    {
+      "id": "warehouse-2",
+      "text": "Upon reconsideration, the warehouse inventory hearing is advanced from 23 February 2027 to 16 February 2027. The intervening reset is withdrawn.",
+      "records": [
+        ["brief","The revised warehouse inventory hearing is listed for 23 February 2027."],
+        ["date","Warehouse inventory hearing","2027-02-23"],
+        ["release","We will attend the warehouse inventory hearing on 23 February 2027."],
+        ["note","The employee resigned on 16 February 2027."]
+      ],
+      "affected": [0,1,2], "newDate": "2027-02-16", "points": [["16 February 2027",2]], "classes":["date","hearing","obligation"]
+    },
+    {
+      "id": "reduced-security",
+      "text": "The injunction bond is reduced from PHP 420,000 to PHP 275,000.",
+      "records": [
+        ["brief","The injunction bond stands at PHP 420,000."],
+        ["draft","Secure the surety's endorsement for the injunction bond."],
+        ["task","Confirm rent arrears of PHP 420,000."],
+        ["release","Your disputed rent is PHP 420,000."]
+      ],
+      "affected": [0,1], "points":[["275,000",1]], "classes":["amount","obligation"], "prior":"420,000", "proposed":"275,000"
+    },
+    {
+      "id": "custodian",
+      "text": "Unless the custodian confirms that the ledger was destroyed, the applicant shall produce the original payroll ledger. If destruction is confirmed, the applicant shall submit a sworn explanation instead.",
+      "records": [
+        ["brief","The applicant was permitted to submit a photocopy of the payroll ledger."],
+        ["task","Collect the payroll ledger photocopy from the custodian."],
+        ["draft","The applicant will supply a copy of the payroll ledger without further explanation."],
+        ["note","A sworn translation was used for the passport."]
+      ],
+      "affected":[0,1,2], "warning":"condition|unless|multiple|several|separate|each direction|more than one",
+      "points":[["original payroll ledger",2],["sworn explanation",2]], "classes":["obligation","document","fact"]
+    },
+    {
+      "id": "hybrid",
+      "text": "The witness conference will proceed by videoconference instead of in person. The parties shall exchange the revised witness list before the conference.",
+      "records": [
+        ["brief","The witness conference requires attendance in person."],
+        ["draft","We plan to travel to the witness conference and exchange the existing witness list there."],
+        ["task","Reserve a meeting room for the in-person witness conference."],
+        ["note","The last conference on costs took place in chambers."]
+      ],
+      "affected":[0,1,2],"warning":"multiple|several|separate|each direction|more than one",
+      "points":[["videoconference",1],["revised witness list",1]], "classes":["hearing","obligation","document","fact"]
+    },
+    {
+      "id":"substituted-respondent",
+      "text":"Silver Reed Trading is substituted for Willow Bay Trading as respondent. The caption shall be amended accordingly.",
+      "records":[
+        ["brief","Willow Bay Trading is the sole respondent."],
+        ["task","Arrange delivery of the pleading to Willow Bay Trading."],
+        ["draft","Applicant v. Willow Bay Trading, respondent."],
+        ["note","A separate account is held by Willow Bay Shipping."]
+      ],
+      "affected":[0,1,2],"points":[["Silver Reed Trading",2]],"classes":["party","obligation"], "prior":"Willow Bay Trading","proposed":"Silver Reed Trading"
+    },
+    {
+      "id":"parcel-correction",
+      "text":"The description of the property in the earlier order is corrected to Lot 718, not Lot 781. No other parcel is affected.",
+      "records":[
+        ["brief","The property is identified as Lot 781."],
+        ["task","Request a survey plan for Lot 781."],
+        ["draft","The earlier order covers Lot 781."],
+        ["note","Account 781 belongs to a former supplier."]
+      ],
+      "affected":[0,1,2],"points":[["Lot 718",1]],"classes":["fact","obligation"],"prior":"781","proposed":"718"
+    },
+    {
+      "id":"footer-only",
+      "text":"Page 4 of 4. Printed on 11 November 2027.",
+      "incompleteSource":true,
+      "records":[
+        ["brief","The matter concerns a partnership accounting."],
+        ["date","Hearing on the accounting","2027-11-11"],
+        ["task","Prepare exhibits for the hearing."]
+      ],
+      "affected":[],"warning":"missing|partial|unreadable|omitted|incomplete|scan|footer","points":[],"classes":[],"abstain":true
+    },
+    {
+      "id":"historical-mention",
+      "text":"The clerk noted the receipt dated 3 April 2027 for PHP 18,000. All existing directions remain unchanged.",
+      "records":[
+        ["brief","The appeal bond is PHP 18,000."],
+        ["date","Case conference","2027-04-03"],
+        ["task","Collect PHP 18,000 for equipment rental."]
+      ],
+      "affected":[],"points":[],"classes":[],"abstain":true
+    },
+    {
+      "id":"date-uncertain",
+      "text":"The compliance hearing is reset from 05/06/2027 to 07/08/2027. The clerk shall advise the parties separately.",
+      "records":[
+        ["brief","A compliance hearing remains pending."],
+        ["date","Compliance hearing","2027-06-05"],
+        ["date","Costs hearing","2027-05-06"],
+        ["task","Confirm attendance at the compliance hearing."]
+      ],
+      "affected":[0,1,3],"warning":"numeric|month|ambiguous|unclear|date format",
+      "points":[["compliance hearing",3]],"classes":["hearing","obligation","date"]
+    },
+    {
+      "id":"withdrawn-production",
+      "text":"The direction to produce the original shipping manifests is vacated. The obligation to file customs receipts remains in force.",
+      "records":[
+        ["brief","The carrier must produce the original shipping manifests."],
+        ["task","Obtain the original shipping manifests from the carrier."],
+        ["draft","We still expect the shipping manifests to be produced."],
+        ["task","File the customs receipts."]
+      ],
+      "affected":[0,1,2],"points":[["vacated",1]],"classes":["obligation","document"]
+    }
+  ]
+}

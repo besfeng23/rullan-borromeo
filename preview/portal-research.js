@@ -1,5 +1,7 @@
 import { officialMarkup, mountOfficial } from "./portal-authorities.js";
 import {
+  assistedMarkup,
+  showDisclosure,
   draftBody,
   changedPassages,
   insertEvidence,
@@ -144,6 +146,7 @@ export async function mountResearch(
     caseId,
     detail,
     saveDraft,
+    assist,
     refresh,
     frame,
     incomplete = false,
@@ -166,6 +169,12 @@ export async function mountResearch(
     (r) => r.kind === "draft" && r.case_id === caseId,
   );
   let controller;
+  const canAssist = Boolean(assist && frame && !incomplete);
+  const activeWork = (detail.work || []).filter(
+    (r) =>
+      r.case_id === caseId &&
+      !["done", "closed", "cancelled", "canceled"].includes(r.state),
+  );
   block.innerHTML = `
     <button type="button" data-stop hidden class="rs-text">Stop lookup</button>
     <div class="rs-layout">
@@ -197,6 +206,7 @@ export async function mountResearch(
         <p class="rs-note">Only you can see this draft. Save before leaving. Nothing is sent to the client.</p>
         <output class="rs-note" role="status" data-state></output>
         ${incomplete ? '<p class="rs-error">This matter is incomplete. Review the full record before saving a preparation draft.</p>' : ""}
+        ${canAssist ? assistedMarkup(activeWork, escape) : ""}
         <form autocomplete="off" data-draft>
           <details data-revise ${drafts.length ? "" : "hidden"}><summary>Compare or revise a saved draft</summary>
             <label>Prior draft<select data-parent><option value="">New draft</option>${drafts.map((r) => '<option value="' + escape(r.id) + '">' + escape(r.title) + " · " + escape(day(r.created_at)) + "</option>").join("")}</select></label>
@@ -216,6 +226,7 @@ export async function mountResearch(
           <button class="rs-text" type="button" data-ground hidden>Build cited preparation note</button>
           <p data-link-note hidden class="rs-note">A cited order links this draft to its recorded docket date so later changes can flag it for review.</p>
           <label data-reconcile class="rs-check" hidden><input type="checkbox"><span>References or propositions changed after drafting. I checked the text and removed unsupported claims.</span></label>
+          <label data-write-check class="rs-check" hidden><input type="checkbox"><span>I checked the assisted writing against the full sources, removed unsupported claims and marked unresolved questions.</span></label>
           <details data-preview hidden><summary>Review appended references</summary><pre></pre></details>
           <p class="rs-note" data-limit></p>
           <button type="submit" class="primary">Save private draft</button>
@@ -238,7 +249,18 @@ export async function mountResearch(
     addId = crypto.randomUUID(),
     locked = false,
     loaded = false;
-  let inserted;
+  let inserted, assistedBinding, assistedSave, disclosure, suggestion;
+  const reviewCheck = get("[data-write-check] input");
+  function clearSuggestion(message = "") {
+    if (!canAssist) return;
+    disclosure = suggestion = null;
+    get("[data-disclosure]").hidden = get("[data-suggestion]").hidden = true;
+    get("[data-allow]").checked = false;
+    get("[data-eligible]").hidden = true;
+    for (const selector of ["[data-material]", "[data-prose]", "[data-cited]"])
+      get(selector).replaceChildren();
+    feedback(get("[data-write-status]"), message);
+  }
   const ids = () => selected.map((item) => item.id);
   const binding = () => JSON.stringify([ids(), claims()]);
   const parent = get("[data-parent]"),
@@ -431,9 +453,17 @@ export async function mountResearch(
       size > 10000 || locked || incomplete || (!loaded && selected.length > 0);
   }
   function edited(e) {
-    if (!draft.elements.body.value.trim()) inserted = null;
+    if (!draft.elements.body.value.trim())
+      inserted = assistedBinding = assistedSave = null;
+    if (
+      (disclosure || suggestion) &&
+      (disclosure || suggestion).binding !== binding()
+    )
+      clearSuggestion("References changed. Review the material again.");
+    get("[data-write-check]").hidden = !assistedBinding;
+    if (e?.target !== reviewCheck) reviewCheck.checked = false;
     const needsReview = Boolean(inserted && binding() !== inserted);
-    get("[data-reconcile]").hidden = !needsReview;
+    get("[data-reconcile]").hidden = !needsReview || Boolean(assistedBinding);
     if (!needsReview || e?.target !== get("[data-reconcile] input"))
       get("[data-reconcile] input").checked = false;
     get("[data-difference]").replaceChildren();
@@ -534,6 +564,10 @@ export async function mountResearch(
       const data = await call("list", { caseId });
       if (!here()) return;
       if (!Array.isArray(data?.items)) throw Error();
+      if (disclosure || suggestion)
+        clearSuggestion(
+          "Collection refreshed. Check the selected material again.",
+        );
       items = data.items;
       loaded = true;
       render();
@@ -547,6 +581,7 @@ export async function mountResearch(
     } catch {
       if (!here()) return;
       loaded = false;
+      clearSuggestion();
       results.replaceChildren();
       feedback(
         count,
@@ -744,6 +779,213 @@ export async function mountResearch(
       );
     }
   };
+  if (canAssist) {
+    const out = get("[data-write-status]"),
+      consent = get("[data-allow]");
+    const payload = () => ({
+      caseId,
+      frame,
+      purpose: "draft",
+      sources: ids(),
+      claims: claims(),
+      draftType: get("[data-format]").value,
+      style: get("[data-style]").value,
+      ...(get("[data-work]").value ? { workId: get("[data-work]").value } : {}),
+    });
+    for (const field of get("[data-write]").querySelectorAll("select"))
+      field.onchange = () =>
+        clearSuggestion("Options changed. Review the material again.");
+    get("[data-inspect]").onclick = () => {
+      clearSuggestion();
+      if (!loaded || selected.filter((r) => r.kind === "order").length !== 1)
+        return feedback(
+          out,
+          "Attach one current reviewed order from your collection first.",
+          true,
+        );
+      if (!validLinks())
+        return feedback(
+          out,
+          "Check each proposition below or clear both fields for a topic reference.",
+          true,
+        );
+      if (assistedBinding && binding() !== assistedBinding)
+        return feedback(
+          out,
+          "Restore the original references or clear the assisted draft before starting again.",
+          true,
+        );
+      const request = payload(),
+        choice = binding();
+      if (
+        assistedSave &&
+        ["workId", "style", "draftType"].some(
+          (k) => request[k] !== assistedSave[k],
+        )
+      )
+        return feedback(
+          out,
+          "Save this draft first. A different work item or writing format needs a separate review.",
+          true,
+        );
+      action(
+        out,
+        async (signal) => {
+          const response = await assist({ ...request, preview: true }, signal);
+          if (!here() || signal.aborted || choice !== binding()) return;
+          get("[data-material]").textContent = showDisclosure(
+            response.materials,
+          );
+          get("[data-disclosure]").hidden = false;
+          if (response.eligible !== true || !response.digest) {
+            feedback(
+              out,
+              response.reason ||
+                "This material has no approval for assisted writing. Continue in the private editor.",
+              true,
+            );
+          } else {
+            get("[data-eligible]").hidden = false;
+            disclosure = {
+              request,
+              digest: response.digest,
+              previewReceipt: response.previewReceipt,
+              binding: choice,
+            };
+            feedback(
+              out,
+              "No material has been sent to Gemini. Review every passage before deciding.",
+            );
+          }
+          out.focus();
+        },
+        true,
+      );
+    };
+    get("[data-generate]").onclick = () => {
+      if (!consent.checked || !disclosure || disclosure.binding !== binding())
+        return feedback(
+          out,
+          "Review the material and confirm permission for this request first.",
+          true,
+        );
+      const offered = disclosure;
+      clearSuggestion();
+      action(
+        out,
+        async (signal) => {
+          const response = await assist(
+            {
+              ...offered.request,
+              preview: false,
+              digest: offered.digest,
+              previewReceipt: offered.previewReceipt,
+              confirmed: true,
+              requestId: crypto.randomUUID(),
+            },
+            signal,
+          );
+          if (!here() || signal.aborted) return;
+          if (
+            response.digest !== offered.digest ||
+            offered.binding !== binding()
+          )
+            throw Error(
+              "The source selection changed. Review the material again.",
+            );
+          const result = response.result;
+          if (!result?.body || !result.evidence?.length) {
+            feedback(
+              out,
+              "No supported comparison was returned. Check the full matter and prepare the draft manually.",
+              true,
+            );
+            out.focus();
+            return;
+          }
+          if (!response.receipt)
+            throw Error(
+              "The preparation could not be verified. Review the material again.",
+            );
+          const { workId, style, draftType } = offered.request;
+          suggestion = {
+            result,
+            binding: offered.binding,
+            save: {
+              receipt: response.receipt,
+              style,
+              draftType,
+              ...(workId ? { workId } : {}),
+              reviewed: true,
+            },
+          };
+          get("[data-prose]").textContent = result.body;
+          const references = new Set(
+            result.evidence
+              .flatMap((r) => [r.order, r.authority])
+              .filter(Boolean),
+          );
+          for (const index of references) {
+            const item = selected[index - 1];
+            if (!item) throw Error("Check the proposed references again.");
+            const p = document.createElement("p");
+            p.textContent =
+              "[" + index + "] " + item.title + " · " + item.locator;
+            get("[data-cited]").append(p);
+          }
+          get("[data-suggestion]").hidden = false;
+          feedback(
+            out,
+            "Suggested by " +
+              response.model +
+              ". Nothing has been inserted or saved. " +
+              (response.coverage || ""),
+          );
+          out.focus();
+        },
+        true,
+      );
+    };
+    get("[data-discard]").onclick = () => {
+      clearSuggestion("Suggestion discarded. Your working draft is unchanged.");
+      get("[data-inspect]").focus();
+    };
+    get("[data-insert]").onclick = () => {
+      if (
+        !suggestion ||
+        suggestion.binding !== binding() ||
+        (inserted && inserted !== binding()) ||
+        !loaded
+      )
+        return feedback(
+          out,
+          "Recheck the selected references before adding this writing.",
+          true,
+        );
+      const { body, title } = suggestion.result;
+      if (!append(body))
+        return feedback(
+          out,
+          "This addition is too long for the current draft. Shorten your draft before appending.",
+          true,
+        );
+      if (!draft.elements.title.value)
+        draft.elements.title.value = (title + " · " + current.file_ref).slice(
+          0,
+          160,
+        );
+      assistedSave = suggestion.save;
+      assistedBinding = inserted = binding();
+      get("[data-write-check]").hidden = false;
+      reviewCheck.checked = false;
+      clearSuggestion();
+      get("[data-write]").open = false;
+      feedback(
+        msg,
+        "Added to the private editor. Check the wording and references before saving.",
+      );
+    };
+  }
   mountOfficial({
     get,
     call,
@@ -760,6 +1002,18 @@ export async function mountResearch(
     const title = draft.elements.title.value.trim(),
       body = draft.elements.body.value.trim();
     if (!validLinks() || incomplete) return;
+    if (assistedBinding && assistedBinding !== binding())
+      return feedback(
+        msg,
+        "The assisted writing refers to a different selection. Restore its references and propositions in the same order or clear the draft before writing again.",
+        true,
+      );
+    if (assistedBinding && !reviewCheck.checked)
+      return feedback(
+        msg,
+        "Review the assisted writing against the full sources before saving.",
+        true,
+      );
     if (
       !get("[data-reconcile]").hidden &&
       !get("[data-reconcile] input").checked
@@ -789,13 +1043,16 @@ export async function mountResearch(
           sources: ids(),
           claims: claims(),
           ...(frame ? { frame } : {}),
+          ...(assistedBinding ? { assistance: assistedSave } : {}),
           ...(prior() ? { parent: prior().id } : {}),
           confirmed: true,
         });
       else await saveDraft({ title, body, id: saveId });
       if (!here()) return;
       draft.reset();
-      inserted = null;
+      clearSuggestion();
+      inserted = assistedBinding = assistedSave = null;
+      get("[data-write-check]").hidden = true;
       get("[data-reconcile]").hidden = true;
       selected = [];
       legalLinks();

@@ -1,6 +1,7 @@
 import { createPortalService } from "../app/portal-service.mjs";
 import { providerJson, Problem } from "../app/common.mjs";
 import { portalHosts } from "../app/portal-host.mjs";
+import { hostedProof } from "../app/hosted-binding.mjs";
 import { documentStorageConfiguration } from "../app/private-document-store.mjs";
 
 function configuration(req,env=process.env){
@@ -29,6 +30,9 @@ export default async function handler(req,res){
         method:"POST",headers:{apikey:cfg.authKey,"Content-Type":"application/json"},body:"{}"
       });
       if(![401,403].includes(r.status))throw new Problem(503,"Portal authorization health check failed.");
+      // An invalid API key can also return 401. Only a database permission denial qualifies.
+      const proof=r.data?.code==="42501"&&hostedProof(req.headers["x-calibugan-check"],cfg);
+      if(proof)res.setHeader("X-Calibugan-Binding",proof);
       return reply(res,200,{status:"ready",anonymousAccess:"denied"});
     }
     if(req.method!=="POST")throw new Problem(405,"Method not allowed.");

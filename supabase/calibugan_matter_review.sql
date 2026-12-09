@@ -32,6 +32,13 @@ CREATE TABLE IF NOT EXISTS calibugan_portal.matter_log (
  command text NOT NULL, fingerprint text NOT NULL, result jsonb NOT NULL, recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  PRIMARY KEY(scope,owner_id,request_id), FOREIGN KEY(scope,owner_id,case_id) REFERENCES calibugan_portal.office_cases(scope,owner_id,id)
 );
+-- Excluded from recovery. No evidence, credentials or model output is stored.
+CREATE TABLE IF NOT EXISTS calibugan_portal.assistance_requests (
+ owner_id uuid NOT NULL, request_id uuid NOT NULL, fingerprint text NOT NULL CHECK(fingerprint ~ '^[0-9a-f]{64}$'),
+ requested_at timestamptz NOT NULL DEFAULT clock_timestamp(), PRIMARY KEY(owner_id,request_id)
+);
+ALTER TABLE calibugan_portal.assistance_requests ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON calibugan_portal.assistance_requests FROM PUBLIC,anon,authenticated;
 -- These additions do not rewrite a previously staged decision. A legacy
 -- upload has unknown receipt and version. Neither date is a service date.
 ALTER TABLE calibugan_portal.matter_changes
@@ -133,7 +140,7 @@ DECLARE u uuid:=auth.uid(); cid uuid; rid uuid; eid uuid; fid uuid; wid uuid; it
  e calibugan_portal.matter_changes%ROWTYPE; f calibugan_portal.matter_findings%ROWTYPE;
  logrow calibugan_portal.matter_log%ROWTYPE;
  parent_id uuid; previous calibugan_portal.matter_changes%ROWTYPE; channel text; received date; origin_version text;
- connection_value text; quoted text; evidence text; client_name text;
+ pair jsonb; finding_reason text; connection_value text; quoted text; evidence text; client_name text;
  why text; h text; sig text; result jsonb; summary_value text; status_value text; decision_date date; tid uuid; replacement_id uuid;
 BEGIN
  IF NOT calibugan_portal.can_author(s) OR NOT calibugan_portal.mfa() THEN RAISE EXCEPTION 'Unauthorized' USING ERRCODE='42501'; END IF;
@@ -176,6 +183,25 @@ BEGIN
  IF c.stage<>'engaged' OR b->'confirmed' IS DISTINCT FROM 'true'::jsonb THEN RAISE EXCEPTION 'Explicit confirmation required' USING ERRCODE='42501'; END IF;
  rid:=(b->>'requestId')::uuid;
  IF rid IS NULL THEN RAISE EXCEPTION 'Missing request' USING ERRCODE='22023'; END IF;
+ IF op='assist.reserve' THEN
+   -- A reservation is never replayed as success, even after interruption.
+   -- Serialise the deployment-wide allowance across workers and different matters.
+   IF s<>'review' OR coalesce(b->>'fingerprint','') !~ '^[0-9a-f]{64}$' THEN RAISE EXCEPTION 'Not permitted' USING ERRCODE='42501'; END IF;
+   PERFORM pg_advisory_xact_lock(17420603,8142);
+   v:=calibugan_portal.review_frame(s,cid);
+   fid:=(b->>'fileId')::uuid;
+   IF b->>'frame' IS DISTINCT FROM v->>'frame' OR (v->>'incomplete')::boolean
+      OR fid IS NULL OR b->>'fileHash' IS NULL OR v->'fileHashes'->>(fid::text) IS DISTINCT FROM b->>'fileHash'
+      OR NOT (v->'cleanFiles' ? fid::text) THEN RAISE EXCEPTION 'Review changed' USING ERRCODE='40001'; END IF;
+   DELETE FROM calibugan_portal.assistance_requests WHERE requested_at<clock_timestamp()-interval '48 hours';
+   IF EXISTS (SELECT 1 FROM calibugan_portal.assistance_requests WHERE owner_id=u AND
+        (request_id=rid OR (fingerprint=b->>'fingerprint' AND requested_at>clock_timestamp()-interval '60 seconds')))
+     OR (SELECT count(*) FROM calibugan_portal.assistance_requests WHERE owner_id=u AND requested_at>clock_timestamp()-interval '1 hour')>=4
+     OR (SELECT count(*) FROM calibugan_portal.assistance_requests WHERE requested_at>clock_timestamp()-interval '24 hours')>=20
+     THEN RETURN jsonb_build_object('reserved',false); END IF;
+   INSERT INTO calibugan_portal.assistance_requests(owner_id,request_id,fingerprint) VALUES(u,rid,b->>'fingerprint');
+   RETURN jsonb_build_object('reserved',true);
+ END IF;
  sig:=encode(sha256(convert_to(jsonb_build_array(op,b)::text,'UTF8')),'hex');
  SELECT * INTO logrow FROM calibugan_portal.matter_log WHERE scope=s AND owner_id=u AND request_id=rid;
  IF FOUND THEN
@@ -257,8 +283,24 @@ BEGIN
         OR quoted !~ '[^[:space:]]' OR evidence !~ '[^[:space:]]'
         OR NOT EXISTS(SELECT FROM calibugan_portal.review_quotes(v,item->>'type',(item->>'id')::uuid) q WHERE strpos(q,evidence)>0)
         THEN RAISE EXCEPTION 'Recheck the quoted evidence' USING ERRCODE='22023'; END IF;
+     finding_reason:=left(item->>'reason',600);
+     IF item ? 'pairs' THEN
+       IF s<>'review' OR NOT (v->'cleanFiles' ? fid::text) OR jsonb_typeof(item->'pairs') IS DISTINCT FROM 'array'
+         OR jsonb_array_length(item->'pairs') NOT BETWEEN 1 AND 8
+         THEN RAISE EXCEPTION 'Comparison unavailable' USING ERRCODE='42501'; END IF;
+       FOR pair IN SELECT * FROM jsonb_array_elements(item->'pairs') LOOP
+         IF jsonb_typeof(pair->'source') IS DISTINCT FROM 'string' OR jsonb_typeof(pair->'excerpt') IS DISTINCT FROM 'string'
+           OR jsonb_typeof(pair->'note') IS DISTINCT FROM 'string' OR length(pair->>'note') NOT BETWEEN 1 AND 600
+           OR length(btrim(pair->>'source')) NOT BETWEEN 8 AND 300 OR length(btrim(pair->>'excerpt')) NOT BETWEEN 8 AND 300
+           OR strpos(btrim(b->>'passage'),pair->>'source')=0
+           OR NOT EXISTS(SELECT FROM calibugan_portal.review_quotes(v,item->>'type',(item->>'id')::uuid) q WHERE strpos(q,pair->>'excerpt')>0)
+           THEN RAISE EXCEPTION 'Check supporting passages' USING ERRCODE='22023'; END IF;
+         finding_reason:=concat(finding_reason,chr(10),'Selected comparison · ',pair->>'note',
+           chr(10),'Order · “',pair->>'source','”',chr(10),'Record · “',pair->>'excerpt','”');
+       END LOOP;
+     END IF;
      INSERT INTO calibugan_portal.matter_findings(scope,owner_id,case_id,change_id,kind,target,label,excerpt,reason,connection,source)
-       VALUES(s,u,cid,rid,item->>'type',(item->>'id')::uuid,left(item->>'label',200),evidence,left(item->>'reason',600),connection_value,quoted)
+       VALUES(s,u,cid,rid,item->>'type',(item->>'id')::uuid,left(item->>'label',200),evidence,finding_reason,connection_value,quoted)
        ON CONFLICT DO NOTHING;
    END LOOP;
    -- Stored dependencies are authoritative even if a stale browser omits a flag.
@@ -278,7 +320,7 @@ BEGIN
        WHERE l.owner_id=u AND l.scope=s AND l.case_id=cid AND l.command='publish'
         AND l.result->>'changeId'=parent_id::text AND r.scope=s AND r.author_id=u AND r.case_id=cid
         AND r.kind='update' AND r.revoked_at IS NULL
-       ON CONFLICT(change_id,kind,target) DO UPDATE SET connection='explicit',reason=excluded.reason;
+       ON CONFLICT(change_id,kind,target) DO UPDATE SET connection='explicit',reason=concat(excluded.reason,chr(10),matter_findings.reason);
    END IF;
    IF (SELECT count(*) FROM calibugan_portal.matter_findings WHERE change_id=rid)>100
       THEN RAISE EXCEPTION 'Too many affected items for this review' USING ERRCODE='22023'; END IF;

@@ -13,6 +13,7 @@ import {
   officialBook,
   recheckRecord,
   retrieveOfficial,
+  retrieveLibrary,
 } from "./official-authorities.mjs";
 
 const allowedSource =
@@ -158,6 +159,12 @@ export async function researchAction(
       "The collection could not be checked.",
     );
     return collection.items;
+  }
+  if (action === "library") {
+    await accessible();
+    const collection = await retrieveLibrary({ send, signal });
+    await accessible();
+    return collection;
   }
   if (action === "official" || action === "capture") {
     // Never disclose the search phrase to the E-Library. Reauthorize after a

@@ -15,7 +15,11 @@ const intro=(k,t,p)=>'<div class="portal-intro">'+(k?'<p class="eyebrow">'+escap
 let sessionGeneration=0;
 const request=async(op,fields={},externalSignal)=>{
   const generation=sessionGeneration;
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
+  // An assisted request includes public source verification and a fresh
+  // authorization pass on return. Keep cancellation tied to the active view.
+  const assisted=(op==="office.review"&&fields.action==="assist")||
+    (op==="office.research"&&fields.action==="draft"&&fields.payload?.assistance);
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),assisted?60000:20000);
   const cancel=()=>controller.abort();
   if(externalSignal?.aborted)cancel();
   else externalSignal?.addEventListener("abort",cancel,{once:true});

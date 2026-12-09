@@ -500,20 +500,22 @@ import {
   citationAppendix,
   searchCollection,
 } from "../preview/portal-research.js";
-test("only approved passages matching the current original can be cited, with complete server and editor parity", async () => {
-  const f = await createReviewFixture();
+async function checkOrderCitation(scope) {
+  const f = await createReviewFixture({ scope });
   try {
     const { as, caseId, owner, fileId, passage, fileHash, workId } = f;
     const review = (action, b) =>
-      as(owner, "SELECT public.calibugan_portal_review('live',$1,$2)", [
+      as(owner, "SELECT public.calibugan_portal_review($1,$2,$3)", [
+        scope,
         action,
         b,
       ]);
     const research = (action, b) =>
       researchAction(action, b, {
-        scope: "live",
+        scope,
         rpc: (_, args) =>
-          as(owner, "SELECT public.calibugan_portal_research('live',$1,$2)", [
+          as(owner, "SELECT public.calibugan_portal_research($1,$2,$3)", [
+            scope,
             args.op,
             args.b,
           ]),
@@ -564,6 +566,24 @@ test("only approved passages matching the current original can be cited, with co
       sources: [items[0].id],
       frame: (await review("detail", { caseId })).frame,
     };
+    // This original is legacy-readable but has never received a clean scan.
+    // Neither an assisted live write nor a review write citing it may pass.
+    await assert.rejects(
+      as(owner, "SELECT public.calibugan_portal_research($1,'draft',$2)", [
+        scope,
+        { ...d, requireScan: true },
+      ]),
+      (e) =>
+        scope === "live"
+          ? denied(e)
+          : e.code === "40001" && /Current scan/.test(e.message),
+    );
+    assert.equal(
+      (await review("detail", { caseId })).detail.entries.some(
+        (row) => row.id === d.id,
+      ),
+      false,
+    );
     await research("draft", d);
     await assert.rejects(
       research("draft", { ...d, id: id() }),
@@ -602,7 +622,11 @@ test("only approved passages matching the current original can be cited, with co
   } finally {
     await f.pg.close();
   }
-});
+}
+test("approved passages retain server/editor parity and assisted saves stay outside live matters", () =>
+  checkOrderCitation("live"));
+test("review scope rejects assisted saves with legacy-only evidence while allowing ordinary counsel drafts", () =>
+  checkOrderCitation("review"));
 
 import { preparationOutline } from "../preview/portal-research.js";
 test("preparation notes separate proposed dates, completed work, unrelated matters and missing coverage", () => {

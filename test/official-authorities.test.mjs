@@ -234,3 +234,119 @@ test("preparation notes retain unresolved questions and compare bodies independe
     { kind: "Added", text: "New" },
   ]);
 });
+
+test("cross-edition retrieval fails closed on denial, outage and interruption without disclosing search terms", async () => {
+  const targets = [];
+  const controller = new AbortController();
+  const payload = {
+    caseId,
+    term: "private witness name",
+    url: "https://example.invalid/client",
+  };
+  const send = async (url, options) => {
+    targets.push({ url, options });
+    return new Response(null, { status: 503 });
+  };
+  const ctx = {
+    scope: "review",
+    send,
+    signal: controller.signal,
+    rpc: async () => ({ items: [] }),
+  };
+  await assert.rejects(
+    researchAction("library", payload, {
+      ...ctx,
+      rpc: async () => {
+        throw Error("owner revoked");
+      },
+    }),
+    /owner revoked/,
+  );
+  assert.equal(targets.length, 0);
+  await assert.rejects(researchAction("library", payload, ctx), status(503));
+  assert.equal(new Set(targets.map((t) => t.url)).size, 7);
+  for (const { url, options } of targets) {
+    assert.match(
+      url,
+      /^https:\/\/elibrary\.judiciary\.gov\.ph\/thebookshelf\/showdocs\/(1|2|11)\/\d+$/,
+    );
+    assert.equal(options.method, "GET");
+    assert.equal(options.body, undefined);
+    assert.equal(options.credentials, "omit");
+    assert.deepEqual(options.headers, { Accept: "text/html" });
+  }
+  controller.abort();
+  await assert.rejects(researchAction("library", payload, ctx), status(409));
+  assert.equal(targets.length, 7);
+});
+
+test("a topic match cannot qualify unrelated text for a guided proposition", async () => {
+  const { questionReadings } = await import("../app/authority-questions.mjs");
+  const { searchEditions } = await import("../preview/portal-authorities.js");
+  const candidates = [
+    {
+      code: "amendment",
+      title: "Example coverage",
+      sections: [
+        {
+          section: 1,
+          heading: "Coverage",
+          body: "Unrelated sentence about civil proceedings. <script>ignored</script>",
+        },
+      ],
+    },
+    {
+      code: "rule13a",
+      title: "Historical",
+      sections: [
+        {
+          section: 1,
+          heading: "Scope",
+          body: "This excerpt also names civil proceedings and coverage.",
+        },
+      ],
+    },
+  ];
+  const matches = searchEditions(candidates, "civil coverage");
+  assert.equal(matches[0].code, "amendment");
+  assert.deepEqual(
+    matches.map((v) => v.section),
+    [1, 1],
+  );
+  assert.ok(matches.every((v) => !v.why && !v.passage));
+  assert.deepEqual(
+    searchEditions(candidates, "coverage unrelated no-match"),
+    [],
+  );
+  const question = questionReadings(candidates)[0];
+  assert.equal(question.results.length, 0);
+  assert.deepEqual(question.missing, [
+    { code: "amendment", section: 1 },
+    { code: "rule13a", section: 1 },
+  ]);
+});
+
+test("a newer read preserves a saved reference but cannot repair a malformed timestamp", () => {
+  const book = {
+    version: "f".repeat(64),
+    title: item.title,
+    url: "https://example.invalid/edition",
+    edition: "2020-07-01",
+    sections: [{ section: 2, body: passage }],
+  };
+  const input = { version: book.version, section: 2, quote: passage };
+  const old = checkedRecord(book, input);
+  book.retrievedAt = "2026-12-01T04:05:06.000Z";
+  const checked = checkedRecord(book, input);
+  book.retrievedAt = "2026-12-09T00:01:20.000Z";
+  assert.equal(recheckRecord(book, old), passage);
+  assert.equal(recheckRecord(book, checked), passage);
+  assert.throws(
+    () =>
+      recheckRecord(book, {
+        ...checked,
+        locator: checked.locator.replace("2026-12-01", "2026-13-35"),
+      }),
+    status(409),
+  );
+});

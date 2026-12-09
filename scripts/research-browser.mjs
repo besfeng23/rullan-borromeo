@@ -26,6 +26,14 @@ let failed=false;
 const call=async(op,b)=>{
  requests.push({op,b});
  if(op==="list")return {items:rows};
+ if(op==="library"){
+   const snippet="This fictional amendment adds a separate coverage check.";
+   const edition={code:"amendment",title:"Synthetic coverage amendment",edition:"2025-02-04",retrievedAt:"2026-12-09T00:00:00Z",version:"b".repeat(64),sections:[{section:1,heading:"Coverage",body:"Section 1. "+snippet}]};
+   const prior={...edition,code:"rule13a",title:"Synthetic historical coverage",edition:"2024-11-26",sections:[{section:1,heading:"Coverage",body:"The historical coverage is for comparison only."}]};
+   const unavailable=["commerce","affidavits","authentication","video","portal"].map((code)=>({code,title:"Fictional text "+code,reason:"Unavailable"}));
+   const results=[{code:"amendment",section:1,why:"Check the later coverage clause.",passage:snippet},{code:"rule13a",section:1,why:"Read only for historical context.",passage:prior.sections[0].body}];
+   return {editions:[edition,prior],unavailable,questions:[{label:"Coverage",question:"Which proceedings are covered?",limit:"Check publication and court level.",results,missing:[]},{label:"Exhibit",question:"How should the exhibit be authenticated?",limit:"Verify admissibility separately.",results:[],missing:[{code:"authentication",section:2}]}]};
+ }
  if(op==="official")return {code:b.code,title:"Synthetic rule, not a live authority",edition:"2024-11-26",retrievedAt:new Date().toISOString(),version:"a".repeat(64),sections:[{section:1,heading:"Coverage",body:"Placeholder for section one."},{section:2,heading:"Record checks",body:"This is a synthetic passage for checking an electronic record. "+"Long text. ".repeat(160)}]};
  if(op==="capture"){rows.unshift({id:b.id,body:b.quote,title:"Synthetic public passage",locator:"Philippines · sec. 2 · edition 2024-11-26",kind:"authority",url:"https://elibrary.judiciary.gov.ph/thebookshelf/showdocs/11/99055",createdAt:new Date().toISOString()});return {id:b.id};}
  if(op==="add"){rows.unshift({...b,createdAt:new Date().toISOString()});return {id:b.id};}
@@ -124,6 +132,52 @@ try {
     assert.deepEqual(drafts[0], drafts[1]);
     assert.equal(drafts[0].b.sources.length, 2);
     await page.getByText("Search official text", { exact: true }).click();
+    const compare = btn("Compare official sources");
+    await compare.click();
+    await page.getByText(/Partial results/).waitFor();
+    await page.getByText(/Check the later coverage clause/).waitFor();
+    await fit();
+    const researchQuestion = page.getByLabel("Research question");
+    await researchQuestion.selectOption({ index: 1 });
+    await page.getByText(/Incomplete comparison/).waitFor();
+    assert.equal(await page.locator("[data-readings] article").count(), 0);
+    await researchQuestion.selectOption({ index: 0 });
+    const across = page.getByLabel("Or find words across editions");
+    await across.fill("private words unavailable");
+    await page.getByText(/No match in the available selection/).waitFor();
+    assert.equal(
+      await page.evaluate(() =>
+        JSON.stringify(window.requests).includes("private words unavailable"),
+      ),
+      false,
+    );
+    await across.fill("coverage");
+    assert.equal(await page.locator("[data-readings] article").count(), 2);
+    await across.fill("");
+    await page
+      .locator("[data-compare-sources]")
+      .evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await page.screenshot({
+      path: out + "/research-compare-" + engine + "-" + width + ".png",
+    });
+    await page.locator("[data-readings] article button").first().click();
+    assert.equal(
+      await page
+        .locator("[data-section-text]")
+        .evaluate((e) => e.value.slice(e.selectionStart, e.selectionEnd)),
+      "This fictional amendment adds a separate coverage check.",
+    );
+    await btn("Use highlighted text").click();
+    page.once("dialog", (d) => d.dismiss());
+    await page.locator("[data-readings] article button").last().click();
+    assert.match(
+      await page.getByLabel("Continuous quotation").inputValue(),
+      /fictional amendment/,
+    );
+    await page.getByLabel("Continuous quotation").fill("");
+    await page
+      .getByRole("combobox", { name: "Official edition" })
+      .selectOption("rule13a");
     await btn("Retrieve official text").click();
     await page
       .getByLabel("Find words in this edition")

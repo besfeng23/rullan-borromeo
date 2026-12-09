@@ -1,3 +1,4 @@
+import {mountAssistedComparison} from "./portal-assisted-analysis.js";
 import {analyzeOrder,suggestMatter} from "./matter-impact.js";
 import {downloadDocument,uploadDocument,documentAvailability} from "./portal-transfer.js";
 import {extractOrder,mountPageCheck} from "./portal-extract.js";
@@ -73,7 +74,7 @@ function evidence(impact){
    '<span class="rv-basis">'+esc(connection)+'</span>'+
    (impact.excerpt?'<p class="rv-quote"><strong>On file</strong> '+esc(impact.excerpt)+'</p>':'')+
    (impact.source?'<p class="rv-quote"><strong>In the order</strong> '+esc(impact.source)+'</p>':'')+
-   '<small>'+esc(impact.reason)+'</small></div></article>';
+   '<small class="rv-reason">'+esc(impact.reason)+'</small></div></article>';
 }
 // Never convert a whole-document abstention into a confident result by
 // analysing only the first sentence found in a multi-direction order.
@@ -159,7 +160,7 @@ export async function mountReview(root,{route,caseId,part,scope,request,current,
  }
  if(route==="preparation"){
    show(shell("Research & drafts")+'<div id="research-here"></div>');const {mountResearch}=await import("./portal-research.js");
-   if(current())await mountResearch(root.querySelector("#research-here"),{caseId,detail:d,frame:packet.frame,incomplete:packet.incomplete,current,call:(op,b,signal)=>call("research",op,b,signal),refresh,
+   if(current())await mountResearch(root.querySelector("#research-here"),{caseId,detail:d,frame:packet.frame,incomplete:packet.incomplete,current,assist:scope==="review"?(payload,signal)=>review("assist",payload,signal):undefined,call:(op,b,signal)=>call("research",op,b,signal),refresh,
     saveDraft:async({title,body,id})=>(await request("office.action",{scope,action:"entry.add",payload:{id:id||unique(),caseId,kind:"draft",title,body}})).result});return;
  }
  const dates=d.work.filter(x=>x.kind!=="task"&&["confirmed","proposed"].includes(x.state));
@@ -204,6 +205,7 @@ export async function mountReview(root,{route,caseId,part,scope,request,current,
     (missing?warn("Only recent decisions are listed. Check older history before recording an amendment."):"")+
     '<p id="rv-prior" class="rv-sub"></p></details>'+
     input("Page and paragraph","locator")+area("Supporting passage","passage","",3000)+'<button type="button" id="rv-analyze" class="secondary">Check passage</button>'+
+    (scope==="review"?'<section id="rv-assist" aria-labelledby="rv-assist-heading"></section>':"")+
     '<label>Existing docket item<select name="workId">'+option("","Brief change only")+dateOptions+'</select></label>'+input("Proposed replacement date","newDate","",10,false,"date")+
     '<button type="button" class="text-button" id="rv-insert">Add passage to brief</button>'+
     area("Proposed matter brief","summary",c.summary,4000)+area("Uncertainty or missing evidence","uncertainty","",500,false)+
@@ -213,7 +215,8 @@ export async function mountReview(root,{route,caseId,part,scope,request,current,
   const f=root.querySelector("#change-form"),a=f.elements,read=root.querySelector("#read-order"),hint=root.querySelector("#read-state");
   let warnings=[],lastRead=0,reading=null,checkedFile="",oldFile="",selectedText="",manual=true;
   const pageCheck=root.querySelector("#page-check");
-  const observer=new MutationObserver(()=>{if(!f.isConnected){reading?.abort();observer.disconnect();}});
+  const assistance=scope==="review"&&mountAssistedComparison(root.querySelector("#rv-assist"),{form:f,packet,caseId,current,review});
+  const observer=new MutationObserver(()=>{if(!f.isConnected){reading?.abort();if(assistance)assistance.reset();observer.disconnect();}});
   observer.observe(document.getElementById("portal-content")||document.body,{subtree:true,childList:true});
   root.querySelector("#rv-before").onclick=e=>{e.preventDefault();root.querySelector("#rv-effects").focus();};
   root.querySelector("#rv-insert").onclick=()=>{
@@ -239,6 +242,7 @@ export async function mountReview(root,{route,caseId,part,scope,request,current,
       '<p class="rv-sub">Only supported wording, dates and saved links are checked. Verify possible connections against the complete file. No legal deadline was calculated.</p>');
   }
   function selectOriginal(){
+   if(assistance)assistance.invalidate();
    reading?.abort();pageCheck.replaceChildren();++lastRead;checkedFile="";manual=true;selectedText="";warnings=[];
    a.passage.value="";a.locator.value="";a.newDate.value="";a.workId.value="";a.verified.checked=false;
    const id=a.fileId.value,chosen=d.files.find(x=>x.id===id);oldFile=id;
@@ -254,6 +258,7 @@ export async function mountReview(root,{route,caseId,part,scope,request,current,
   if(selectedOriginal&&d.files.some(x=>x.id===selectedOriginal)){a.fileId.value=selectedOriginal;selectOriginal();}
   read.onclick=async()=>{
     if((a.passage.value||a.locator.value)&&!window.confirm("Read this original again and replace the passage and page?"))return;
+    if(assistance)assistance.invalidate();
     reading?.abort();pageCheck.replaceChildren();
     const ctrl=reading=new AbortController(),id=a.fileId.value,ticket=++lastRead;
     const isCurrent=()=>ticket===lastRead&&current()&&!ctrl.signal.aborted&&f.isConnected&&a.fileId.value===id;
@@ -312,12 +317,13 @@ export async function mountReview(root,{route,caseId,part,scope,request,current,
   bind(f,async(p,id)=>{
     if(!packet.fileHashes[p.fileId])throw Error("A verified saved original is required.");
     if(Boolean(p.workId)!==Boolean(p.newDate))throw Error("Select both the docket item and its replacement date, or leave both blank.");
+    const approvedEffects=assistance?assistance.forSave():{};
     if(checkedFile){
       const fresh=await review("detail",{caseId});
       if(fresh.frame!==packet.frame||!fresh.cleanFiles.includes(p.fileId)||fresh.fileHashes[p.fileId]!==packet.fileHashes[p.fileId]||checkedFile!==p.fileId)
         throw Error("The verified original or matter changed. Refresh and compare again.");
     }
-    const x=await review("propose",{...p,caseId,requestId:id,confirmed:true,fileHash:packet.fileHashes[p.fileId],frame:packet.frame,
+    const x=await review("propose",{...p,...approvedEffects,caseId,requestId:id,confirmed:true,fileHash:packet.fileHashes[p.fileId],frame:packet.frame,
      uncertainty:[manual||p.passage!==selectedText?"Counsel entered or edited this passage. Compare it with the stored original.":"Counsel selected text on this device. Verify it against the stored original.",p.uncertainty,...warnings].filter(Boolean).join(" ").slice(0,1000)});
     f.removeAttribute("data-unsaved");go(base+"/"+x.id);
   });return;

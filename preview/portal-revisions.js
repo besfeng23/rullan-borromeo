@@ -81,3 +81,49 @@ export function insertEvidence(current, rows, claims) {
   );
   return parts.join("\n\n");
 }
+
+// Keep working text, template, client details and private labels in the editor.
+// A preview comes from the server's current authorized projection. The server
+// requires its own digest and approval before contacting the provider.
+export function assistedMarkup(work, escape) {
+  return `<details data-write class="rs-write">
+    <summary>Prepare from a reviewed order</summary>
+    <p class="rs-note">Attach one reviewed order from Sources. You can also attach matter excerpts, checked official passages and one firm template. The template stays in your editor.</p>
+    <label>Prepare a<select data-format>
+      <option value="brief">Preparation brief</option><option value="response">Response outline</option><option value="instruction">Internal instruction</option>
+    </select></label>
+    <label>Level of detail<select data-style><option value="concise">Concise</option><option value="detailed">Include authority passages and open points</option></select></label>
+    <label>Compare with<select data-work>
+      <option value="">Brief and attached passages</option>
+      ${work.map((r) => '<option value="' + escape(r.id) + '">Also include · ' + escape(r.label) + "</option>").join("")}
+    </select></label>
+    <button type="button" class="secondary" data-inspect>Review what Gemini would receive</button>
+    <output class="rs-note" role="status" data-write-status tabindex="-1"></output>
+    <div data-disclosure hidden>
+      <h3>Material for this request</h3>
+      <pre data-material tabindex="0" aria-label="Selected material"></pre>
+      <div data-eligible hidden>
+        <label class="rs-check"><input type="checkbox" data-allow><span>I have permission to send this exact material to Google Gemini for this request. I understand processing may incur a charge.</span></label>
+        <button type="button" class="secondary" data-generate>Prepare for my review</button>
+      </div>
+    </div>
+    <div data-suggestion hidden>
+      <h3>Proposed writing</h3>
+      <p class="rs-note">Check both passages and their full context. A matching quotation does not establish legal support. Only the selected material was considered.</p>
+      <pre data-prose tabindex="0" aria-label="Proposed writing"></pre>
+      <div data-cited></div>
+      <div class="rs-actions"><button type="button" class="secondary" data-insert>Append to working draft</button>
+        <button type="button" class="rs-text" data-discard>Discard suggestion</button></div>
+    </div>
+  </details>`;
+}
+export function showDisclosure(materials) {
+  return [
+    "Format · " + materials.draftType + " · " + materials.style,
+    "Reviewed order\n" + materials.order,
+    ...materials.records.map((r) => r.ref + " · " + r.kind + "\n" + r.text),
+    ...materials.authorities.map(
+      (a) => a.ref + " · public authority\n" + a.text,
+    ),
+  ].join("\n\n");
+}
