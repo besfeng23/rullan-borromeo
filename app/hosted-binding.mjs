@@ -11,8 +11,7 @@ import { createDocumentMachineAuth } from "./document-machine-auth.mjs";
 const version = "calibugan-hosted-binding-v2";
 const production = "calibugan.vercel.app";
 const productionRef = "upvrrdllwmcrpugwwibi";
-const previewHost =
-  /^calibugan-[a-z0-9]{6,20}-(?:mbanatao|barangayoss-projects)\.vercel\.app$/;
+const previewHost = /^calibugan-[a-z0-9]{6,20}-mbanatao\.vercel\.app$/;
 const requireValid = (condition) => {
   if (!condition) throw new Error("Invalid deployment comparison.");
 };

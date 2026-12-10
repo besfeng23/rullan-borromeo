@@ -1,9 +1,6 @@
-// These are the exact aliases verified on the Calibugan Vercel project.
-// Deployment metadata replaces the fallback when a domain or team changes.
-const currentProductionHosts = [
-  "calibugan-barangayoss-projects.vercel.app",
-  "calibugan-git-calibugan-private-chambers-barangayoss-projects.vercel.app",
-];
+// Only the canonical host is a fallback. Deployment and branch aliases
+// must come from this deployment's metadata, never a former team.
+const productionHost = "calibugan.vercel.app";
 
 function hostname(value) {
   if (typeof value !== "string" || value.length > 253)
@@ -33,7 +30,7 @@ export function portalHosts(env = process.env) {
 
   const primary = env.CALIBUGAN_PORTAL_HOST || env.VERCEL_PROJECT_PRODUCTION_URL;
   return [...new Set([
-    ...(primary ? [hostname(primary)] : currentProductionHosts),
+    primary ? hostname(primary) : productionHost,
     ...optional("VERCEL_URL", "VERCEL_BRANCH_URL"),
   ])];
 }

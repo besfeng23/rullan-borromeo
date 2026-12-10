@@ -221,6 +221,7 @@ test("refuses shared production database previews, aliases and invalid expected 
   for (const change of [
     { database: "upvrrdllwmcrpugwwibi" },
     { host: "calibugan.vercel.app" },
+    { host: "calibugan-1a2b3c4d5-barangayoss-projects.vercel.app" },
     { host: expected.host + ".example.invalid" },
     { host: "calibugan-git-preview-mbanatao.vercel.app" },
     { host: expected.host + "@example.invalid" },

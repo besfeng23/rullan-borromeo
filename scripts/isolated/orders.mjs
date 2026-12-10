@@ -1,4 +1,5 @@
 // Fictional accounts, real local Supabase services, real ClamD, no Gemini call.
+import { verifyLogout } from "./revocation.mjs";
 import { isolatedRuntime, origin } from "./runtime.mjs";
 import { totp } from "./totp.mjs";
 import { createHash, randomBytes, randomUUID as uid } from "node:crypto";
@@ -383,30 +384,26 @@ try {
   assert.deepEqual((await delegate.team("list", {})).tasks, []);
   const old = owner.getCookie();
   const access = unseal(cfg.encryption, old.split("=")[1], cfg.origin).access;
-  const logout = await owner.call("auth.logout");
-  assert.equal(logout.remoteRevocation, undefined);
-  const stale = await api(reqFor(old), { op: "state" }).catch((e) => ({
-    state: "denied",
-  }));
-  const raw = await fetch(
-    cfg.authUrl + "/rest/v1/rpc/calibugan_portal_review",
-    {
+  // Hold the original bearer constant across both reads. The app cookie
+  // changes at sign-out and must never be used to refresh this request.
+  const read = () =>
+    fetch(cfg.authUrl + "/rest/v1/rpc/calibugan_portal_review", {
       method: "POST",
       redirect: "error",
+      signal: AbortSignal.timeout(5000),
       headers: {
         apikey: anonKey,
         Authorization: "Bearer " + access,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ s: scope, op: "detail", b: { caseId } }),
-    },
-  );
-  console.log(
-    "After logout, session state and previous bearer status",
-    stale.state,
-    raw.status,
-  );
-  assert.ok([401, 403].includes(raw.status));
+    });
+  await verifyLogout({
+    read,
+    logout: () => owner.call("auth.logout"),
+    ownerId: actors.owner.id,
+  });
+  const stale = await api(reqFor(old), { op: "state" });
   assert.equal(stale.state, "signed_out");
   assert.equal((await again.review("detail", { caseId })).changes.length, 2);
   console.log("PASS active session required after logout");
