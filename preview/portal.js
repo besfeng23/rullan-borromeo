@@ -1,7 +1,7 @@
-import {searchRows} from "/portal-resources.js?v=24";
+import {searchRows,fileReleaseOptions} from "/portal-resources.js?v=24";
 import { officeRoutes,officeTitles,normalizeOffice,renderOffice,formFor } from "/portal-office.js?v=24";
 import {refreshButton,switchChevron,releaseIdentity,recipientAccess} from "/portal-ui.js?v=24";
-import {uploadDocument,downloadDocument} from "/portal-transfer.js?v=24";
+import {uploadDocument,downloadDocument,documentUploadMessage,documentAvailability} from "/portal-transfer.js?v=24";
 import {accountPage,recoveryRequestPage,invitationPage,emailPendingPage,passwordSetupPage,invitationReadyPage} from "/portal-account.js?v=24";
 import {createRecoveryCopy} from "/portal-backup.js?v=24";
 import {createSessionSync} from "/portal-session-sync.js?v=25";
@@ -13,9 +13,16 @@ const fmtDate=v=>{if(!v)return "";const d=new Date(v.length===10?v+"T12:00:00Z":
 const peso=n=>new Intl.NumberFormat("en-PH",{style:"currency",currency:"PHP"}).format(Number(n)/100);
 const intro=(k,t,p)=>'<div class="portal-intro">'+(k?'<p class="eyebrow">'+escape(k)+'</p>':"")+'<h1>'+escape(t)+'</h1>'+(p?'<p>'+escape(p)+'</p>':"")+'</div>';
 let sessionGeneration=0;
-const request=async(op,fields={})=>{
+const request=async(op,fields={},externalSignal)=>{
   const generation=sessionGeneration;
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
+  // An assisted request includes public source verification and a fresh
+  // authorization pass on return. Keep cancellation tied to the active view.
+  const assisted=(op==="office.review"&&fields.action==="assist")||
+    (op==="office.research"&&fields.action==="draft"&&fields.payload?.assistance);
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),assisted?60000:20000);
+  const cancel=()=>controller.abort();
+  if(externalSignal?.aborted)cancel();
+  else externalSignal?.addEventListener("abort",cancel,{once:true});
   try{
     const response=await fetch("/api/client-portal",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({op,...fields}),signal:controller.signal});
     const data=await response.json().catch(()=>({}));
@@ -27,8 +34,12 @@ const request=async(op,fields={})=>{
     }
     if(!response.ok)throw Object.assign(new Error(data.error||"Could not complete the request. Try again."),{status:response.status,code:data.code});
     return data;
-  }catch(err){if(err.name==="AbortError")throw Error("The connection did not respond. Refresh before repeating any record change.");throw err;}
-  finally{clearTimeout(timer);}
+  }catch(err){
+    if(externalSignal?.aborted)throw Object.assign(Error("This request was cancelled."),{cancelled:true});
+    if(err.name==="AbortError" || err instanceof TypeError)throw Error("Connection interrupted. Records may be incomplete. Refresh before repeating any change.");
+    throw err;
+  }
+  finally{clearTimeout(timer);externalSignal?.removeEventListener("abort",cancel);}
 };
 let state=null,scope="",role="",epoch=0,busy=false,officeData=null,publishRequest="",officeForm=null,restoreFocus=null,clientRecords=[],clientFilter="all";
 let transfer=null,privateSuspended=false,restoredPage=false,revalidation=null,suspendedFocus=null;
@@ -164,6 +175,7 @@ function nav(){
   el("account-scope").hidden=choices.length<2;
   const chooser=el("workspace-scope");chooser.replaceChildren();
   for(const choice of choices){const option=document.createElement("option");option.value=choice.scope;option.textContent=choice.scope==="live"?"Live practice":"Review workspace";option.selected=choice.scope===scope;chooser.append(option);}
+  for(const node of document.querySelectorAll('[data-section="decisions"],[data-section="assignments"]'))node.hidden=!isAuthor||state?.matterReview!==true;
   const activeRoute=route==="matter"?"matters":route;
   for(const node of document.querySelectorAll("[data-section]")){
     if(node.dataset.section===activeRoute)node.setAttribute("aria-current","page");else node.removeAttribute("aria-current");
@@ -298,9 +310,13 @@ async function logoutSession(operation="auth.logout"){
   const generation=sessionGeneration,form=el("login-form");
   busy=true;for(const input of form.elements)input.disabled=true;status("Signing out…");
   try{
-    await request(operation);
+    const result=await request(operation);
     if(generation!==sessionGeneration)return;
-    sessionSync.publish("logout");status("Signed out.");
+    if(result.state!=="signed_out")throw Error("Sign-out was interrupted.");
+    sessionSync.publish("logout");
+    if(result.remoteRevocation==="unconfirmed"){
+      status("Signed out on this device. The server could not confirm that your session ended. Contact your practice administrator if you suspect another person has access.",true);
+    }else status("Signed out.");
   }catch(error){
     if(generation!==sessionGeneration)return;
     status("Your private records are hidden, but sign-out could not be confirmed. Retry sign out before leaving this device.",true);
@@ -358,11 +374,12 @@ async function load(){
 }
 function item(x){
   const identity=releaseIdentity(x,kindLabel(x.kind));
+  const security=x.kind==="document"?documentAvailability(x):null,description="released-document-status-"+x.id;
   return '<article class="release-row"><div class="release-marker">'+escape(identity.marker)+'</div><div>'+(identity.matter?'<p class="matter-label">'+escape(identity.matter)+'</p>':'')+'<h3>'+escape(identity.heading)+'</h3>'+
     (x.date?'<p class="date">'+escape(fmtDate(x.date))+'</p>':"")+'<p class="release-body">'+escape(x.body)+'</p>'+
     (x.kind==="fee"&&Array.isArray(x.rows)?'<dl class="fee-lines">'+x.rows.map(r=>'<div><dt>'+escape(r.category)+'</dt><dd>'+escape(peso(r.centavos))+'</dd></div>').join("")+'</dl>':"")+
     '<div class="release-foot"><small>Released '+escape(fmtDate(x.created_at))+'</small>'+
-    (x.kind==="document"?'<button type="button" class="secondary" data-op="download" data-id="'+escape(x.id)+'">Download document</button>':"")+'</div></div></article>';
+    (security?(security.canDownload?'<button type="button" class="secondary" data-op="download" data-id="'+escape(x.id)+'">Download document</button>':'<button type="button" class="secondary" disabled aria-disabled="true" aria-describedby="'+escape(description)+'">Download document</button>'):"")+'</div>'+(security&&!security.canDownload?'<p id="'+escape(description)+'" class="office-form-note">'+escape(security.label)+'. '+escape(security.message)+'</p>':"")+'</div></article>';
 }
 async function records(token=++epoch){
   if(state?.state!=="ready")return;
@@ -371,6 +388,29 @@ async function records(token=++epoch){
   if(route==="account"){officeData=null;content.innerHTML=accountPage(state.account,author()?"office":"client");return;}
   if(accessRoutes.has(route)){await loadAccessFlow(token);return;}
   content.innerHTML=intro("",isOffice?officeTitles[route]:managing?"Client releases":"Your matter updates","")+notice()+'<div class="records-loading" role="status"><span class="loading-line"></span><span class="loading-line short"></span><p>Retrieving your records…</p></div>';
+  const practiceScope=scope,chosen=selected(),generation=sessionGeneration;
+  const current=()=>token===epoch && generation===sessionGeneration && practiceScope===scope && state?.state==="ready" && author();
+  const safeRequest=async(op,payload,signal)=>{
+    if(!current())throw Error("Open the current matter again.");
+    try{
+      const response=await request(op,{...payload,scope:practiceScope},signal);
+      if(!current())throw Error("Your workspace changed.");
+      return response;
+    }catch(error){
+      if(current()&&error.status===401)signedOut("Your session ended. Sign in to check saved work.");
+      throw error;
+    }
+  };
+  const call=async(group,action,payload,signal)=>(await safeRequest("office."+group,{action,payload},signal)).result;
+  if(isOffice&&["decisions","assignments","preparation"].includes(route)){
+    if(!state.matterReview)throw Error("Matter review is not enabled for this deployment.");
+    officeData=null;
+    const root=document.createElement("div");content.replaceChildren(root);
+    const refresh=async()=>{if(current())await records().catch(err=>{if(state?.state==="ready"&&scope===practiceScope&&generation===sessionGeneration&&route===view()&&chosen===selected())errorScreen(err.message);});};
+    const {mountReview}=await import("./portal-review.js");
+    if(current())await mountReview(root,{route,caseId:chosen,part:location.hash.split("/")[2]||"",scope:practiceScope,request:safeRequest,current,refresh,call,notice:notice()+'<div class="rv-tools"><button type="button" data-op="refresh" class="text-button">Refresh records</button><output id="portal-message" role="status"></output></div>'});
+    return;
+  }
   if(isOffice){
     const {result}=await request(route==="matter"?"office.detail":"office",{scope,...(route==="matter"?{id:selected()}: {})});if(token!==epoch)return;
     officeData=normalizeOffice(result);
@@ -378,7 +418,19 @@ async function records(token=++epoch){
       try{const invites=await request("invitation.list",{scope,caseId:selected()});if(token!==epoch)return;officeData.invitations=Array.isArray(invites.result)?invites.result:[];}
       catch(error){if(token!==epoch)return;officeData.invitationError=error.message;}
     }
-    content.innerHTML=renderOffice(officeData,route,selected(),notice());return;
+    content.innerHTML=renderOffice(officeData,route,selected(),notice());
+    if(state.matterReview===true&&(route==="office"||route==="matter"&&officeData.cases[0]?.stage==="engaged")){
+      const panel=document.createElement("section");panel.className="rv-desk";panel.setAttribute("aria-label","Review and follow-through");
+      const position=content.querySelector(".desk-overview,.matter-summary");if(position)position.before(panel);else content.append(panel);
+      if(route==="matter"){
+        const id=encodeURIComponent(officeData.cases[0].id);
+        panel.innerHTML='<nav class="rv-tabs"><a href="#decisions/'+id+'/new">Review new order</a><a href="#decisions/'+id+'">Change history</a><a href="#assignments/'+id+'">Team & tasks</a><a href="#preparation/'+id+'">Research & drafts</a></nav>';
+      }else{
+        const {deskReview}=await import("./portal-review.js");
+        if(current())await deskReview(panel,{call,current});
+      }
+    }
+    return;
   }
   if(managing){
     const [releases,office]=await Promise.all([request("author",{scope}),request(selected()?"office.detail":"office",{scope,...(selected()?{id:selected()}: {})})]);
@@ -401,7 +453,7 @@ function renderClient(){
   content.innerHTML='<div class="client-heading">'+intro("YOUR PRIVATE PORTAL","Your matter updates","Updates and documents shared by your counsel.")+refreshButton()+'</div>'+notice()+
     (next?'<section class="next-date"><div><p class="eyebrow">NEXT CONFIRMED DATE</p><h2>'+escape(fmtDate(next.date))+'</h2><p class="next-date-matter">'+escape(next.matterLabel)+'</p></div><div><h3>'+escape(next.title)+'</h3><p>'+escape(next.body)+'</p></div></section>':"")+
     '<section class="client-records"><div class="section-head"><div><p class="eyebrow">FROM YOUR COUNSEL</p><h2>Shared with you</h2></div><span class="record-count">'+rows.length+' '+(rows.length===1?'record':'records')+'</span></div>'+
-    (rows.length?'<div class="client-filters" aria-label="Filter released records">'+tab("all","All records",rows.filter(x=>x!==next).length)+tab("updates","Updates",updates.length)+tab("documents","Documents",documents.length)+'</div>':"")+
+    (rows.length?'<div class="client-filters" aria-label="Filter released records">'+tab("all","All records",rows.length)+tab("updates","Updates",updates.length)+tab("documents","Documents",documents.length)+'</div>':"")+
     '<div class="release-list">'+(list.length?list.map(item).join(""):'<div class="client-empty"><span class="empty-rule" aria-hidden="true"></span><h3>'+(!rows.length?'No updates shared yet.':clientFilter==='all'?'Everything shared is above.':clientFilter==='documents'?'No documents have been released.':'No updates in this view.')+'</h3><p>'+(!rows.length?'Your approved updates, dates, and documents will appear here when counsel shares them.':clientFilter==='all'?'Any further updates and documents will appear here when counsel releases them.':'Choose All records to see the other records shared with you.')+'</p></div>')+'</div></section><p class="client-privacy">Only records approved for your account appear here.</p><output id="portal-message" role="status"></output>';
 }
 
@@ -428,14 +480,14 @@ function fields(){
   const caption=el("release-recipient");if(caption)caption.textContent=r?"Authorized recipient: "+r.name:"Choose a matter with an authorized recipient.";
   const work=officeData?.work.filter(x=>x.case_id===c?.id&&x.state==="confirmed"&&x.kind!=="task")||[];
   const files=officeData?.files.filter(x=>x.case_id===c?.id)||[];
-  box.innerHTML=kind==="milestone"?'<label>Confirmed docket item<select aria-label="Confirmed docket item" name="workId" required><option value="">Choose confirmed date</option>'+work.map(w=>'<option value="'+escape(w.id)+'">'+escape(fmtDate(w.due)+" · "+w.label)+'</option>').join("")+'</select></label>':kind==="fee"?'<label>Approved amount (PHP)<input name="amount" inputmode="decimal" pattern="[0-9]+(\\.[0-9]{1,2})?" required></label>':kind==="document"?'<label>Approved document text<textarea name="documentText" rows="7" maxlength="100000" required></textarea></label>':kind==="file"?'<label>Approved uploaded document<select aria-label="Approved uploaded document" name="fileId" required><option value="">Choose exact file</option>'+files.map(f=>'<option value="'+escape(f.id)+'">'+escape(f.name)+'</option>').join("")+'</select></label><p class="office-form-note">Only this immutable file is released, not the matter folder or any private notes.</p>':"";
+  box.innerHTML=kind==="milestone"?'<label>Confirmed docket item<select aria-label="Confirmed docket item" name="workId" required><option value="">Choose confirmed date</option>'+work.map(w=>'<option value="'+escape(w.id)+'">'+escape(fmtDate(w.due)+" · "+w.label)+'</option>').join("")+'</select></label>':kind==="fee"?'<label>Approved amount (PHP)<input name="amount" inputmode="decimal" pattern="[0-9]+(\\.[0-9]{1,2})?" required></label>':kind==="document"?'<label>Approved document text<textarea name="documentText" rows="7" maxlength="100000" required></textarea></label>':kind==="file"?'<label>Approved uploaded document<select aria-label="Approved uploaded document" name="fileId" required><option value="">Choose exact file</option>'+fileReleaseOptions(files)+'</select></label><p class="office-form-note">Only this immutable file is released, not the matter folder or any private notes. Files awaiting a security check remain unavailable. Refresh your records to check their status.</p>':"";
 }
 document.addEventListener("change",e=>{if(["release-kind","release-case"].includes(e.target.id))fields();});
 el("workspace-scope").addEventListener("change",async e=>{
   const chooser=e.target;
   if(busy||state?.state!=="ready"){chooser.value=scope;return;}
   const wanted=state.memberships.find(m=>m.scope===chooser.value&&["live","review"].includes(m.scope));
-  if(!wanted||wanted.scope===scope){chooser.value=scope;return;}
+  if(!wanted||wanted.scope===scope||!canLeaveReview()){chooser.value=scope;return;}
   const operationSession=sessionGeneration;
   busy=true;chooser.disabled=true;
   closePracticeNav();closeOffice();
@@ -468,7 +520,7 @@ el("office-form").addEventListener("submit",async e=>{
   const submit=el("office-submit"),error=el("office-error");submit.disabled=true;error.textContent="Saving…";
   const operationSession=sessionGeneration;
   const form=officeForm,payload=Object.fromEntries(new FormData(e.target)),formScope=scope;
-  let formEpoch=epoch;
+  let formEpoch=epoch,uploadResult=null;
   try{
     if(form.action==="invitation.create"){
       const {result}=await request("invitation.create",{scope:formScope,caseId:payload.caseId,email:payload.email,requestId:payload.id,confirmed:e.target.elements.confirmed.checked});
@@ -491,7 +543,7 @@ el("office-form").addEventListener("submit",async e=>{
       closeOffice();status("Encrypted recovery copy downloaded. Keep its passphrase separately.");return;
     }else if(form.action==="file.add"){
       const active={kind:"upload",cancelled:false};transfer=active;
-      await uploadDocument({file:payload.file,id:payload.id,caseId:payload.caseId,scope:formScope,request,shouldCancel:()=>active.cancelled||epoch!==formEpoch,onProgress:progress=>{
+      uploadResult=await uploadDocument({file:payload.file,id:payload.id,caseId:payload.caseId,scope:formScope,request,shouldCancel:()=>active.cancelled||epoch!==formEpoch,onProgress:progress=>{
         if(epoch!==formEpoch)return;
         error.textContent=progress.phase+" · "+Math.round(progress.done/progress.total*100)+"%";
         const meter=el("document-transfer-progress");if(meter){meter.hidden=false;meter.max=progress.total;meter.value=progress.done;}
@@ -499,7 +551,7 @@ el("office-form").addEventListener("submit",async e=>{
     }else await request(form.resource?"office.resource":"office.action",{scope:formScope,action:form.action,payload});
     if(epoch===formEpoch){
       closeOffice();formEpoch=++epoch;await records(formEpoch);
-      if(epoch===formEpoch)status(form.action==="file.add"?"Document saved and verified.":"Record saved.");
+      if(epoch===formEpoch)status(form.action==="file.add"?documentUploadMessage(uploadResult):"Record saved.");
     }
   }catch(err){
     if(epoch!==formEpoch)return;
@@ -670,6 +722,7 @@ document.addEventListener("click",async e=>{
   const b=e.target.closest("[data-op],#logout");if(!b)return;
   const op=b.id==="logout"?"logout":b.dataset.op;
   if(op==="logout"){await logoutSession();return;}
+  if(op==="refresh"&&!canLeaveReview())return;
   if(busy)return;
   const operationSession=sessionGeneration;
   busy=true;b.disabled=true;
@@ -731,7 +784,21 @@ else if(op==="download"||op==="office-download"){
 document.querySelector(".skip").addEventListener("click",event=>{
   event.preventDefault();el("portal-main").focus({preventScroll:true});el("portal-main").scrollIntoView({block:"start"});
 });
-window.addEventListener("hashchange",async()=>{
+// Never retain a private draft on disk or hold a session open on an authentication change.
+const hasUnsavedReview=()=>state?.state==="ready"&&content.querySelector('.rv [data-unsaved="true"]');
+function canLeaveReview(){
+  if(!hasUnsavedReview())return true;
+  return window.confirm("Leave this page and discard unsaved changes?");
+}
+window.addEventListener("beforeunload",event=>{
+  if(hasUnsavedReview()){event.preventDefault();event.returnValue="";}
+});
+window.addEventListener("hashchange",async(event)=>{
+  if(!accessRoutes.has(view())&&!canLeaveReview()){
+    const previous=new URL(event.oldURL);
+    history.replaceState(null,"",previous.pathname+previous.search+previous.hash);
+    return;
+  }
   consumeInvitationLink();
   const navigationEpoch=++epoch;
   if(state?.state==="mfa_required"){nav();if(!el("mfa-heading"))renderMfa();return;}

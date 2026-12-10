@@ -18,7 +18,10 @@
     "pg": "8.23.1"
   },
   "devDependencies": {
+    "@tesseract.js-data/eng": "1.0.0",
     "esbuild": "0.28.2",
-    "prettier": "3.10.2"
+    "pdfjs-dist": "6.5.438",
+    "prettier": "3.10.2",
+    "tesseract.js-core": "7.0.0"
   }
 }

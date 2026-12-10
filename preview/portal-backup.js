@@ -1,4 +1,4 @@
-import { downloadDocument, DOCUMENT_CHUNK_BYTES, MAX_DOCUMENT_BYTES } from "./portal-transfer.js";
+import { downloadDocument, assertDocumentAvailable, DOCUMENT_CHUNK_BYTES, MAX_DOCUMENT_BYTES } from "./portal-transfer.js";
 
 // A passphrase never leaves this module. Metadata and every original are
 // authenticated separately; one original at a time is held in plaintext.
@@ -39,8 +39,146 @@ export function validateRecoveryPassphrase(passphrase) {
     throw Error("Use a recovery passphrase of 12 to 1,024 characters. Leading and trailing spaces do not count toward the minimum.");
 }
 
+// Both extension versions are sealed in the same AES-GCM metadata record. Only the
+// fixed evidence projection can enter a recovery copy. No live grant is copied.
+const reviewColumns = {
+  matter_changes: "id scope owner_id case_id file_id file_hash locator passage uncertainty work_id prior_date proposed_date accepted_date previous_summary proposed_summary accepted_summary prior_source frame status version rationale task_id created_at decided_at",
+  matter_findings: "id scope owner_id case_id change_id kind target label excerpt reason resolution resolved_at replacement",
+  matter_links: "scope owner_id case_id work_id kind target",
+  matter_log: "scope owner_id case_id request_id command fingerprint result recorded_at",
+  research_items: "id scope owner_id origin_case kind title locator url body created_at retired_at",
+  team_tasks: "id scope owner_id case_id assignee_id label due state report feedback version created_at updated_at",
+  team_events: "id scope owner_id case_id actor_id action target_id version detail created_at",
+};
+const reviewAdditions = {
+  matter_changes: "source_channel received_on source_version supersedes deferrals",
+  matter_findings: "connection source",
+};
+function validateReviewHistory(snapshot) {
+  const history = snapshot.reviewHistory, names = Object.keys(reviewColumns);
+  need(keys(history, ["version", "counts", ...names]) && [1, 2].includes(history.version) && keys(history.counts, names));
+  let total = 0;
+  for (const name of names) {
+    const rows = history[name], columns = reviewColumns[name].split(" ");
+    if (history.version === 2 && reviewAdditions[name]) columns.push(...reviewAdditions[name].split(" "));
+    need(Array.isArray(rows) && rows.length === history.counts[name]);
+    total += rows.length;
+    need(total <= 4096);
+    const seen = new Set();
+    for (const row of rows) {
+      need(keys(row, columns) && row.scope === snapshot.scope && row.owner_id === snapshot.ownerId);
+      need((name === "research_items" ? row.origin_case : row.case_id) === snapshot.case.id);
+      let identity = name === "matter_log" ? row.request_id : row.id;
+      if (name === "matter_links") {
+        need(id(row.work_id) && id(row.target) && typeof row.kind === "string");
+        identity = JSON.stringify([row.work_id, row.kind, row.target]);
+      } else need(name === "team_events" ? longId(identity) : id(identity));
+      need(!seen.has(identity)); seen.add(identity);
+      if (Object.hasOwn(row, "created_at")) need(date(row.created_at));
+    }
+  }
+  need(total === snapshot.counts.reviewRows);
+  const ids = list => new Set(list.map(row => row.id));
+  const work = ids(snapshot.work), tasks = ids(history.team_tasks), changes = ids(history.matter_changes);
+  const docketTasks = ids(snapshot.work.filter(item => item.kind === "task"));
+  const docketDates = ids(snapshot.work.filter(item => item.kind !== "task"));
+  const files = new Map(snapshot.files.map(file => [file.id, file.sha256]));
+  const records = new Map(snapshot.entries.map(entry => [entry.id, entry.kind]));
+  const releases = ids(snapshot.releases);
+  const decisions = new Map(history.matter_changes.map(change => [change.id, change]));
+  const replaced = new Set(), deferralCounts = new Map();
+  for (const row of history.matter_changes) {
+    need(id(row.file_id) && files.get(row.file_id) === row.file_hash && digestPattern.test(row.file_hash));
+    need(nullable(row.work_id, ref => work.has(ref)) && nullable(row.task_id, ref => tasks.has(ref)));
+    need(["pending", "accepted", "corrected", "rejected"].includes(row.status) && Number.isSafeInteger(row.version) && row.version > 0);
+    need(nullable(row.decided_at, date) && typeof row.locator === "string" && typeof row.passage === "string");
+    if (history.version === 2) {
+      need(["upload", "email", "hand", "other"].includes(row.source_channel));
+      need(nullable(row.received_on, d => date(d) && /^\d{4}-\d{2}-\d{2}$/.test(d)
+        && new Date(d).toISOString().slice(0, 10) === d));
+      need(nullable(row.source_version, x => str(x, 1, 240) && !/[\x00-\x1f\x7f]/.test(x)));
+      need(Array.isArray(row.deferrals) && row.deferrals.length < row.version);
+      for (const pause of row.deferrals) need(keys(pause, ["at", "reason"]) && date(pause.at) && str(pause.reason, 1, 3000));
+      deferralCounts.set(row.id, row.deferrals.length);
+      if (row.supersedes !== null) {
+        const old = decisions.get(row.supersedes);
+        need(old && old.id !== row.id && ["accepted", "corrected"].includes(old.status)
+          && old.work_id === row.work_id && old.accepted_date === row.prior_date);
+        if (["accepted", "corrected"].includes(row.status)) {
+          need(!replaced.has(old.id));
+          replaced.add(old.id);
+        }
+      }
+    }
+  }
+  // A successor may be referenced only in this matter. Reject cycles even
+  // when they would appear syntactically valid for repeated non-date changes.
+  if (history.version === 2) {
+    const verified = new Set();
+    for (const row of decisions.values()) {
+      const path = new Set();
+      for (let node = row; node && !verified.has(node.id); node = decisions.get(node.supersedes)) {
+        need(!path.has(node.id)); path.add(node.id);
+      }
+      for (const key of path) verified.add(key);
+    }
+  }
+  for (const row of [...history.matter_links, ...history.matter_findings]) {
+    if (Object.hasOwn(row, "change_id")) {
+      need(changes.has(row.change_id) && nullable(row.resolved_at, date));
+      if (history.version === 2) {
+        need(["explicit", "inferred", "uncertain"].includes(row.connection) && str(row.source, 0, 720)
+          && decisions.get(row.change_id).passage.includes(row.source));
+        if (row.connection === "inferred") need(row.source.trim() && typeof row.excerpt === "string" && row.excerpt.trim());
+      }
+      need(nullable(row.replacement, ref => ["draft", "note"].includes(row.kind) && records.get(ref) === row.kind));
+    } else need(work.has(row.work_id));
+    const target = row.target;
+    need(id(target) && (row.kind === "brief" ? target === snapshot.case.id
+      : row.kind === "release" ? releases.has(target)
+      : ["note", "draft"].includes(row.kind) ? records.get(target) === row.kind
+      : row.kind === "task" ? docketTasks.has(target) || tasks.has(target)
+      : row.kind === "date" && docketDates.has(target)));
+  }
+  const findings = ids(history.matter_findings);
+  for (const row of history.matter_log) {
+    const r = row.result;
+    need(date(row.recorded_at) && digestPattern.test(row.fingerprint) && object(r));
+    if (row.command === "link" || row.command === "unlink") {
+      need(keys(r, ["id", "action", "target", "kind"]) && work.has(r.id) && r.action === row.command && id(r.target) && typeof r.kind === "string");
+    } else if (row.command === "propose") {
+      need(keys(r, ["id", "status"]) && changes.has(r.id) && r.status === "pending");
+    } else if (row.command === "publish") {
+      need(keys(r, ["id","changeId"]) && releases.has(r.id) && changes.has(r.changeId));
+    } else if (row.command === "decide") {
+      need(keys(r, ["id", "status", "taskId"]) && changes.has(r.id));
+      if (r.status === "deferred") {
+        need(history.version === 2 && r.taskId === null && deferralCounts.get(r.id) > 0);
+        deferralCounts.set(r.id, deferralCounts.get(r.id) - 1);
+      } else {
+        need(["accepted", "corrected", "rejected"].includes(r.status));
+        need(r.status === "rejected" ? r.taskId === null : tasks.has(r.taskId));
+      }
+    } else {
+      need(row.command === "resolve" && keys(r, ["id", "findingId", "replacement", "resolution"]) && changes.has(r.id));
+      need(findings.has(r.findingId) && nullable(r.replacement, ref => records.has(ref)) && typeof r.resolution === "string");
+    }
+  }
+  for (const count of deferralCounts.values()) need(count === 0);
+  for (const row of history.research_items)
+    need(["matter", "authority", "template"].includes(row.kind) && nullable(row.retired_at, date) && typeof row.body === "string");
+  for (const row of history.team_tasks)
+    need(id(row.assignee_id) && ["assigned", "acknowledged", "reported", "closed"].includes(row.state)
+      && Number.isSafeInteger(row.version) && row.version > 0 && date(row.updated_at));
+  for (const row of history.team_events)
+    need(id(row.actor_id) && id(row.target_id) && object(row.detail) &&
+      Object.entries(row.detail).every(([key, value]) => ["memberId", "role", "note", "assigneeId"].includes(key)
+        && nullable(value, text => typeof text === "string")));
+}
+
 export function validateRecoverySnapshot(snapshot) {
-  need(keys(snapshot, ["schemaVersion", "kind", "exportedAt", "scope", "ownerId", "case", ...collections, "exclusions", "counts"]));
+  const extended = object(snapshot) && Object.hasOwn(snapshot, "reviewHistory");
+  need(keys(snapshot, ["schemaVersion", "kind", "exportedAt", "scope", "ownerId", "case", ...collections, "exclusions", "counts", ...(extended ? ["reviewHistory"] : [])]));
   need(snapshot.schemaVersion === 1 && snapshot.kind === "calibugan-matter-recovery" && date(snapshot.exportedAt));
   need(["review", "live"].includes(snapshot.scope) && id(snapshot.ownerId));
   need(JSON.stringify(snapshot.exclusions) === JSON.stringify(exclusions));
@@ -91,10 +229,11 @@ export function validateRecoverySnapshot(snapshot) {
   const releaseIds = new Set(snapshot.releases.map(r => r.id));
   for (const a of snapshot.releaseAudit)
     need(releaseIds.has(a.release_id) && id(a.actor_id) && ["release.approved", "release.revoked"].includes(a.event) && date(a.happened_at));
-  need(snapshot.files.length <= 2048 && keys(snapshot.counts, ["cases", ...collections, "fileBytes"]));
+  need(snapshot.files.length <= 2048 && keys(snapshot.counts, ["cases", ...collections, "fileBytes", ...(extended ? ["reviewRows"] : [])]));
   need(snapshot.counts.cases === 1 && collections.every(name => snapshot.counts[name] === snapshot[name].length));
   const fileBytes = snapshot.files.reduce((sum, f) => sum + f.bytes, 0);
   need(fileBytes <= FILE_LIMIT && snapshot.counts.fileBytes === fileBytes);
+  if (extended) validateReviewHistory(snapshot);
   return snapshot;
 }
 
@@ -120,6 +259,17 @@ function cipherOptions(prefix, header, index) {
 export async function createRecoveryCopy({ scope, id: matterId, passphrase, request, onProgress = () => {}, shouldCancel = () => false }) {
   validateRecoveryPassphrase(passphrase); checkCancel(shouldCancel);
   if (!["live", "review"].includes(scope) || !id(matterId) || typeof request !== "function") throw invalid();
+  // One unavailable original blocks the whole archive, including a change in
+  // availability after export. Never omit a file or return an encrypted subset.
+  const originalRequest = request;
+  request = async (...args) => {
+    try { return await originalRequest(...args); }
+    catch (error) {
+      if (["PDS01", "PDS02", "DOCUMENT_SECURITY_PENDING", "DOCUMENT_INTEGRITY_BLOCKED", "document_unavailable"].includes(error.code))
+        throw Object.assign(new Error("A complete recovery copy is unavailable. " + error.message + " No partial copy was created."), { code: error.code, status: error.status });
+      throw error;
+    }
+  };
   onProgress({ phase: "Preparing complete matter records", done: 0, total: 1 });
   const response = await request("office.export", { scope, id: matterId }); checkCancel(shouldCancel);
   const snapshot = validateRecoverySnapshot(response?.result);
@@ -138,6 +288,7 @@ export async function createRecoveryCopy({ scope, id: matterId, passphrase, requ
   for (const file of snapshot.files) {
     checkCancel(shouldCancel);
     const { result: descriptor } = await request("office.file", { scope, id: file.id }); checkCancel(shouldCancel);
+    assertDocumentAvailable(descriptor, "recovery");
     need(descriptor?.name === file.name && descriptor.mime === file.mime && (descriptor.transfer === "chunks") === (file.storage === "chunks"));
     const original = await downloadDocument({ descriptor, op: "office.file.part", scope, id: file.id, request, shouldCancel,
       onProgress: value => onProgress({ phase: "Gathering original documents", done: done + value.done, total: snapshot.counts.fileBytes }) });

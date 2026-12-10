@@ -1,8 +1,8 @@
 import {fileRows,linkRows,activityRows,workspaceTools,searchForm,size} from "./portal-resources.js?v=24";
 import {refreshButton} from "./portal-ui.js?v=24";
 // Authenticated office UI. All records and mutations come from the scoped server API.
-export const officeRoutes = new Set(["office","intake","matters","matter","docket","documents","billing","workspace"]);
-export const officeTitles = {office:"Desk",intake:"Intake",matters:"Matters",matter:"Matter file",docket:"Docket",documents:"Documents & notes",billing:"Billing",workspace:"Google links"};
+export const officeRoutes = new Set(["decisions","preparation","assignments","office","intake","matters","matter","docket","documents","billing","workspace"]);
+export const officeTitles = {decisions:"Matter review",preparation:"Research & drafts",assignments:"Assignments",office:"Desk",intake:"Intake",matters:"Matters",matter:"Matter file",docket:"Docket",documents:"Documents & notes",billing:"Billing",workspace:"Google links"};
 const e=v=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
 const date=v=>{if(!v)return "No date";const x=new Date(v.length===10?v+"T12:00:00Z":v);return Number.isFinite(+x)?new Intl.DateTimeFormat("en-PH",{month:"short",day:"numeric",year:"numeric",timeZone:"Asia/Manila"}).format(x):"No date";};
 const pesos=n=>new Intl.NumberFormat("en-PH",{style:"currency",currency:"PHP"}).format(Number(n||0)/100);

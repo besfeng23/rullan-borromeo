@@ -4,6 +4,16 @@ Calibugan provides a public attorney profile and an authenticated attorney and c
 
 A separate **fictional browser reference** retains the original sample workflows. Its local records are not uploaded to the private portal. Use fictional details only in that reference and in the authenticated Review workspace.
 
+## Source and release identity
+
+The application source is on [`calibugan/private-chambers`](https://github.com/besfeng23/Calibugan/tree/calibugan/private-chambers) in `besfeng23/Calibugan` (repository ID `1487397833`). A download of the default `main` branch can contain only the placeholder README. Select the application branch when inspecting or exporting the working product. The default-branch setting is a repository operation and is not changed by this source file.
+
+The 9 December client-readiness candidate adds private object storage, quarantine and a narrowly scoped ClamAV worker behind a disabled activation gate. It retains the existing file IDs, records, releases, one-MiB transfer API and encrypted recovery format. The application can stage this source without moving existing data or enabling a scanner. Read [private object documents](docs/PRIVATE-OBJECT-DOCUMENTS.md) and the [delivery record](docs/CLIENT-READINESS-DELIVERY.md) before activation. Source implementation and local verification do not establish a production deployment. This candidate incorporates the exact source tree of the required-authenticator release deployed on 9 December; combined local checks do not establish publication of these document changes.
+
+## Matter review candidate
+
+[Changes requiring counsel’s review](docs/MATTER-REVIEW.md) covers the decision queue, verified originals, impact checks, delegated work, private drafting and separately approved client releases. New commands are staged with database lockdown and a server-side feature switch. Existing access does not enroll a new firm. See the [email readiness checks](docs/EMAIL-READINESS.md) and [pilot evaluation](docs/PILOT-EVALUATION.md) for the remaining operational proof.
+
 ## Open the workspace
 
 - `/product` · **Product overview.** A public explanation of the matter workflow, controlled client releases, supported capabilities and current access boundaries. Illustrations use fictional details; the page does not access account or practice data.
@@ -17,7 +27,7 @@ A separate **fictional browser reference** retains the original sample workflows
 
 The portal offers only the workspaces returned by the authenticated account's memberships. **Live practice** requires expressly approved live membership; **Review workspace** contains fictional records. Attorney and client access are distinct permissions, even when both are approved for one account. This documentation describes supported behavior, not a claim that any account grant or deployment has already been applied.
 
-Private intake is an attorney operation: an authorized author can record an inquiry before a client account is bound, then make separate conflict and engagement decisions. An exact-email, expiring invitation can then enroll a verified client for that matter with explicit acceptance. Public consultation requests use the separate capability-gated submission service; they never create client access or appointments. Google file references open under Google's existing permissions; saving a link does not connect or synchronize a Google account.
+Private intake is an attorney operation: an authorized author can record an inquiry, or review a request from the separate public consultation endpoint, before a client account is bound. Conflict and engagement decisions remain separate. An exact-email, expiring invitation can enroll a verified client for that matter with explicit acceptance when email delivery is operational. None of these actions books an appointment. Google file references open under Google's existing permissions; saving a link does not connect or synchronize a Google account.
 
 Private documents support bounded, resumable 25 MiB transfers and current-authorization checks on each downloaded part. An owner can download an encrypted recovery copy of one selected matter; its passphrase remains on the device. These capabilities retain original records and require separately approved releases before clients can see them.
 
@@ -70,4 +80,6 @@ Source lineage: private `besfeng23/Calibugan`, base commit `5559d14d01eecb848bad
 - `scripts/browser-check.mjs`: browser acceptance against the built preview on localhost. The workflow pins Playwright 1.58.2. To run locally, install the QA tool without changing the source lockfile, run `npx playwright install chromium`, start the server, then run `node scripts/browser-check.mjs`. The optional `CALIBUGAN_CHROMIUM` value chooses an existing Chromium executable.
 - `scripts/portal-completion-browser.mjs`: focused invitation, recovery, account, document-transfer and recovery-copy acceptance using controlled transport. CI executes it in Chromium and WebKit at phone and desktop sizes. This does not constitute actual email delivery or a physical-device test.
 - `scripts/portal-mfa-browser.mjs`: authenticator setup, existing-factor challenges, interrupted setup, failed codes, cancellation, cross-tab clearing and responsive access gating using simulated provider responses. Production enforcement also requires the additive authenticator database migration and current provider settings.
-- Source changes and local or simulated checks do not prove applied memberships, a deployment, actual provider verification or attorney acceptance. Those require separate evidence for the exact account, environment and release. Payment collection and appointment booking are not implemented by these portal routes.
+- `scripts/document-quarantine-ui-browser.mjs`: synthetic attorney/client-only upload, pending-check, explicit release, download, revocation and encrypted recovery at phone and desktop sizes. Its report identifies intercepted API evidence; the actual database and scanner have separate tests.
+- `services/document-scanner/src/verify-clamd.mjs`: a real-daemon acceptance probe for current definitions, a clean sample, the harmless EICAR antivirus test and an optional encrypted PDF. It does not, by itself, establish hosted Storage or deployment readiness.
+- Source changes and local or simulated checks do not prove applied memberships, a deployment, real account-email delivery or attorney acceptance. Those require separate evidence for the exact account, environment and release. No payment collection or appointment-booking service is implemented by these portal routes.

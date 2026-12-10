@@ -1,8 +1,11 @@
-import { authService, hasMfa, mfaState, requireMfa, signInState } from "./portal-session.mjs";
+import { matterCommand } from "./matter-review.mjs";
+import { authService, readSession, hasMfa, mfaState, requireMfa, signInState } from "./portal-session.mjs";
 import { DOCUMENT_OPERATIONS,documentAction,documentError,isChunkedDocument } from "./portal-documents.mjs";
 import { onboardingOperations,createPortalOnboarding,clearOnboardingCookies } from "./portal-onboarding.mjs";
 import { recoveryExport,recoveryError } from "./portal-recovery-bundle.mjs";
 import { googleReference } from "../preview/ui/google-links.js";
+import { createPrivateDocumentStore } from "./private-document-store.mjs";
+import { createHash } from "node:crypto";
 import { Problem, requireThat, providerJson, value, uuid } from "./common.mjs";
 
 const authorRoles = new Set(["review_operator", "attorney"]);
@@ -30,14 +33,16 @@ const centavos = v => {
   requireThat(Number.isSafeInteger(n)&&n>0,400,"Enter a positive amount.");
   return n;
 };
-export function createPortalService(cfg, { auth = authService(cfg), provider = providerJson } = {}) {
+export function createPortalService(cfg, { auth = authService(cfg), provider = providerJson, documentStore, assistanceEnv=process.env, sendModel=globalThis.fetch } = {}) {
   const onboarding=createPortalOnboarding(cfg,{auth,provider});
+  const privateStore=()=>documentStore||(cfg.documentGateway?(documentStore=createPrivateDocumentStore(cfg,{provider})):null);
   async function rpc(user, name, args = {}) {
     const result = await provider(cfg.authUrl + "/rest/v1/rpc/calibugan_portal_" + name, {
       method:"POST",
       headers:{apikey:cfg.authKey, Authorization:"Bearer "+user.access,"Content-Type":"application/json"},
       body:JSON.stringify(args)
     });
+    if(!result.ok&&result.data?.code==="PRV01")throw new Problem(409,"Complete the outstanding decisions, checks and assignments before closing this matter.");
     if(!result.ok){const issue=documentError(result.data?.code)||recoveryError(result.data?.code);if(issue)throw issue;}
     const conflict=["23505","40001"].includes(result.data?.code);
     requireThat(result.ok,conflict?409:[401,403].includes(result.status)?403:result.status===400?400:503,
@@ -68,7 +73,7 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
       const memberships=await rpc(user,"access");
       requireThat(Array.isArray(memberships)&&memberships.length,403,"No approved practice access.");
       const name=user.displayName||memberships.find(m=>typeof m?.name==="string"&&m.name.trim())?.name.trim()||user.email;
-      return {state:"ready",account:{email:user.email,name},memberships};
+      return {state:"ready",...(cfg.matterReview===true?{matterReview:true}:{}),account:{email:user.email,name},memberships};
     }
     if(op==="auth.password"){
       const result=await auth.action(req,op,b);
@@ -79,13 +84,16 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
     }
     if(op==="auth.logout"||op==="auth.mfa.cancel"){
       // Clear this application's session even if the identity provider is unavailable.
-      try { await onboarding.revokeProof(req); } catch {}
-      try {
+      const endSession=async()=>{
+        if(!readSession(req.headers.get("cookie")))return true;
         const user=await auth.identify(req);
-        await provider(cfg.authUrl+"/auth/v1/logout?scope=local",{method:"POST",headers:{apikey:cfg.authKey,Authorization:"Bearer "+user.access}});
-      } catch {}
+        const ended=await provider(cfg.authUrl+"/auth/v1/logout?scope=local",{method:"POST",headers:{apikey:cfg.authKey,Authorization:"Bearer "+user.access}});
+        return ended.ok===true;
+      };
+      const revocations=await Promise.allSettled([onboarding.revokeProof(req),endSession()]);
+      const unconfirmed=revocations.some(r=>r.status!=="fulfilled"||r.value!==true);
       const result=await auth.action(req,"auth.logout",b);
-      return {...result,state:"signed_out",cookie:[result.cookie,...clearOnboardingCookies()]};
+      return {...result,state:"signed_out",...(unconfirmed?{remoteRevocation:"unconfirmed"}:{}),cookie:[result.cookie,...clearOnboardingCookies()]};
     }
     if(op==="auth.mfa.enroll"||op==="auth.mfa.verify"){
       // Enrollment approval is checked before any factor mutation. AAL1 can
@@ -98,11 +106,11 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
       requireMfa(await identity(signed));
       return {state:"signed_in",cookie:[result.cookie,...clearOnboardingCookies()]};
     }
-    requireThat(DOCUMENT_OPERATIONS.has(op)||["client","author","publish","revoke","document","office","office.action","office.detail","office.search","office.file","office.resource","office.export"].includes(op),404,"Unknown portal action.");
+    requireThat(DOCUMENT_OPERATIONS.has(op)||["office.review","office.research","office.team","client","author","publish","revoke","document","office","office.action","office.detail","office.search","office.file","office.resource","office.export"].includes(op),404,"Unknown portal action.");
     requireThat(["review","live"].includes(b.scope),400,"Select a practice.");
     const {user,membership}=await scoped(req,b.scope);
-    if(DOCUMENT_OPERATIONS.has(op))return {result:await documentAction(op,b,{membership,rpc:(name,args)=>rpc(user,name,args)})};
-    if(op==="office.export")return {result:await recoveryExport(b,{membership,rpc:(name,args)=>rpc(user,name,args)})};
+    if(DOCUMENT_OPERATIONS.has(op))return {result:await documentAction(op,b,{membership,rpc:(name,args)=>rpc(user,name,args),objectStore:privateStore()})};
+    if(op==="office.export")return {result:await recoveryExport(b,{membership,requireReviewHistory:cfg.matterReview,rpc:(name,args)=>rpc(user,name,args)})};
     if(op==="client"||op==="document"){
       const ownClientAccess=["client","review_operator"].includes(membership.role)||
         (membership.scope==="live"&&membership.role==="attorney"&&membership.client_access===true);
@@ -112,6 +120,10 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
       return {result};
     }
     requireThat(authorRoles.has(membership.role),403,"Only an authorized release manager can perform this action.");
+    if(["office.review","office.research","office.team"].includes(op)){
+      requireThat(cfg.matterReview===true,403,"Matter review is not active in this environment.");
+      return {result:await matterCommand(b,{rpc:(name,args)=>rpc(user,name,args),env:assistanceEnv,signal:req.signal,user,sendModel,reauthorize:async()=>{const fresh=await scoped(req,b.scope); requireThat(authorRoles.has(fresh.membership.role),403,"Access changed. Reopen the matter.");return fresh.user;}})};
+    }
     if(op==="author")return {result:await rpc(user,"author",{s:b.scope})};
     if(op==="office"){
       const [result,inquiries]=await Promise.all([rpc(user,"office",{s:b.scope}),rpc(user,"inquiries",{s:b.scope})]);
@@ -128,7 +140,19 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
       const p=b.payload,a=b.action;
       requireThat(p&&typeof p==="object"&&!Array.isArray(p),400,"Invalid resource.");
       const fields={caseId:uuid(p.caseId),id:uuid(p.id)};
-      if(a==="file.add")Object.assign(fields,fileData(p));
+      if(a==="file.add"){
+        Object.assign(fields,fileData(p));
+        const objectStore=privateStore(),authorizedRpc=(name,args)=>rpc(user,name,args);
+        if(objectStore&&await objectStore.enabled(authorizedRpc,b.scope)){
+          const bytes=Buffer.from(fields.base64,"base64"),context={membership,rpc:authorizedRpc,objectStore};
+          const started=await documentAction("office.upload.begin",{scope:b.scope,...fields,size:bytes.length,sha256:createHash("sha256").update(bytes).digest("hex")},context);
+          if(started.state==="complete")return {result:await objectStore.complete({rpc:authorizedRpc,scope:b.scope,id:fields.id})};
+          for(let index=0;index<Math.ceil(bytes.length/1048576);index++){
+            await documentAction("office.upload.part",{scope:b.scope,id:fields.id,index,base64:bytes.subarray(index*1048576,(index+1)*1048576).toString("base64")},context);
+          }
+          return {result:await documentAction("office.upload.complete",{scope:b.scope,id:fields.id},context)};
+        }
+      }
       else if(a==="google.add"){
         const normalized=googleReference(p.url);
         requireThat(normalized,400,"Use a supported Google Docs, Sheets, Slides or Drive link.");

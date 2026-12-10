@@ -1,0 +1,295 @@
+.matter-research {
+  container-type: inline-size;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.matter-research .rs-layout {
+  display: grid;
+  gap: 28px;
+  align-items: start;
+}
+.matter-research .rs-layout > section {
+  min-width: 0;
+}
+.matter-research h2 {
+  font:
+    450 27px/1.18 Newsreader,
+    Georgia,
+    serif;
+  letter-spacing: -0.02em;
+}
+.matter-research .rs-note,
+.matter-research [data-results] {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.matter-research h2 + .rs-note {
+  margin: 6px 0 14px;
+  max-width: 56ch;
+}
+.matter-research nav,
+.matter-research .rs-actions,
+.matter-research .rs-feedback,
+.matter-research .rs-ref {
+  display: flex;
+  gap: 2px 14px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.matter-research .rs-ref,
+.matter-research .rs-feedback {
+  justify-content: space-between;
+}
+.matter-research .rs-ref {
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.matter-research .rs-ref span {
+  flex: 1;
+  min-width: 90px;
+}
+.matter-research nav {
+  margin-bottom: 12px;
+}
+.matter-research a,
+.matter-research .rs-text,
+.matter-research summary {
+  font: 600 12px/1.5 var(--body-font);
+  color: var(--green);
+  cursor: pointer;
+  min-height: 44px;
+}
+.matter-research a,
+.matter-research .rs-text {
+  display: inline-flex;
+  align-items: center;
+}
+.matter-research .rs-text {
+  border: 0;
+  background: none;
+  padding: 0;
+  justify-self: start;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.matter-research .rs-text:hover,
+.matter-research a:hover,
+.matter-research summary:hover {
+  color: #735230;
+}
+.matter-research summary {
+  padding: 13px 0;
+}
+.matter-research .rs-add {
+  margin-top: 10px;
+  border-block: 1px solid var(--line);
+}
+.matter-research form {
+  gap: 12px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.matter-research form label {
+  min-width: 0;
+}
+.matter-research .rs-add form {
+  padding-bottom: 14px;
+}
+.matter-research .rs-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13px;
+  margin: 6px 0;
+}
+.matter-research .rs-check input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin: 1px 0;
+}
+.matter-research article {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+.matter-research article h3 {
+  margin: 4px 0;
+  color: var(--ink);
+}
+.matter-research .rs-meta {
+  color: #765735;
+  font-size: 11px;
+  font-weight: 600;
+  margin: 5px 0;
+}
+.matter-research blockquote,
+.matter-research pre {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-left: 2px solid var(--accent);
+  background: var(--soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font: 400 14px/1.65 var(--body-font);
+}
+.matter-research .rs-error {
+  color: #8c381f;
+  font-weight: 550;
+}
+.matter-research [data-draft] textarea {
+  font:
+    400 18px/1.55 Newsreader,
+    Georgia,
+    serif;
+  padding: 16px;
+}
+.matter-research output {
+  display: block;
+}
+.matter-research output:empty,
+.matter-research [data-lines]:empty {
+  display: none;
+}
+.matter-research button:disabled {
+  cursor: default;
+}
+@container (min-width:710px) {
+  .matter-research .rs-layout {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+    gap: clamp(24px, 4cqw, 48px);
+  }
+  .matter-research .rs-layout > section + section {
+    border-left: 1px solid var(--line);
+    padding-left: clamp(24px, 4cqw, 48px);
+  }
+  .matter-research [data-results] {
+    max-height: 640px;
+    overflow-y: auto;
+    padding-right: 8px;
+  }
+}
+.matter-research .rs-official {
+  margin-block: 8px 20px;
+  border-block: 1px solid var(--line);
+  padding-bottom: 6px;
+}
+.matter-research .rs-official label,
+.matter-research [data-revise] label,
+.matter-research [data-prop] label {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0;
+  font: 550 13px/1.45 var(--body-font);
+}
+.matter-research label.rs-check {
+  display: flex;
+}
+.matter-research :is(textarea, select, input:not([type="checkbox"])) {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+.matter-research [data-section-text] {
+  background: var(--soft);
+  color: var(--ink);
+  font:
+    400 17px/1.5 Newsreader,
+    Georgia,
+    serif;
+  resize: vertical;
+}
+.matter-research fieldset {
+  min-width: 0;
+  border: 1px solid var(--line);
+  margin: 10px 0;
+  padding: 12px;
+}
+.matter-research legend {
+  max-width: 100%;
+  font-weight: 600;
+  padding: 0 5px;
+}
+.matter-research [data-state],
+.matter-research [data-coverage] {
+  color: #77511f;
+}
+.matter-research
+  :is([data-book-status], [data-state], [data-coverage], [data-difference]):not(
+    :empty
+  ) {
+  margin-block: 8px 12px;
+}
+.matter-research [data-difference] p {
+  padding: 10px;
+  margin: 4px 0 10px;
+  background: var(--soft);
+  white-space: pre-wrap;
+}
+.matter-research [data-difference],
+.matter-research [data-earlier] {
+  max-height: 21rem;
+  overflow: auto;
+}
+.matter-research [hidden] {
+  display: none !important;
+}
+.matter-research [data-stop]:not([hidden]) {
+  position: sticky;
+  top: 6px;
+  z-index: 2;
+  padding: 6px 12px;
+  background: var(--soft);
+}
+.matter-research .rs-write {
+  border-block: 1px solid var(--line);
+  margin: 10px 0 14px;
+  padding-bottom: 4px;
+}
+.matter-research .rs-write[open] {
+  padding-bottom: 14px;
+}
+.matter-research .rs-write label:not(.rs-check) {
+  overflow: hidden;
+  padding-bottom: 4px;
+  grid-template-columns: minmax(0, 1fr);
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 10px 0;
+  font: 550 13px/1.45 var(--body-font);
+}
+.matter-research .rs-write select {
+  text-overflow: ellipsis;
+}
+.matter-research .rs-write button {
+  max-width: 100%;
+  white-space: normal;
+  min-height: 44px;
+}
+.matter-research .rs-write output:not(:empty),
+.matter-research .rs-write h3 {
+  margin: 12px 0 8px;
+}
+.matter-research .rs-write [data-material] {
+  max-height: 27rem;
+  overflow-y: auto;
+  margin-top: 10px;
+}
+.matter-research .rs-write [data-prose] {
+  margin-top: 10px;
+  font:
+    400 17px/1.5 Newsreader,
+    Georgia,
+    serif;
+}
+.matter-research .rs-write [data-cited] {
+  font-size: 13px;
+  margin-block: 10px;
+}
+
+.matter-research .rs-write select:focus-visible {
+  outline-offset: -3px;
+}

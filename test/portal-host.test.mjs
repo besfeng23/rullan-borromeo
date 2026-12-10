@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import handler from "../api/client-portal.mjs";
 import { portalHosts } from "../app/portal-host.mjs";
 
-const production = "calibugan-barangayoss-projects.vercel.app";
-const branch = "calibugan-git-calibugan-private-chambers-barangayoss-projects.vercel.app";
-const deployment = "calibugan-hzt9qgkxr-barangayoss-projects.vercel.app";
+const production = "calibugan.vercel.app";
+const branch = "calibugan-git-calibugan-private-chambers-mbanatao.vercel.app";
+const deployment = "calibugan-ea2d5hski-mbanatao.vercel.app";
 const envNames = [
   "VERCEL_ENV", "VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL",
   "CALIBUGAN_PORTAL_HOST", "CALIBUGAN_AUTH_URL", "CALIBUGAN_AUTH_KEY", "CALIBUGAN_SESSION_KEY",
@@ -36,8 +36,20 @@ async function request(host, { origin = "https://" + host, body = { op: "state" 
   return response;
 }
 
-test("current verified production aliases and exact Vercel deployment URLs are usable", async () => {
-  assert.deepEqual(portalHosts({ VERCEL_ENV: "production" }), [production, branch]);
+test("missing production metadata admits only the canonical portal and neither retired alias", async () => {
+  assert.deepEqual(portalHosts({ VERCEL_ENV: "production" }), [production]);
+  await withEnvironment({}, async () => {
+    assert.equal((await request(production)).statusCode, 200);
+    for (const host of [
+      "calibugan-barangayoss-projects.vercel.app",
+      "calibugan-git-calibugan-private-chambers-barangayoss-projects.vercel.app",
+      branch,
+      deployment,
+    ]) assert.equal((await request(host)).statusCode, 404, host);
+  });
+});
+
+test("exact deployment and branch URLs remain usable alongside the canonical portal", async () => {
   await withEnvironment({ VERCEL_URL: deployment, VERCEL_BRANCH_URL: branch }, async () => {
     for (const host of [production, branch, deployment]) {
       const response = await request(host);
@@ -107,7 +119,7 @@ test("password sessions remain bound to the exact alias and use secure host-only
     return Response.json(data);
   };
   try {
-    await withEnvironment({}, async () => {
+    await withEnvironment({ VERCEL_BRANCH_URL: branch }, async () => {
       const signed = await request(production, { body: { op: "auth.password", email: "approved@example.test", password: "synthetic-test-only" } });
       assert.equal(signed.statusCode, 200);
       const cookies = signed.headers["Set-Cookie"];
