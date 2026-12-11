@@ -46,6 +46,8 @@ jobs:
           CALIBUGAN_QA_BROWSER=webkit node scripts/discovery-resilience-browser.mjs || status=1
           CALIBUGAN_QA_BROWSER=chromium node scripts/discovery-plan-browser.mjs || status=1
           CALIBUGAN_QA_BROWSER=webkit node scripts/discovery-plan-browser.mjs || status=1
+          CALIBUGAN_QA_BROWSER=chromium node scripts/inventory-browser.mjs || status=1
+          CALIBUGAN_QA_BROWSER=webkit node scripts/inventory-browser.mjs || status=1
           exit "$status"
       - name: Archive private screenshots and built preview
         if: always()
