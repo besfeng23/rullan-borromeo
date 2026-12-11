@@ -20,8 +20,6 @@ test("inventory is an isolated static, non-indexed capability overview",()=>{
 });
 
 test("inventory distinguishes current access, tested changes and firm-dependent work",()=>{
-  const visibleText=html.replace(/<[^>]+>/g," ");
-  assert.doesNotMatch(visibleText,/Calibugan/i);
   const tested=html.match(/<section[^>]+id="developed"[\s\S]*?<\/section>/)?.[0];
   assert.ok(tested);
   for (const detail of ["separate environment","lawyer","paralegal","withdraw one person’s access",
@@ -32,4 +30,9 @@ test("inventory distinguishes current access, tested changes and firm-dependent 
   assert.match(html,/Consent still needs to be checked/);
   assert.match(html,/each need supporting firm records/);
   assert.match(html,/deferred to a later release/);
+});
+
+test("inventory describes the system without treating the lawyer's surname as a software brand",()=>{
+  assert.match(html, /<title>What we have built — Legal Practice Platform<\/title>/);
+  assert.doesNotMatch(html.replace("https://calibugan.vercel.app/inventory",""), /calibugan/i);
 });
