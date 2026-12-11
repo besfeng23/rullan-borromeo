@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { createPublicInquiry, normalizeInquiry, inquiryNetwork } from "../app/public-inquiry.mjs";
-import { createInquiryHandler } from "../api/public-inquiry.mjs";
+import legacyIntake, { createInquiryHandler } from "../api/public-inquiry.mjs";
+import brandedIntake from "../api/rullan-borromeo-inquiry.mjs";
 import { renderOffice, formFor, normalizeOffice } from "../preview/portal-office.js";
 
 const key=randomBytes(32).toString("base64url"),ip="192.0.2.10";
@@ -67,4 +68,64 @@ test("intake renders escaped website submissions and requires explicit import or
  const review=formFor(data,"inquiry.import",q.id);assert.equal(review.action,"inquiry.import");assert.match(review.body,/pending|conflict review/);assert.match(review.body,/unverified/);
  assert.match(formFor(data,"inquiry.dismiss",q.id).body,/Reason for closing/);
  assert.throws(()=>formFor(data,"inquiry.import",randomUUID()));
+});
+
+
+test("both deployed entry points submit only to their fixed office and reject each other's challenges", async t => {
+  const host = "consultation.example.test";
+  const env = {
+    VERCEL_ENV: "production",
+    CALIBUGAN_PORTAL_HOST: host,
+    CALIBUGAN_AUTH_URL: cfg.authUrl,
+    CALIBUGAN_AUTH_KEY: cfg.authKey,
+    CALIBUGAN_INQUIRY_KEY: key,
+  };
+  for (const [name, setting] of Object.entries(env)) {
+    const previous = process.env[name];
+    process.env[name] = setting;
+    t.after(() => {
+      if (previous === undefined) delete process.env[name];
+      else process.env[name] = previous;
+    });
+  }
+
+  let clock = 1796796000000;
+  t.mock.method(Date, "now", () => clock);
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    const rpc = new URL(url).pathname.split("/").pop();
+    const args = JSON.parse(options.body);
+    calls.push({ rpc, args });
+    const result = rpc.endsWith("_ready") ? true : { received: true, reference: "QI-ABCDEF123456" };
+    return Response.json(result);
+  });
+  const invoke = async (handler, body) => {
+    const headers = { host, origin: "https://" + host, "content-type": "application/json", "x-vercel-forwarded-for": ip };
+    const res = { setHeader() {}, end(value) { this.body = JSON.parse(value); } };
+    await handler({ method: body ? "POST" : "GET", headers, body }, res);
+    return res;
+  };
+
+  const first = await invoke(legacyIntake);
+  const second = await invoke(brandedIntake);
+  assert.equal(first.statusCode, 200);
+  assert.equal(second.statusCode, 200);
+  assert.deepEqual(calls.map(call => call.rpc), ["calibugan_public_inquiry_ready", "rullan_borromeo_public_inquiry_ready"]);
+  clock += 3000;
+  const form = { ...payload, requestId: randomUUID(), challenge: first.body.challenge };
+  assert.equal((await invoke(brandedIntake, form)).statusCode, 400);
+  assert.equal((await invoke(legacyIntake, { ...form, challenge: second.body.challenge })).statusCode, 400);
+  assert.equal(calls.length, 2);
+
+  const oldResult = await invoke(legacyIntake, form);
+  const brandedResult = await invoke(brandedIntake, { ...form, requestId: randomUUID(), challenge: second.body.challenge, owner_id: "forged" });
+  assert.deepEqual(oldResult.body, { received: true, reference: "QI-ABCDEF123456" });
+  assert.deepEqual(brandedResult.body, oldResult.body);
+  const [oldCall, brandedCall] = calls.slice(2);
+  assert.equal(oldCall.rpc, "calibugan_public_inquiry_submit");
+  assert.equal(brandedCall.rpc, "rullan_borromeo_public_inquiry_submit");
+  assert.deepEqual(brandedCall.args.payload, oldCall.args.payload);
+  assert.equal(brandedCall.args.payload.owner_id, undefined);
+  assert.notEqual(brandedCall.args.network_hash, oldCall.args.network_hash);
+  assert.notEqual(brandedCall.args.contact_hash, oldCall.args.contact_hash);
 });
