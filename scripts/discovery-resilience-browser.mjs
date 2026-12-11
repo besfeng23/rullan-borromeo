@@ -103,7 +103,7 @@ try{
 
   offline=false;
   await page.evaluate(()=>window.dispatchEvent(new Event("online")));
-  await page.waitForFunction(()=>document.querySelector("#save-status").textContent.includes("Saved to Calibugan"));
+  await page.waitForFunction(()=>document.querySelector("#save-status").textContent.includes("Saved to the workspace"));
   assert.equal(store.answers["2"],"Recover this second answer after sudden browser exit");
   assert.equal(store.revision,2);
   await page.locator("#next").click();
@@ -123,7 +123,7 @@ try{
   await competing.waitForFunction(()=>document.querySelector("#save-status").textContent.includes("Protected on this device"));
   await page.locator("#answer").fill("Authoritative version written by tab A");
   await page.locator("#save").click();
-  await page.waitForFunction(()=>document.querySelector("#save-status").textContent.includes("Saved to Calibugan"));
+  await page.waitForFunction(()=>document.querySelector("#save-status").textContent.includes("Saved to the workspace"));
   assert.equal(store.revision,3);
   await competing.unroute("**/api/discovery",denyCompeting);
   await competing.locator("#save").click();
@@ -155,7 +155,7 @@ try{
   page=await newPage();
   await page.waitForFunction(()=>document.querySelectorAll("#files li").length>=2,{timeout:30000});
   await page.waitForFunction(()=>document.querySelectorAll("#files li small").length>=2 &&
-    [...document.querySelectorAll("#files li small")].every(n=>n.textContent.includes("Saved to Calibugan")),{timeout:30000});
+    [...document.querySelectorAll("#files li small")].every(n=>n.textContent.includes("Saved to the workspace")),{timeout:30000});
   assert.equal(store.files.filter(f=>f.state==="ready").length,2,"interrupted media must auto-resume and reach server");
 
   // A confirmed submission remains readable and never loses any answers.

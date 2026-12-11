@@ -1,0 +1,7 @@
+# Rullan-Borromeo firm presentation transition
+
+Source: owner-provided [Rullan-Borromeo Law site screenshots — 4 December 2026](https://drive.google.com/drive/folders/1vR6Zqw8-ScoPqyZY9NweQBOuuvIaVdx8), inspected home-desktop-full.png. The presentation uses the firm's recorded name, managing partner Geraldine Rullan-Borromeo, established 2008, Quezon City office, six listed practice areas and the exact office contact details. The second partner's identity and additional credentials were not established by the source.
+
+This is a firm-facing identity update, not a product rename or authorization change. The public profile is isolated from fictional and prior practice credentials. Product and existing private workspace labels are neutral. Domain, storage identifiers, RPC names, membership and historical records are preserved.
+
+Activation gate: the new contact page uses public contact details without submitting to the former private intake. The public-inquiry entrypoint returns 503 on this candidate; the original handler and form are preserved for isolated regression and verified future activation. Public analytics is detached until the appropriate analytics destination is verified. Production promotion requires verified firm/account and inbox binding plus acceptance checks. No existing account is represented as newly provisioned for Rullan-Borromeo; no existing records are transferred. No Stage 1 migration or feature activation is included.

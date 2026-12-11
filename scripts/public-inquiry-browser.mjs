@@ -1,6 +1,7 @@
 // Browser/UI proof with intercepted synthetic API responses. Not live delivery or database proof.
 import assert from "node:assert/strict";
-import {mkdir,writeFile} from "node:fs/promises";
+import {mkdir,writeFile,readFile} from "node:fs/promises";
+const legacyIntake=await readFile(new URL("../test/fixtures/legacy-consultation.html",import.meta.url),"utf8");
 import {chromium,webkit} from "playwright";
 const engine=process.env.CALIBUGAN_QA_BROWSER||"chromium",origin=new URL(process.env.CALIBUGAN_QA_ORIGIN||"http://127.0.0.1:4173").origin;
 assert.ok(["chromium","webkit"].includes(engine));
@@ -16,6 +17,7 @@ try{
    if(failNext){failNext=false;return route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({error:"Your request could not be confirmed. Retry this same form before starting another request."})});}
    return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({received:true,reference:"QI-ABCDEF123456"})});
   });
+  await page.route(origin+"/consultation.html",route=>route.fulfill({status:200,contentType:"text/html",body:legacyIntake}));
   await page.goto(origin+"/consultation.html");await page.waitForFunction(()=>!document.querySelector('#submit-request').disabled);
   assert.ok(await page.locator('h1').isVisible());
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,"no horizontal overflow");
