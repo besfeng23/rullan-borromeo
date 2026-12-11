@@ -23,3 +23,23 @@ button{font-family:inherit;cursor:pointer}.invite-form button,.records-heading b
 .record-footer{display:flex;justify-content:space-between;align-items:center;gap:15px;padding:15px 0 0;color:var(--muted);font-size:12px}
 .revoke{color:#8f493c;background:transparent}.no-records{padding:30px;color:var(--muted);border:1px dashed var(--line)}
 @media(max-width:660px){.invite-form{grid-template-columns:1fr}.record summary{padding:17px}.record-detail{padding:0 17px 20px}.link-row{flex-direction:column}.review-shell{padding:32px 16px 60px}}
+
+.plan-section{margin:28px 0 44px;border-top:1px solid var(--line);padding-top:25px}
+.plan-section .records-heading{margin:0 0 7px}
+.plan-intro{max-width:690px;color:var(--muted);font-size:14px;line-height:1.65;margin:0 0 18px}
+.plan-automation-status{font-size:12px;color:var(--olive);padding:11px 13px;border:1px solid #d6d6cc;border-radius:5px}
+.plan-evidence{display:grid;gap:10px}
+.plan-record{background:#fffefb;border:1px solid var(--line);border-radius:6px;padding:0 16px}
+.plan-record summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:56px}
+.plan-record summary::-webkit-details-marker{display:none}
+.plan-record-title{font-weight:600;font-size:14px}
+.plan-baseline{font-size:12px;color:var(--muted);margin:0 0 12px;line-height:1.55}
+.plan-impact{border-top:1px solid var(--line);padding:14px 0 17px}
+.plan-source{color:var(--muted);font-size:11px;overflow-wrap:anywhere;margin:5px 0}
+.plan-question{font-size:13px;font-weight:650;margin:8px 0}
+.plan-answer{font-size:14px;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+.plan-empty{font-size:12px;color:var(--muted);margin:0 0 12px}
+.plan-review-note{display:block;width:100%;padding:9px 11px;margin-top:10px;min-height:64px;background:#fff;border:1px solid var(--line);border-radius:5px;color:var(--ink)}
+.plan-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:9px}
+.plan-actions .file-action.primary{background:#35362e;color:#fff;border-color:#35362e}
+@media(max-width:660px){.plan-section{margin-top:20px}.plan-record{padding:0 13px}.plan-actions button{flex:1 1 160px}}
