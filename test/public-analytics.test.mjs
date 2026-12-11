@@ -25,12 +25,12 @@ function render(href, { referrer = "", navigator = {}, doNotTrack, loads = 1 } =
   return { scripts, window };
 }
 
-test("only the public profile HTML references the measurement bootstrap", async () => {
+test("firm-transition HTML does not load the previous practice measurement bootstrap", async () => {
   const pages = (await readdir(preview)).filter(name => name.endsWith(".html"));
   assert.ok(pages.includes("index.html") && pages.includes("portal.html"));
   for (const name of pages) {
     const html = await readFile(new URL(name, preview), "utf8");
-    assert.equal(html.includes("/public-analytics.js"), name === "index.html", name);
+    assert.equal(html.includes("/public-analytics.js"), false, name);
     assert.doesNotMatch(html, /googletagmanager\.com|google-analytics\.com/);
   }
 });

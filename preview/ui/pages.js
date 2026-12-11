@@ -100,7 +100,7 @@ export function officeShell(body, s) {
     '<a class="rail-item" href="/portal.html#manage">' + icon("lock") + '<span>Manage client releases</span></a>' +
     '</nav><div class="rail-bottom">' +
     sampleNav() +
-    '<div class="identity"><span class="initials">RC</span><span><strong>Atty. Calibugan</strong><small>Individual counsel</small></span></div></div></aside><div class="office-body"><header class="shell-bar"><div class="trail"><span class="tiny-monogram" aria-hidden="true">C.</span><span class="trail-prefix">Legal practice</span><span class="slash">/</span><strong class="desktop-crumb">' +
+    '<div class="identity"><span class="initials">SC</span><span><strong>Sample counsel</strong><small>Fictional reference</small></span></div></div></aside><div class="office-body"><header class="shell-bar"><div class="trail"><span class="tiny-monogram" aria-hidden="true">§</span><span class="trail-prefix">Legal practice</span><span class="slash">/</span><strong class="desktop-crumb">' +
     esc(routeTitle) +
     '</strong><div class="phone-switch"><button type="button" id="phone-nav-trigger" data-testid="phone-nav-trigger" data-act="phone-nav" aria-haspopup="dialog" aria-controls="phone-nav" aria-expanded="false">' +
     icon("menu") +
@@ -1080,7 +1080,7 @@ export function publicPage(profile = {}, {reference = false} = {}) {
   const accessLink = (label, route) => !reference
     ? '<a class="link-btn" href="/portal.html#' + (route==="client"?"client":"office") + '">' + esc(label) + icon("chevron") + "</a>"
     : surfaceLink(label, route);
-  const pub = profile || {};
+  const pub = reference ? (profile || {}) : {};
   const credentials = pub.credentialsOptIn && Array.isArray(pub.credentials)
     ? pub.credentials.filter(x => x?.label && x?.value) : [];
   const approvedFirm = pub.mode === "firm" && pub.displayName && pub.displayName !== fullName ? pub.displayName : "";
@@ -1091,14 +1091,14 @@ export function publicPage(profile = {}, {reference = false} = {}) {
     ["03", "Establish the next step.", "A consultation and the terms of representation are arranged separately."],
   ];
   const questions = [
-    ["Can I book an appointment here?", reference ? "This page is not accepting live inquiries or bookings. The form saves only in your browser and does not contact the attorney." : "You can send a consultation request for counsel to review. An appointment is confirmed separately after the initial review."],
+    ["Can I book an appointment here?", reference ? "This page is not accepting live inquiries or bookings. The form saves only in your browser and does not contact the attorney." : "Contact the office directly to arrange a consultation. Online intake is not yet enabled for this firm."],
     ["Should I upload my documents?", "No. Prepare a list of your documents and keep them confidential until an agreed channel is established."],
     ["How do I access case updates?", "Sign in with an approved account. Only records expressly released to that recipient can be opened."],
   ];
   return `
     <div data-surface="public" class="public-site counsel-home">
       <header class="counsel-header"><div class="counsel-wrap counsel-nav">
-        <a class="counsel-wordmark" href="/#site" aria-label="Calibugan legal practice home"><strong>CALIBUGAN<span>.</span></strong><small>LEGAL PRACTICE · BOHOL</small></a>
+        <a class="counsel-wordmark" href="/#site" aria-label="${reference ? "Fictional legal practice home" : "Rullan-Borromeo Law home"}"><strong>${reference ? "SAMPLE PRACTICE" : "RULLAN-<wbr>BORROMEO"}<span>.</span></strong><small>${reference ? "FICTIONAL REFERENCE" : "LEGAL PRACTICE · QUEZON CITY"}</small></a>
         <nav class="counsel-nav-main" aria-label="Public navigation">
           ${jump("Consultations", "intake-process")}
           ${jump("Preparation", "intake-preparation")}
@@ -1111,23 +1111,23 @@ export function publicPage(profile = {}, {reference = false} = {}) {
       <main id="content" tabindex="-1">
         <section class="counsel-hero counsel-wrap" aria-labelledby="landing-title">
           <div class="counsel-intro">
-            <p class="counsel-eyebrow"><span></span> INDEPENDENT COUNSEL / TAGBILARAN CITY</p>
-            <h1 id="landing-title">Atty. Rudeza Sheena A. <span>Calibugan</span></h1>
-            <p class="counsel-profession">Member of the Philippine Bar${approvedFirm ? " · " + esc(approvedFirm) : ""}</p>
+            <p class="counsel-eyebrow"><span></span> ${reference ? "FICTIONAL LEGAL PRACTICE / SAMPLE" : "PHILIPPINE LEGAL PRACTICE / QUEZON CITY"}</p>
+            <h1 id="landing-title">${reference ? "Sample <span>legal practice</span>" : "Rullan-Borromeo <span>Law</span>"}</h1>
+            <p class="counsel-profession">${reference ? "Fictional reference" + (approvedFirm ? " · " + esc(approvedFirm) : "") : "Geraldine Rullan-Borromeo · Managing Partner · Established 2008"}</p>
             <div class="counsel-intro-rule"></div>
-            <p class="counsel-lede">Every legal matter begins with understanding the circumstances, the people involved, and the next steps available.</p>
+            <p class="counsel-lede">${reference ? "Every legal matter begins with understanding the circumstances, the people involved, and the next steps available." : "Corporate and taxation, property and estates, disputes and litigation, labor and public bidding, immigration, and technology and e-commerce."}</p>
             <div class="counsel-actions">${reference ? btn("Open inquiry form", "inquiry", "", true, "arrow") : '<a class="btn primary" href="/consultation.html">Request a consultation'+icon("arrow")+'</a>'} ${jump("How inquiries are reviewed", "intake-process")}</div>
-            <p class="counsel-disclaimer">${icon("lock")} <span>${reference ? "Not accepting live inquiries. Please do not enter confidential information." : "Send only a brief outline. An appointment or engagement requires separate confirmation."}</span></p>
+            <p class="counsel-disclaimer">${icon("lock")} <span>${reference ? "Not accepting live inquiries. Please do not enter confidential information." : "New firm account access and online intake await verification. Contact the office directly. An appointment or engagement requires separate confirmation."}</span></p>
           </div>
           <aside class="counsel-entry" aria-label="Legal practice access">
-            <p class="counsel-entry-kicker">CALIBUGAN / LEGAL DESK <span>01</span></p>
+            <p class="counsel-entry-kicker">${reference ? "SAMPLE" : "RULLAN-BORROMEO"} / LEGAL DESK <span>01</span></p>
             <h2>A clear point<br>of contact.</h2>
             <div class="counsel-entry-links">
               ${reference ? '<button type="button" data-act="public-jump" data-id="intake-preparation">' : '<a href="/consultation.html">'}<span class="counsel-entry-number">01</span><span><strong>New to the practice</strong><small>Request a first consultation</small></span>${icon("chevron")}${reference?"</button>":"</a>"}
               <a ${reference ? 'href="/#client" data-act="surface" data-id="client"' : 'href="/portal.html#client"'}><span class="counsel-entry-number">02</span><span><strong>Existing client</strong><small>Review released case updates</small></span>${icon("chevron")}</a>
               <a ${reference ? 'href="/#today" data-act="surface" data-id="today"' : 'href="/portal.html#office"'}><span class="counsel-entry-number">03</span><span><strong>Attorney workspace</strong><small>Matters, docket and office records</small></span>${icon("chevron")}</a>
             </div>
-            <p class="counsel-entry-foot">TAGBILARAN CITY <span></span> BOHOL, PHILIPPINES</p>
+            <p class="counsel-entry-foot">${reference ? "FICTIONAL RECORDS" : "QUEZON CITY"} <span></span> ${reference ? "DEMONSTRATION" : "PHILIPPINES"}</p>
           </aside>
         </section>
         <section class="counsel-process" id="intake-process" tabindex="-1" aria-labelledby="landing-process-title">
@@ -1142,7 +1142,7 @@ export function publicPage(profile = {}, {reference = false} = {}) {
         </section>
         ${credentials.length ? `<div class="counsel-wrap counsel-credentials">${group("Attorney credentials", '<dl class="facts">' + credentials.map(x => "<div><dt>"+esc(x.label)+"</dt><dd>"+esc(x.value)+"</dd></div>").join("") + "</dl>")}</div>` : ""}
       </main>
-      <footer class="counsel-footer"><div class="counsel-wrap"><div><strong>CALIBUGAN.</strong><p>Tagbilaran City, Bohol, Philippines</p></div><div class="counsel-footer-access">${accessLink("Client portal", "client")} ${accessLink("Attorney workspace", "today")}</div></div></footer>
+      <footer class="counsel-footer"><div class="counsel-wrap"><div><strong>${reference ? "SAMPLE PRACTICE" : "RULLAN-BORROMEO LAW"}</strong><p>${reference ? "Fictional reference — no real legal service" : "2/F 989 Banawe Square, Banawe Avenue, Brgy. Manresa, Quezon City, Metro Manila, Philippines<br>info@borromeo-rullan-law.com · +63 917 597 0381"}</p></div><div class="counsel-footer-access">${accessLink("Client portal", "client")} ${accessLink("Attorney workspace", "today")}</div></div></footer>
     </div>`;
 }
 

@@ -97,7 +97,7 @@ function pendingSave(){
     if(!dirty)return true;
     const snapshot={name,answers:cloneAnswers(),expectedRevision:revision};
     const sequence=editSequence;
-    saveInProgress=true;status("Saving to Calibugan…");
+    saveInProgress=true;status("Saving to the workspace…");
     try{
       const result=await api("save",snapshot);
       if(result?.saved!==true||!Number.isInteger(result.revision))
@@ -105,7 +105,7 @@ function pendingSave(){
       revision=result.revision;
       serverSnapshot={name:snapshot.name,answers:snapshot.answers,revision};
       serverVerified=true;
-      if(sequence===editSequence){dirty=false;status("Saved to Calibugan");}
+      if(sequence===editSequence){dirty=false;status("Saved to the workspace");}
       else{status("Newer changes protected · syncing…");scheduleAutoSave(150);}
       await protectDraft();
       return true;
@@ -131,7 +131,7 @@ function listFiles(){
     left.className="file-name";
     const nameNode=document.createElement("span");nameNode.textContent=file.name;
     const meta=document.createElement("small");
-    meta.textContent=(file.state==="ready"?"Saved to Calibugan":
+    meta.textContent=(file.state==="ready"?"Saved to the workspace":
       file.state==="device"?"Protected on this device · upload pending":"Upload unfinished · remove or resume")+" · "+(file.size/1048576).toFixed(1)+" MB";
     left.append(nameNode,meta);
     remove.type="button";remove.className="file-remove";remove.textContent="Remove";
@@ -157,7 +157,7 @@ function render(){
   $("answer").value=answers[String(step+1)]||"";$("respondent").value=name;
   $("back").disabled=step===0||busy;
   $("next").textContent=step===4?"Submit answers":"Next question";
-  status(conflict?"Review saved versions":dirty?(cacheHealthy?"Protected on device · syncing…":"Not yet saved to server"):revision>0?"Saved to Calibugan":"Ready · answers save automatically");
+  status(conflict?"Review saved versions":dirty?(cacheHealthy?"Protected on device · syncing…":"Not yet saved to server"):revision>0?"Saved to the workspace":"Ready · answers save automatically");
   listFiles();
 }
 function compareVersions(){
@@ -184,7 +184,7 @@ function downloadBytes(bytes,mime,filename){
 }
 function downloadAnswers(){
   if(!submitted)capture();
-  const content=["Calibugan — personal copy of questionnaire answers","Name: "+(name||"(not supplied)"),""];
+  const content=["Practice workspace — personal copy of questionnaire answers","Name: "+(name||"(not supplied)"),""];
   for(let i=0;i<questions.length;i++){
     content.push(String(i+1)+". "+questions[i].title,answers[String(i+1)]||"(no written answer)","");
   }
@@ -216,7 +216,7 @@ async function showSubmitted(unsent=false){
   $("download-unsent").hidden=!unsent;
   $("complete-message").textContent=unsent?
     "The questionnaire was submitted from another tab or device. Your later unsynced work has not been discarded.":
-    "Your submitted answers and confirmed attachments are safely recorded for authorized Calibugan review.";
+    "Your submitted answers and confirmed attachments are safely recorded for authorized practice review.";
   if(unsent){
     await protectDraft();
     await showUnsentMedia();
@@ -273,7 +273,7 @@ async function move(delta){
     }
     if(conflict)throw Error("Review your saved versions before continuing.");
     if(delta===1&&step===4){
-      if(!confirm("Submit your answers and attachments? Editing will close, but your answers stay stored for the authorized Calibugan review team."))return;
+      if(!confirm("Submit your answers and attachments? Editing will close, but your answers stay stored for the authorized practice review team."))return;
       const pending=files.filter(f=>f.state!=="ready");
       if(pending.length)throw Error("Finish uploading or remove pending attachments before submitting.");
       status("Submitting securely…");
@@ -334,7 +334,7 @@ async function uploadFile(file,question,{id=crypto.randomUUID(),alreadyProtected
   await cache?.removeMedia(id);
   const item=files.find(f=>f.id===id);
   if(item)item.state="ready";
-  status("Attachment saved to Calibugan");listFiles();
+  status("Attachment saved to the workspace");listFiles();
 }
 async function refreshFiles(){
   if(!serverVerified)return;
@@ -502,7 +502,7 @@ async function initialize(){
     status(cacheHealthy?"Offline · answers recovered securely on this device":"No confirmed local backup");
     error("The server could not be reached. You can type; your answers will sync when connected.");
   }else if(dirty){
-    status("Recovered on this device · syncing to Calibugan");
+    status("Recovered on this device · syncing to the workspace");
     scheduleAutoSave(150);
   }
   if(remote&&pending.length)setTimeout(()=>resumeMedia(),300);
