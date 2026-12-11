@@ -109,18 +109,27 @@ try{
   await page.locator("#next").click();
   await page.getByText("What usually causes delays or repeated checking?").waitFor();
 
-  // Two tabs have the same server revision. A later save must not overwrite.
+  // A second tab starts with revision 2 and makes its own offline edit.
+  // Its older local state must not overwrite a concurrent server revision 3.
+  // Force only the competing tab offline to remove browser tab-focus timing
+  // as a source of nondeterminism; the original tab remains online.
   const competing=await newPage();
   assert.equal(await competing.locator("#recovery").isVisible(),false,
     "a previously synced closed tab must not create a false conflict");
+  const denyCompeting=async route=>route.fulfill({status:503,
+    contentType:"application/json",body:JSON.stringify({error:"Synthetic offline tab"})});
+  await competing.route("**/api/discovery",denyCompeting);
+  await competing.locator("#answer").fill("Stale conflicting version from tab B");
+  await competing.waitForFunction(()=>document.querySelector("#save-status").textContent.includes("Protected on this device"));
   await page.locator("#answer").fill("Authoritative version written by tab A");
   await page.locator("#save").click();
   await page.waitForFunction(()=>document.querySelector("#save-status").textContent.includes("Saved to Calibugan"));
   assert.equal(store.revision,3);
-  await competing.locator("#answer").fill("Stale conflicting version from tab B");
+  await competing.unroute("**/api/discovery",denyCompeting);
   await competing.locator("#save").click();
   await competing.locator("#recovery").waitFor({state:"visible"});
-  assert.equal(store.answers["3"],"Authoritative version written by tab A");
+  assert.equal(store.answers["3"],"Authoritative version written by tab A",
+    "an unsynced second tab never silently overwrites accepted work");
   assert.ok(versionConflictCount>=1,"stale tab must receive a revision conflict");
   await competing.locator("#keep-server").click();
   assert.equal(await competing.locator("#answer").inputValue(),"Authoritative version written by tab A");
