@@ -98,7 +98,7 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
       requireMfa(await identity(signed));
       return {state:"signed_in",cookie:[result.cookie,...clearOnboardingCookies()]};
     }
-    requireThat(DOCUMENT_OPERATIONS.has(op)||["client","author","publish","revoke","document","office","office.action","office.detail","office.search","office.file","office.resource","office.export","discovery.admin"].includes(op),404,"Unknown portal action.");
+    requireThat(DOCUMENT_OPERATIONS.has(op)||["client","author","publish","revoke","document","office","office.action","office.detail","office.search","office.file","office.resource","office.export","discovery.admin","discovery.plan"].includes(op),404,"Unknown portal action.");
     requireThat(["review","live"].includes(b.scope),400,"Select a practice.");
     const {user,membership}=await scoped(req,b.scope);
     if(DOCUMENT_OPERATIONS.has(op))return {result:await documentAction(op,b,{membership,rpc:(name,args)=>rpc(user,name,args)})};
@@ -112,6 +112,21 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
       return {result};
     }
     requireThat(authorRoles.has(membership.role),403,"Only an authorized release manager can perform this action.");
+    if(op==="discovery.plan"){
+      requireThat(b.scope==="live",403,"Live-practice approval is required.");
+      requireThat(["list","review"].includes(b.action)&&b.payload&&typeof b.payload==="object"&&!Array.isArray(b.payload),
+        400,"Invalid plan evidence request.");
+      const result=await provider(cfg.authUrl+"/rest/v1/rpc/calibugan_discovery_plan_admin",{
+        method:"POST",headers:{apikey:cfg.authKey,Authorization:"Bearer "+user.access,"Content-Type":"application/json"},
+        body:JSON.stringify({op:b.action,payload:b.payload})
+      });
+      const code=result.data?.code;
+      requireThat(result.ok,["40001"].includes(code)?409:[401,403].includes(result.status)?403:code==="22023"?400:503,
+        code==="40001"?"This plan evidence was already reviewed. Refresh before deciding again.":
+        [401,403].includes(result.status)?"This account cannot review Calibugan plan evidence.":
+        code==="22023"?"Check the proposed review decision.":"The plan evidence service is unavailable.");
+      return {result:result.data};
+    }
     if(op==="discovery.admin"){
       requireThat(b.scope==="live",403,"Live practice access required.");
       requireThat(["list","invite","revoke","history","file.part"].includes(b.action)&&b.payload&&typeof b.payload==="object"&&!Array.isArray(b.payload),
