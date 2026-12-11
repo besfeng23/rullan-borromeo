@@ -191,6 +191,14 @@ async function initialize(){
     const result=await api("open");
     name=result.name||"";answers=result.answers||{};
     files=result.files||[];submitted=Boolean(result.submitted);
+    if(!submitted){
+      const firstIncomplete=questions.findIndex((_,i)=>{
+        const q=i+1;
+        return !String(answers[String(q)]||"").trim() &&
+          !files.some(f=>f.question===q&&f.state==="ready");
+      });
+      step=firstIncomplete<0?4:firstIncomplete;
+    }
     $("loading").hidden=true;
     if(submitted){$("complete").hidden=false;return;}
     $("form").hidden=false;render();
