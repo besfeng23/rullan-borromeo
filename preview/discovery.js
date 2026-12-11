@@ -157,7 +157,7 @@ function render(){
   $("answer").value=answers[String(step+1)]||"";$("respondent").value=name;
   $("back").disabled=step===0||busy;
   $("next").textContent=step===4?"Submit answers":"Next question";
-  status(conflict?"Review saved versions":dirty?(cacheHealthy?"Protected on device · syncing…":"Not yet saved to server"):"Saved to Calibugan");
+  status(conflict?"Review saved versions":dirty?(cacheHealthy?"Protected on device · syncing…":"Not yet saved to server"):revision>0?"Saved to Calibugan":"Ready · answers save automatically");
   listFiles();
 }
 function compareVersions(){
