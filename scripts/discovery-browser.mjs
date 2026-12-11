@@ -16,6 +16,21 @@ try{
   const context=await browser.newContext({viewport:{width,height},acceptDownloads:false});
   const page=await context.newPage();
   page.on("pageerror",e=>errors.push(e.message));
+  // Synthetic browser recorder verifies the voice-note capture->upload path.
+  // This is not a physical microphone or mobile OS permission test.
+  await page.addInitScript(()=>{
+    const sample=new Uint8Array([0x1a,0x45,0xdf,0xa3,0x9f,0x42,0x86,0x81,0x01]);
+    Object.defineProperty(navigator,"mediaDevices",{configurable:true,value:{
+      getUserMedia:async()=>({getTracks:()=>[{stop(){}}]})
+    }});
+    class FakeRecorder{
+      static isTypeSupported(type){return type.startsWith("audio/webm");}
+      constructor(){this.state="inactive";this.mimeType="audio/webm";}
+      start(){this.state="recording";}
+      stop(){this.state="inactive";this.ondataavailable?.({data:new Blob([sample],{type:"audio/webm"})});this.onstop?.();}
+    }
+    Object.defineProperty(window,"MediaRecorder",{configurable:true,value:FakeRecorder});
+  });
   await page.route("**/api/discovery",async route=>{
     const request=route.request(),body=request.postDataJSON();
     calls.push({op:body.op,token:body.token});
@@ -45,6 +60,11 @@ try{
   await page.locator("#attachment").setInputFiles({name:"synthetic-screenshot.png",mimeType:"image/png",buffer:img});
   await page.getByText("synthetic-screenshot.png").first().waitFor();
   assert.ok(calls.some(c=>c.op==="file.begin"));assert.ok(calls.some(c=>c.op==="file.part"));
+  await page.locator("#record").click();
+  await page.getByText("■ Stop recording").waitFor();
+  await page.locator("#record").click();
+  await page.getByText("Voice note Q2.webm").first().waitFor();
+  assert.ok(store.files.some(f=>f.mime==="audio/webm"&&f.state==="ready"),"voice note uploaded after recorded stop");
   await page.reload();
   await page.locator("#form").waitFor({state:"visible"});
   assert.equal(store.name,"Synthetic MJ");
