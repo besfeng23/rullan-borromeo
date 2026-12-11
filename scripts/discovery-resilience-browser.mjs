@@ -132,7 +132,12 @@ try{
     "an unsynced second tab never silently overwrites accepted work");
   assert.ok(versionConflictCount>=1,"stale tab must receive a revision conflict");
   await competing.locator("#keep-server").click();
-  assert.equal(await competing.locator("#answer").inputValue(),"Authoritative version written by tab A");
+  // Recovery writes the replacement device backup asynchronously. Wait for
+  // the displayed, server-confirmed answer rather than reading immediately
+  // after the click, which races IndexedDB completion in Chromium.
+  await competing.waitForFunction(()=>
+    document.querySelector("#answer").value==="Authoritative version written by tab A");
+  await competing.locator("#recovery").waitFor({state:"hidden"});
 
   // Offline screenshot and audio recording must persist locally before upload.
   await competing.locator("#next").click();
