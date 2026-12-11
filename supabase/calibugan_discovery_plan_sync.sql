@@ -90,6 +90,19 @@ CREATE TABLE calibugan_portal.discovery_plan_ai_jobs (
 ALTER TABLE calibugan_portal.discovery_plan_ai_jobs ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON calibugan_portal.discovery_plan_ai_jobs FROM PUBLIC,anon,authenticated;
 
+-- Optional ChatGPT reviewer synthesis is a separate, unverified evidence layer.
+-- The response is never written into an approved legal/product baseline.
+CREATE TABLE calibugan_portal.discovery_plan_ai_findings (
+ invite_id uuid PRIMARY KEY REFERENCES calibugan_portal.discovery_invites(id) ON DELETE RESTRICT,
+ owner_id uuid NOT NULL,
+ source_revision integer NOT NULL CHECK(source_revision>=0),
+ processor text NOT NULL DEFAULT 'chatgpt',
+ analysis jsonb NOT NULL CHECK(jsonb_typeof(analysis)='object'),
+ processed_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+ALTER TABLE calibugan_portal.discovery_plan_ai_findings ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON calibugan_portal.discovery_plan_ai_findings FROM PUBLIC,anon,authenticated;
+
 CREATE FUNCTION calibugan_portal.discovery_plan_map(inv_id uuid)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,calibugan_portal,pg_temp AS $fn$
@@ -192,6 +205,11 @@ BEGIN
        'question',u.source_question,'approvedAt',u.approved_at,
        'note',u.reviewer_note,'approvedBy',u.approved_by) ORDER BY u.id)
        FROM calibugan_portal.discovery_plan_updates u WHERE u.owner_id=current_owner),'[]'::jsonb),
+     'aiSummaries',coalesce((SELECT jsonb_agg(jsonb_build_object(
+       'inviteId',f.invite_id,'sourceRevision',f.source_revision,'processor',f.processor,
+       'analysis',f.analysis,'processedAt',f.processed_at)
+       ORDER BY f.processed_at) FROM calibugan_portal.discovery_plan_ai_findings f
+       WHERE f.owner_id=current_owner),'[]'::jsonb),
      'processing',coalesce((SELECT jsonb_agg(jsonb_build_object(
        'inviteId',j.invite_id,'state',j.state,'revision',j.source_revision,'updatedAt',j.changed_at)
        ORDER BY j.created_at) FROM calibugan_portal.discovery_plan_ai_jobs j
