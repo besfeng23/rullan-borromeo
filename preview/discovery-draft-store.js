@@ -9,7 +9,7 @@ const cacheName="calibugan-private-discovery-cache-v1";
 const recordStores=["drafts","media"];
 const asBytes=data=>data instanceof ArrayBuffer?data:new Uint8Array(data).buffer;
 
-export function createDiscoveryCache(token, {database=indexedDB,cryptoAPI=crypto}={}) {
+export function createDiscoveryCache(token, {database=typeof indexedDB==="undefined"?null:indexedDB,cryptoAPI=crypto}={}) {
   const tabId=cryptoAPI.randomUUID();
   const identifier=cryptoAPI.subtle.digest("SHA-256",encoder.encode("discovery-id\0"+token))
     .then(bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join(""));
