@@ -69,7 +69,8 @@ try{
   await page.locator("#form").waitFor({state:"visible"});
   assert.equal(store.name,"Synthetic MJ");
   assert.ok(store.files[0]?.state==="ready");
-  for(let i=1;i<=4;i++){
+  assert.equal(await page.locator("#question-title").textContent(),"What usually causes delays or repeated checking?","reopens on first unanswered question");
+  for(let i=2;i<=4;i++){
     await page.locator("#answer").fill("Synthetic answer "+(i+1));
     await page.locator("#next").click();
   }
