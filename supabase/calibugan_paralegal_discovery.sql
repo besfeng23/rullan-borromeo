@@ -103,8 +103,8 @@ BEGIN
     'name',coalesce((SELECT respondent_name FROM calibugan_portal.discovery_answers WHERE invite_id=inv.id),''),
     'answers',coalesce((SELECT answers FROM calibugan_portal.discovery_answers WHERE invite_id=inv.id),'{}'::jsonb),
     'files',coalesce((SELECT jsonb_agg(jsonb_build_object('id',f.id,'question',f.question,'name',f.name,
-      'mime',f.mime,'size',f.expected_bytes) ORDER BY f.created_at) FROM calibugan_portal.discovery_media f
-      WHERE f.invite_id=inv.id AND f.state='ready'),'[]'::jsonb));
+      'mime',f.mime,'size',f.expected_bytes,'state',f.state) ORDER BY f.created_at) FROM calibugan_portal.discovery_media f
+      WHERE f.invite_id=inv.id AND f.state<>'removed'),'[]'::jsonb));
  ELSIF op='save' OR op='submit' THEN
    inv:=calibugan_portal.discovery_find(token,true);
    response:=payload->'answers'; nm:=coalesce(payload->>'name','');
