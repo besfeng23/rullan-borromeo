@@ -128,6 +128,12 @@ function renderPlan(){
   if(!planState){message.textContent="Plan evidence is temporarily unavailable. Original responses remain stored and accessible below.";return;}
   const evidence=Array.isArray(planState.evidence)?planState.evidence:[];
   const processing=Array.isArray(planState.processing)?planState.processing:[];
+  const aiSummaries=Array.isArray(planState.aiSummaries)?planState.aiSummaries:[];
+  const aiItems=aiSummaries.flatMap(summary=>
+    Array.isArray(summary.analysis?.findings)?
+      summary.analysis.findings.map(item=>({...item,inviteId:summary.inviteId,
+        processor:summary.processor,processedAt:summary.processedAt})):[]);
+
   const waiting=evidence.filter(item=>item.status==="awaiting_review").length;
   const accepted=evidence.filter(item=>item.status==="accepted").length;
   const pendingAI=processing.filter(item=>item.state==="awaiting_processor").length;
@@ -192,6 +198,26 @@ function renderPlan(){
         entry.append(el("p","plan-source","Reviewer note: "+item.note));
       }
       detail.append(entry);
+    }
+    const suggestions=aiItems.filter(f=>f.section===section.section).slice(0,12);
+    if(suggestions.length){
+      const box=el("div","plan-ai-suggestions");
+      box.append(el("p","plan-source","CHATGPT ANALYSIS · UNVERIFIED · ATTORNEY REVIEW REQUIRED"));
+      for(const suggestion of suggestions){
+        const item=el("div","plan-ai-finding");
+        item.append(el("p","plan-question",String(suggestion.observation||"AI observation")));
+        if(suggestion.evidence){
+          item.append(el("p","plan-source","Reported source: "+String(suggestion.evidence).slice(0,500)));
+        }
+        if(suggestion.implication){
+          item.append(el("p","plan-answer",String(suggestion.implication).slice(0,1500)));
+        }
+        if(suggestion.uncertainty){
+          item.append(el("p","plan-source","Uncertainty: "+String(suggestion.uncertainty).slice(0,500)));
+        }
+        box.append(item);
+      }
+      detail.append(box);
     }
     root.append(detail);
   }
