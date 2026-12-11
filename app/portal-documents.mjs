@@ -43,12 +43,14 @@ export function documentError(code) {
     PDS03: [409, "This transfer step expired. Retry to continue from the saved parts."],
     PDS04: [409, "This transfer changed or was already completed. Refresh before retrying."],
     PDS07: [503, "New document uploads are temporarily unavailable. Existing cleared files remain available."],
+    PDS10: [409, "A private copy of this retained original is required."],
     PDS09: [400, "Upload the approved PDF version of this original before publishing."],
     PDS08: [409, "Retained transfer storage is full. Contact the practice administrator before adding more files. Existing cleared files remain available."],
   };
   if (!Object.hasOwn(known, code)) return null;
   const problem = new Problem(...known[code]);
   if (code === "PDS01") problem.publicCode = "DOCUMENT_SECURITY_PENDING";
+  if (code === "PDS10") problem.publicCode = "DOCUMENT_COPY_REQUIRED";
   if (code === "PDS02") problem.publicCode = "DOCUMENT_INTEGRITY_BLOCKED";
   return problem;
 }

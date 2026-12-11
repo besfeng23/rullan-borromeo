@@ -228,7 +228,17 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
     requireThat(allowedKinds.includes(b.kind)&&b.confirmed===true,400,"Choose a release type and explicitly approve the snapshot.");
     if(b.kind==="document"&&b.fileId){
       requireThat(!b.documentText,400,"Choose exactly one approved document.");
-      const result=await rpc(user,"publish_file",{s:b.scope,target:uuid(b.recipient),heading:value(b.title,160),message:value(b.body,10000),case_id:uuid(b.caseId),file_id:uuid(b.fileId),confirmed:true,request_id:uuid(b.requestId)});
+      const args={s:b.scope,target:uuid(b.recipient),heading:value(b.title,160),message:value(b.body,10000),case_id:uuid(b.caseId),file_id:uuid(b.fileId),confirmed:true,request_id:uuid(b.requestId)};
+      let result;
+      try { result=await rpc(user,"publish_file",args); }
+      catch(error){
+        if(error.publicCode!=="DOCUMENT_COPY_REQUIRED")throw error;
+        const store=privateStore();
+        requireThat(store,503,"Private document storage is temporarily unavailable.");
+        const copied=await store.migrate({rpc:(name,payload)=>rpc(user,name,payload),scope:b.scope,id:args.file_id});
+        if(copied.availability!=="available")return {ok:false,state:"awaiting_scan",fileId:args.file_id};
+        result=await rpc(user,"publish_file",args);
+      }
       requireThat(typeof result==="string"&&/^[a-f\d-]{36}$/i.test(result),503,"The release could not be confirmed.");
       return {ok:true,id:result};
     }

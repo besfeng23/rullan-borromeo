@@ -56,6 +56,8 @@ export default async function handler(req,res){
   }catch(e){
     const status=Number.isInteger(e?.status)&&e.status>=400&&e.status<600?e.status:503;
     const known={EMAIL_NOT_READY:"Email delivery has not been activated for this practice. Your existing password still works.",PASSWORD_UPDATE_UNCERTAIN:"The password change could not be confirmed. Try signing in with your chosen password. If that fails, request a fresh recovery link.",PASSWORD_SIGNIN_REQUIRED:"Try signing in with your chosen password. For a new client account, reopen the original invitation and choose existing-account sign-in to finish activating access.",
+      DOCUMENT_SECURITY_PENDING:"This document is awaiting a security check or is unavailable. Refresh the matter before trying again.",
+      DOCUMENT_INTEGRITY_BLOCKED:"The stored document could not be verified. It remains unavailable.",
       MFA_REQUIRED:"Verify your authenticator before opening practice records.",
       AUTH_PROOF_MFA_REQUIRED:"Verify your existing authenticator before changing your password.",
       MFA_SETUP_RESTART_REQUIRED:"Authenticator setup already started. Check its status, then choose Start again if you no longer have the QR code.",

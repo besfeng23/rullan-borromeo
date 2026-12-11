@@ -40,14 +40,32 @@ enabled = true
 enabled = false
 CONFIG
 # Suppress CLI status output, which includes temporary local keys.
+docker ps -aq > "$scratch/preexisting-containers"
 if ! supabase --workdir "$scratch" start -x realtime,imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor > "$scratch/start.log" 2>&1; then
   echo "The disposable Supabase stack did not start." >&2
   exit 1
 fi
 supabase --workdir "$scratch" status -o json > "$scratch/status.json" 2> "$scratch/status.log"
-# Do not accept a DB URL as an argument. Mark only the newly named local Docker
-# container. The JS runner requires this exact random marker and empty catalog.
-docker exec "supabase_db_${project}" psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
+# Identify the newly created container publishing this test's PostgreSQL port.
+# The CLI's internal container-name convention can change between releases.
+db_container="$(python3 - "$scratch/preexisting-containers" <<'PY'
+from pathlib import Path
+import json, subprocess, sys
+previous = set(Path(sys.argv[1]).read_text().split())
+current = subprocess.check_output(["docker", "ps", "-q"], text=True).split()
+matches = []
+for cid in current:
+    if cid in previous:
+        continue
+    ports = json.loads(subprocess.check_output(["docker", "inspect", "--format", "{{json .NetworkSettings.Ports}}", cid], text=True))
+    if any(binding["HostPort"] == "59402" for binding in ports.get("5432/tcp") or []):
+        matches.append(cid)
+if len(matches) != 1:
+    sys.exit("Expected one new local PostgreSQL container on port 59402")
+print(matches[0])
+PY
+)"
+docker exec "$db_container" psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
   -c "ALTER DATABASE postgres SET calibugan.rehearsal_id = '${CALIBUGAN_REHEARSAL_ID}'" >/dev/null
 python3 - <<'PY' > "$scratch/candidate.sql"
 import sys

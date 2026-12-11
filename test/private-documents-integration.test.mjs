@@ -43,7 +43,7 @@ function syntheticPdf() {
   return Buffer.concat(pieces);
 }
 
-async function databaseFixture() {
+async function databaseFixture({legacy=false}={}) {
   const db = new PGlite();
   try {
     // Only provider-shaped metadata is simulated. All roles, SQL functions,
@@ -63,7 +63,9 @@ async function databaseFixture() {
       GRANT USAGE ON SCHEMA storage TO authenticated,anon;
       GRANT SELECT,INSERT,UPDATE,DELETE ON storage.objects TO authenticated,anon;
       CREATE POLICY unrelated_broad_storage_policy ON storage.objects TO PUBLIC USING(true) WITH CHECK(true);`);
-    for (const migration of migrations) await db.exec(await readFile(new URL("../supabase/" + migration, import.meta.url), "utf8"));
+    const boundary=migrations.indexOf("calibugan_current_sessions.sql");
+    const apply=async files=>{for(const migration of files)await db.exec(await readFile(new URL("../supabase/"+migration,import.meta.url),"utf8"));};
+    await apply(migrations.slice(0,boundary));
     for (const [name, id] of Object.entries(ids)) await db.query("INSERT INTO auth.users(id,email,email_confirmed_at) VALUES($1,$2,now())", [id, name + "@integration.invalid"]);
     for (const name of ["owner", "other", "client", "secondClient"]) {
       await db.query("INSERT INTO calibugan_portal.memberships(scope,user_id,role,display_name,client_access) VALUES('live',$1,$2,$3,false)", [ids[name], ["client","secondClient"].includes(name) ? "client" : "attorney", "Synthetic " + name]);
@@ -77,6 +79,14 @@ async function databaseFixture() {
       await db.query("INSERT INTO auth.sessions(id,user_id,aal,factor_id) VALUES($1,$2,$3,(SELECT id FROM auth.mfa_factors WHERE user_id=$2 LIMIT 1))",
         [sessions[id],id,machine?"aal1":"aal2"]);
     }
+    let historical;
+    if(legacy){
+      historical={caseId:randomUUID(),fileId:randomUUID(),releaseId:randomUUID(),bytes:Buffer.from("%PDF-1.7\nApproved historical specimen\n%%EOF\n")};
+      await db.query("INSERT INTO calibugan_portal.office_cases(id,scope,owner_id,recipient_id,file_ref,title,category,parties,summary,stage) VALUES($1,'live',$2,$3,'OLD-A','Retained matter','Fixture','Fictional','Historical','engaged')",[historical.caseId,ids.owner,ids.client]);
+      await db.query("INSERT INTO calibugan_portal.office_files(id,scope,owner_id,case_id,name,mime,content) VALUES($1,'live',$2,$3,'Historical.pdf','application/pdf',$4)",[historical.fileId,ids.owner,historical.caseId,historical.bytes]);
+      await db.query("INSERT INTO calibugan_portal.releases(id,scope,author_id,recipient_id,kind,matter_label,title,body,file_id,case_id,request_id) VALUES($1,'live',$2,$3,'document','Retained matter','Prior approval','Approved',$4,$5,$6)",[historical.releaseId,ids.owner,ids.client,historical.fileId,historical.caseId,randomUUID()]);
+    }
+    await apply(migrations.slice(boundary));
     for (const kind of ["gateway", "scanner"]) await db.query("INSERT INTO calibugan_portal.document_principals(user_id,kind) VALUES($1,$2)", [ids[kind], kind]);
     // Operator-only activation in an empty synthetic database, never a claim of
     // operational acceptance or a mutation of the hosted provider.
@@ -92,7 +102,7 @@ async function databaseFixture() {
       const args = Object.entries(body); for (const [key] of args) assert.match(key, /^[a-z_][a-z0-9_]*$/);
       return actor(who, async tx => (await tx.query(`SELECT public.calibugan_portal_${name}(${args.map(([key], index) => `"${key}" => $${index + 1}`).join(",")}) AS result`, args.map(([, value]) => value))).rows[0].result, "", identity);
     };
-    return { db, actor, rpc };
+    return { db, actor, rpc, historical };
   } catch (error) { await db.close(); throw error; }
 }
 
@@ -390,4 +400,44 @@ test("typed and uploaded PDF releases share current authorization, hashes, audit
   assert.equal(await as(ids.client,"document",{s:scope,release:typed.id}),null);
   assert.equal(await as(ids.client,"document_part",{s:scope,release:typed.id,part_index:0}),null);
   assert.equal((await f.db.query("SELECT count(*)::int n FROM calibugan_portal.document_originals WHERE file_id=$1",[requestId])).rows[0].n,1);
+});
+
+test("new approval of a retained PDF copies and verifies the original without changing old identifiers or bytes", {timeout:120000},async t=>{
+  const f=await databaseFixture({legacy:true}); t.after(()=>f.db.close());
+  const {caseId,fileId,releaseId,bytes}=f.historical;
+  const scope="live",http=storageHttpFixture(f);
+  const objectStore=createPrivateDocumentStore(cfg,{auth:http.auth("gateway"),fetchImpl:http.fetch,provider:http.provider});
+  const repository=createScannerRepository(cfg,{auth:http.auth("scanner"),fetchImpl:http.fetch});
+  const rpc=(who,name,args)=>f.rpc(who,name,args);
+  const historical=await rpc(ids.client,"document_part",{s:scope,release:releaseId,part_index:0});
+  assert.deepEqual(Buffer.from(historical.base64,"base64"),bytes);
+  await rpc(ids.owner,"matter_access",{s:scope,op:"grant",b:{caseId,role:"lawyer",email:"other@integration.invalid",confirmed:true}});
+  const service=createPortalService({...cfg,origin:"https://office.invalid"},{objectStore,
+    auth:{identify:async()=>({access:"fixture",aal:"aal2",factors:[{id:ids.other,factor_type:"totp",status:"verified"}]})},
+    provider:async(url,options)=>{
+      const name=url.split("calibugan_portal_").at(-1);
+      try{return {ok:true,data:await rpc(ids.other,name,JSON.parse(options.body))};}
+      catch(e){return {ok:false,status:400,data:{code:e.code}};}
+    }});
+  const req=new Request("https://office.invalid"),approval={op:"publish",scope,caseId,fileId,requestId:randomUUID(),
+    recipient:ids.client,kind:"document",title:"Second approval",body:"Exact retained original.",confirmed:true};
+  const pending=await service.api(req,approval);
+  assert.equal(pending.state,"awaiting_scan");
+  const claim=await repository.claim();
+  const version={engine:"ClamAV 1.4.7",definitionsVersion:"29500",definitionsUpdatedAt:new Date(Date.now()-60000).toISOString()};
+  await processClaim(claim,{repository,clamd:{version:async()=>version,scan:async incoming=>{
+    assert.deepEqual(incoming,bytes);return {outcome:"clean"};
+  }}});
+  const released=await service.api(req,approval);
+  assert.equal(released.ok,true);assert.notEqual(released.id,releaseId);
+  const read=(await f.db.query("SELECT f.id,f.owner_id,f.content,o.sha256 FROM calibugan_portal.office_files f JOIN calibugan_portal.document_originals o ON o.file_id=f.id WHERE f.id=$1",[fileId])).rows[0];
+  assert.equal(read.id,fileId);assert.equal(read.owner_id,ids.owner);assert.deepEqual(Buffer.from(read.content),bytes);assert.equal(read.sha256,hash(bytes));
+  for(const id of [releaseId,released.id]){
+    const part=await documentAction("document.part",{scope,id,index:0},{membership:{scope,role:"client"},objectStore,
+      rpc:(name,args)=>rpc(ids.client,name,args)});
+    assert.deepEqual(Buffer.from(part.base64,"base64"),bytes);
+  }
+  assert.equal(await rpc(ids.owner,"revoke",{s:scope,release:released.id,confirmed:true}),true);
+  assert.equal(await rpc(ids.client,"document",{s:scope,release:released.id}),null);
+  assert.equal((await rpc(ids.client,"document",{s:scope,release:releaseId})).sha256,hash(bytes));
 });

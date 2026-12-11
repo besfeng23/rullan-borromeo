@@ -92,6 +92,10 @@ async function run() {
       body:{challenge_id:challenge.id,code:totp(factor.totp.secret)}});
     const ownerRpc = (name,args) => rpc(verified.access_token,name,args);
     await ownerRpc("office_action",caseArgs);
+    for (const [expected, stage] of [["pending_conflict","conflict_cleared"],["conflict_cleared","engaged"]]) {
+      await ownerRpc("office_action",{s:scope,op:"case.transition",
+        b:{caseId,expected,stage,reason:"Synthetic rehearsal approval."}});
+    }
 
     phase = "private Storage upload and quarantine";
     // Keep production hostname validation intact. Translate the single fictitious

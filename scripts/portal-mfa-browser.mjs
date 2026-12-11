@@ -10,7 +10,14 @@ assert.ok(["chromium", "webkit"].includes(engine));
 const root = resolve("preview"), output = process.env.CALIBUGAN_QA_OUTPUT || "screenshots";
 const server = createServer(async (request, response) => {
   try {
-    const path = resolve(root, "." + new URL(request.url, "http://localhost").pathname);
+    const url = new URL(request.url, "http://localhost");
+    if (request.method === "GET" && url.pathname === "/api/google-workspace" &&
+        url.searchParams.get("op") === "connect" && url.searchParams.get("surface") === "portal") {
+      response.writeHead(303, { Location: "/portal.html#workspace", "Cache-Control": "no-store" });
+      response.end();
+      return;
+    }
+    const path = resolve(root, "." + url.pathname);
     if (!path.startsWith(root + sep)) throw Error("Invalid path");
     const bytes = await readFile(path);
     response.writeHead(200, { "Content-Type": ({ ".js": "text/javascript", ".html": "text/html", ".css": "text/css", ".woff2": "font/woff2" })[extname(path)] || "application/octet-stream",
@@ -408,7 +415,7 @@ try {
           assert.equal(url.searchParams.get("surface"), "portal");
           assert.equal(url.searchParams.has("purpose"), false);
           connected = true;
-          return route.fulfill({ status:303, headers:{Location:origin+"/portal.html#workspace"}, body:"" });
+          return route.continue();
         }
         if (operation === "disconnect") {
           assert.equal(route.request().method(), "POST");
@@ -421,7 +428,12 @@ try {
           : {state:"session_expired"} });
       });
       const p = await h.page("workspace");
-      await p.getByRole("link", {name:"Reconnect Google Workspace"}).click();
+      const [redirect] = await Promise.all([
+        p.waitForResponse(response => new URL(response.url()).searchParams.get("op") === "connect"),
+        p.getByRole("link", {name:"Reconnect Google Workspace"}).click(),
+      ]);
+      assert.equal(redirect.status(), 303);
+      assert.equal(await redirect.headerValue("location"), "/portal.html#workspace");
       await p.getByRole("button", {name:"Disconnect Google"}).waitFor();
       assert.equal(new URL(p.url()).hash, "#workspace");
       await p.getByText(/Awaiting a firm-approved tracker/).waitFor();

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import handler from "../api/client-portal.mjs";
 import { portalHosts } from "../app/portal-host.mjs";
+import { seal } from "../app/common.mjs";
 
 const production = "calibugan.vercel.app";
 const branch = "calibugan-git-calibugan-private-chambers-mbanatao.vercel.app";
@@ -35,6 +36,32 @@ async function request(host, { origin = "https://" + host, body = { op: "state" 
   await handler({ method: "POST", headers: { host, origin, "content-type": "application/json", ...headers }, body }, response);
   return response;
 }
+
+test("the portal returns actionable document security codes without provider diagnostics", async t => {
+  const id = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
+  const exp = Math.floor(Date.now() / 1000) + 3600;
+  const claims = { sub: id, iss: "https://example.supabase.co/auth/v1", aud: "authenticated", role: "authenticated", aal: "aal2", exp };
+  const access = "test." + Buffer.from(JSON.stringify(claims)).toString("base64url") + ".test";
+  const cookie = "__Host-calibugan-portal=" + seal(Buffer.alloc(32, 7), { exp: exp * 1000, access }, "https://" + production);
+  let databaseCode;
+  t.mock.method(globalThis, "fetch", async url => {
+    if (url.endsWith("/user")) return Response.json({id, email:"approved@example.test", email_confirmed_at:"2026-01-01",
+      factors:[{id, factor_type:"totp", status:"verified"}]});
+    if (url.endsWith("_enrolled")) return Response.json(true);
+    if (url.endsWith("_access")) return Response.json([{scope:"live",role:"client"}]);
+    if (url.endsWith("_document")) return Response.json({code:databaseCode, message:"internal diagnostic"}, {status:400});
+    throw new Error("Unexpected provider call");
+  });
+  await withEnvironment({}, async () => {
+    for (const [code, publicCode] of [["PDS01", "DOCUMENT_SECURITY_PENDING"], ["PDS02", "DOCUMENT_INTEGRITY_BLOCKED"]]) {
+      databaseCode = code;
+      const response = await request(production, {headers:{cookie}, body:{op:"document",scope:"live",id}});
+      assert.equal(response.statusCode, 409);
+      assert.equal(response.body.code, publicCode);
+      assert.doesNotMatch(response.body.error, /internal diagnostic/);
+    }
+  });
+});
 
 test("missing production metadata admits only the canonical portal and neither retired alias", async () => {
   assert.deepEqual(portalHosts({ VERCEL_ENV: "production" }), [production]);

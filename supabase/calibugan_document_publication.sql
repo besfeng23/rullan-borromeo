@@ -108,6 +108,8 @@ BEGIN
  SELECT * INTO f FROM calibugan_portal.office_files WHERE id=fid AND case_id=cid AND scope=s AND owner_id=c.owner_id;
  IF NOT FOUND THEN RAISE EXCEPTION 'Matching matter file required' USING ERRCODE='42501'; END IF;
  IF f.mime <> 'application/pdf' THEN RAISE EXCEPTION 'Upload the approved PDF snapshot of this original' USING ERRCODE='PDS09'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM calibugan_portal.document_originals WHERE file_id=fid) THEN
+   RAISE EXCEPTION 'Prepare private copy of retained original' USING ERRCODE='PDS10'; END IF;
  IF NOT calibugan_portal.document_scan_current(fid) THEN RAISE EXCEPTION 'A cleared private PDF is required' USING ERRCODE='PDS01'; END IF;
  SELECT sha256 INTO digest FROM calibugan_portal.document_originals WHERE file_id=fid;
  IF source_kind='uploaded_pdf' THEN source_revision:=digest;

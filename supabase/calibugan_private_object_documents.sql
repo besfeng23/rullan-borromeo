@@ -463,7 +463,7 @@ BEGIN
  IF NOT calibugan_portal.can_author(s) THEN RAISE EXCEPTION 'Office access denied' USING ERRCODE='42501'; END IF;
  IF NOT EXISTS(SELECT 1 FROM calibugan_portal.document_storage_policy WHERE staging_enabled)
  THEN RAISE EXCEPTION 'Document staging unavailable' USING ERRCODE='PDS07'; END IF;
- SELECT * INTO f FROM calibugan_portal.office_files WHERE id=target AND scope=s AND owner_id=auth.uid() FOR UPDATE;
+ SELECT * INTO f FROM calibugan_portal.office_files WHERE id=target AND scope=s AND calibugan_portal.matter_staff_role(s,case_id) IN ('owner','lawyer') FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'Original unavailable' USING ERRCODE='42501'; END IF;
  IF EXISTS(SELECT 1 FROM calibugan_portal.document_originals WHERE file_id=target)
  THEN RETURN jsonb_build_object('id',target,'state','complete','availability',calibugan_portal.document_availability(target)); END IF;
@@ -482,7 +482,7 @@ BEGIN
  token:=replace(gen_random_uuid()::text,'-','')||replace(gen_random_uuid()::text,'-','');
  until:=clock_timestamp()+interval '5 minutes';
  INSERT INTO calibugan_portal.document_object_leases(kind,target,scope,owner_id,case_id,owner_factor_binding,bucket,path,bytes,sha256,lease_hash,expires_at)
- VALUES('migrate',target,s,f.owner_id,f.case_id,calibugan_portal.document_actor_factor_binding(f.owner_id),'calibugan-private-originals',object_path,octet_length(original),actual_sha,
+ VALUES('migrate',target,s,f.owner_id,f.case_id,calibugan_portal.document_actor_factor_binding(auth.uid()),'calibugan-private-originals',object_path,octet_length(original),actual_sha,
   encode(pg_catalog.sha256(convert_to(token,'UTF8')),'hex'),until);
  RETURN jsonb_build_object('id',target,'state','finalizing','leaseToken',token,'leaseExpiresAt',until,
   'bucket','calibugan-private-originals','path',object_path,'name',f.name,'mime',f.mime,'size',octet_length(original),'sha256',actual_sha,
@@ -719,7 +719,8 @@ BEGIN
  RETURN jsonb_build_object('files',coalesce((SELECT jsonb_agg(to_jsonb(f) ORDER BY f.created_at DESC) FROM
   (SELECT id,case_id,name,mime,coalesce(octet_length(content),byte_count) AS bytes,created_at,
    calibugan_portal.document_availability(id) AS availability,calibugan_portal.document_available(id) AS can_download,
-   mime='application/pdf' AND calibugan_portal.document_scan_current(id) AS can_share FROM calibugan_portal.office_files
+   mime='application/pdf' AND (calibugan_portal.document_scan_current(id) OR NOT EXISTS(
+     SELECT 1 FROM calibugan_portal.document_originals o WHERE o.file_id=office_files.id)) AS can_share FROM calibugan_portal.office_files
    WHERE scope=s AND calibugan_portal.matter_staff_role(s,case_id) IN ('owner','lawyer') AND (target IS NULL OR case_id=target) ORDER BY created_at DESC LIMIT 500) f),'[]'::jsonb),
   'file_bytes',calibugan_portal.document_usage(auth.uid()),'file_limit',104857600,'file_max',26214400,
   'file_usage_scope','account','file_reserved_bytes',(SELECT coalesce(sum(expected_bytes),0) FROM calibugan_portal.document_uploads WHERE owner_id=auth.uid() AND state='uploading'));
