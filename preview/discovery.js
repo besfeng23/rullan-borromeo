@@ -176,6 +176,55 @@ function compareVersions(){
     row.append(ours,theirs);root.append(row);
   }
 }
+function downloadBytes(bytes,mime,filename){
+  const url=URL.createObjectURL(new Blob([bytes],{type:mime}));
+  const a=document.createElement("a");a.href=url;a.download=filename;
+  document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+function downloadAnswers(){
+  if(!submitted)capture();
+  const content=["Calibugan — personal copy of questionnaire answers","Name: "+(name||"(not supplied)"),""];
+  for(let i=0;i<questions.length;i++){
+    content.push(String(i+1)+". "+questions[i].title,answers[String(i+1)]||"(no written answer)","");
+  }
+  content.push("This copy contains typed answers only. Original attachments are stored separately.");
+  downloadBytes(content.join("\n"),"text/plain;charset=utf-8","calibugan-my-answers.txt");
+}
+async function showUnsentMedia(){
+  const root=$("unsent-media");root.replaceChildren();
+  const pending=await cache?.pendingMedia().catch(()=>[])||[];
+  root.hidden=!pending.length;
+  for(const file of pending){
+    const button=document.createElement("button");button.type="button";
+    button.textContent="Download protected "+file.name;
+    button.addEventListener("click",async()=>{
+      button.disabled=true;
+      try{
+        const media=await cache.readMedia(file.id);
+        if(!media)throw Error("The local recording could not be recovered.");
+        downloadBytes(await media.blob.arrayBuffer(),media.mime,media.name);
+      }catch(e){error(e.message);}finally{button.disabled=false;}
+    });
+    root.append(button);
+  }
+}
+async function showSubmitted(unsent=false){
+  submitted=true;serverVerified=true;
+  $("form").hidden=true;$("unavailable").hidden=true;$("complete").hidden=false;
+  $("unsent-warning").hidden=!unsent;
+  $("download-unsent").hidden=!unsent;
+  $("complete-message").textContent=unsent?
+    "The questionnaire was submitted from another tab or device. Your later unsynced work has not been discarded.":
+    "Your submitted answers and confirmed attachments are safely recorded for authorized Calibugan review.";
+  if(unsent){
+    await protectDraft();
+    await showUnsentMedia();
+  }else{
+    dirty=false;
+    await cache?.clearAll().catch(()=>{});
+  }
+}
 function showConflict(){
   conflict=true;$("recovery").hidden=false;
   $("recovery-details").textContent="Another tab or device saved a different answer. Nothing has been discarded. Choose carefully which version should become the current one.";
@@ -185,9 +234,9 @@ function showConflict(){
 function hideConflict(){$("recovery").hidden=true;conflict=false;error("");}
 async function reconcileRemote(remote){
   if(remote.submitted){
-    submitted=true;serverVerified=true;dirty=false;
-    $("form").hidden=true;$("unavailable").hidden=true;$("complete").hidden=false;
-    await cache?.clearAll().catch(()=>{});
+    const differs=dirty&&(name!==(remote.name||"")||
+      Object.entries(shallowAnswers(answers)).some(([k,v])=>shallowAnswers(remote.answers)[k]!==v));
+    await showSubmitted(differs);
     return;
   }
   const newest={name:remote.name||"",answers:shallowAnswers(remote.answers),revision:Number(remote.revision)||0};
@@ -226,9 +275,8 @@ async function move(delta){
       status("Submitting securely…");
       const result=await api("submit",{name,answers:cloneAnswers(),expectedRevision:revision});
       if(result?.submitted!==true)throw Error("The server has not confirmed submission.");
-      revision=result.revision;submitted=true;dirty=false;
-      $("form").hidden=true;$("complete").hidden=false;
-      await cache?.clearAll().catch(()=>{});
+      revision=result.revision;
+      await showSubmitted(false);
       return;
     }
     step=Math.max(0,Math.min(4,step+delta));render();
@@ -400,8 +448,18 @@ async function initialize(){
     Object.entries(shallowAnswers(item.answers)).some(([key,val])=>serverAnswers[key]!==val)
   ))??(!remote?saved[0]??null:null);
   if(remote?.submitted){
-    submitted=true;$("loading").hidden=true;$("complete").hidden=false;
-    await cache.clearAll().catch(()=>{});return;
+    const savedServer=shallowAnswers(remote.answers);
+    const unsent=saved.find(item=>item.dirty&&(
+      item.name!==(remote.name||"")||
+      Object.entries(shallowAnswers(item.answers)).some(([key,val])=>savedServer[key]!==val)
+    ));
+    if(unsent){
+      name=String(unsent.name||"");answers=shallowAnswers(unsent.answers);
+      dirty=true;revision=Number(unsent.baseRevision)||0;
+      editSequence=1;protectedSequence=1;
+    }
+    $("loading").hidden=true;
+    await showSubmitted(Boolean(unsent));return;
   }
   if(remote){
     const remoteRevision=Number(remote.revision)||0;
@@ -472,6 +530,8 @@ $("save").addEventListener("click",async()=>{
 });
 $("attachment").addEventListener("change",e=>selectedFiles(e.target));
 $("record").addEventListener("click",toggleRecording);
+$("download-copy").addEventListener("click",downloadAnswers);
+$("download-unsent").addEventListener("click",downloadAnswers);
 $("retry-open").addEventListener("click",()=>{window.location.reload();});
 $("keep-recovered").addEventListener("click",async()=>{
   if(!conflict||!serverSnapshot||busy)return;
