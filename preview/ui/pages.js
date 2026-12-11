@@ -1,3 +1,4 @@
+import { firmPublicPage } from "./firm-public.js";
 import { googleReference, workspaceKind } from "./google-links.js";
 import { renderWorkday } from "./workday.js";
 import { workspaceDeskFeed } from "./workspace.js";
@@ -100,7 +101,7 @@ export function officeShell(body, s) {
     '<a class="rail-item" href="/portal.html#manage">' + icon("lock") + '<span>Manage client releases</span></a>' +
     '</nav><div class="rail-bottom">' +
     sampleNav() +
-    '<div class="identity"><span class="initials">RC</span><span><strong>Atty. Calibugan</strong><small>Individual counsel</small></span></div></div></aside><div class="office-body"><header class="shell-bar"><div class="trail"><span class="tiny-monogram" aria-hidden="true">C.</span><span class="trail-prefix">Legal practice</span><span class="slash">/</span><strong class="desktop-crumb">' +
+    '<div class="identity"><span class="initials">SC</span><span><strong>Sample counsel</strong><small>Fictional reference</small></span></div></div></aside><div class="office-body"><header class="shell-bar"><div class="trail"><span class="tiny-monogram" aria-hidden="true">§</span><span class="trail-prefix">Legal practice</span><span class="slash">/</span><strong class="desktop-crumb">' +
     esc(routeTitle) +
     '</strong><div class="phone-switch"><button type="button" id="phone-nav-trigger" data-testid="phone-nav-trigger" data-act="phone-nav" aria-haspopup="dialog" aria-controls="phone-nav" aria-expanded="false">' +
     icon("menu") +
@@ -1077,6 +1078,8 @@ const surfaceLink = (label, route) =>
   esc(route) + '">' + esc(label) + icon("chevron") + "</a>";
 
 export function publicPage(profile = {}, {reference = false} = {}) {
+  // Do not inherit the previous practice or fictional credentials.
+  if (!reference) return firmPublicPage();
   const accessLink = (label, route) => !reference
     ? '<a class="link-btn" href="/portal.html#' + (route==="client"?"client":"office") + '">' + esc(label) + icon("chevron") + "</a>"
     : surfaceLink(label, route);
@@ -1098,7 +1101,7 @@ export function publicPage(profile = {}, {reference = false} = {}) {
   return `
     <div data-surface="public" class="public-site counsel-home">
       <header class="counsel-header"><div class="counsel-wrap counsel-nav">
-        <a class="counsel-wordmark" href="/#site" aria-label="Calibugan legal practice home"><strong>CALIBUGAN<span>.</span></strong><small>LEGAL PRACTICE · BOHOL</small></a>
+        <a class="counsel-wordmark" href="/#site" aria-label="Fictional legal practice home"><strong>SAMPLE PRACTICE</strong><small>FICTIONAL REFERENCE</small></a>
         <nav class="counsel-nav-main" aria-label="Public navigation">
           ${jump("Consultations", "intake-process")}
           ${jump("Preparation", "intake-preparation")}
@@ -1111,23 +1114,23 @@ export function publicPage(profile = {}, {reference = false} = {}) {
       <main id="content" tabindex="-1">
         <section class="counsel-hero counsel-wrap" aria-labelledby="landing-title">
           <div class="counsel-intro">
-            <p class="counsel-eyebrow"><span></span> INDEPENDENT COUNSEL / TAGBILARAN CITY</p>
-            <h1 id="landing-title">Atty. Rudeza Sheena A. <span>Calibugan</span></h1>
-            <p class="counsel-profession">Member of the Philippine Bar${approvedFirm ? " · " + esc(approvedFirm) : ""}</p>
+            <p class="counsel-eyebrow"><span></span> FICTIONAL LEGAL PRACTICE / SAMPLE</p>
+            <h1 id="landing-title">Sample <span>legal practice</span></h1>
+            <p class="counsel-profession">Fictional reference${approvedFirm ? " · " + esc(approvedFirm) : ""}</p>
             <div class="counsel-intro-rule"></div>
             <p class="counsel-lede">Every legal matter begins with understanding the circumstances, the people involved, and the next steps available.</p>
             <div class="counsel-actions">${reference ? btn("Open inquiry form", "inquiry", "", true, "arrow") : '<a class="btn primary" href="/consultation.html">Request a consultation'+icon("arrow")+'</a>'} ${jump("How inquiries are reviewed", "intake-process")}</div>
             <p class="counsel-disclaimer">${icon("lock")} <span>${reference ? "Not accepting live inquiries. Please do not enter confidential information." : "Send only a brief outline. An appointment or engagement requires separate confirmation."}</span></p>
           </div>
           <aside class="counsel-entry" aria-label="Legal practice access">
-            <p class="counsel-entry-kicker">CALIBUGAN / LEGAL DESK <span>01</span></p>
+            <p class="counsel-entry-kicker">SAMPLE / LEGAL DESK <span>01</span></p>
             <h2>A clear point<br>of contact.</h2>
             <div class="counsel-entry-links">
               ${reference ? '<button type="button" data-act="public-jump" data-id="intake-preparation">' : '<a href="/consultation.html">'}<span class="counsel-entry-number">01</span><span><strong>New to the practice</strong><small>Request a first consultation</small></span>${icon("chevron")}${reference?"</button>":"</a>"}
               <a ${reference ? 'href="/#client" data-act="surface" data-id="client"' : 'href="/portal.html#client"'}><span class="counsel-entry-number">02</span><span><strong>Existing client</strong><small>Review released case updates</small></span>${icon("chevron")}</a>
               <a ${reference ? 'href="/#today" data-act="surface" data-id="today"' : 'href="/portal.html#office"'}><span class="counsel-entry-number">03</span><span><strong>Attorney workspace</strong><small>Matters, docket and office records</small></span>${icon("chevron")}</a>
             </div>
-            <p class="counsel-entry-foot">TAGBILARAN CITY <span></span> BOHOL, PHILIPPINES</p>
+            <p class="counsel-entry-foot">FICTIONAL RECORDS <span></span> DEMONSTRATION</p>
           </aside>
         </section>
         <section class="counsel-process" id="intake-process" tabindex="-1" aria-labelledby="landing-process-title">
@@ -1142,7 +1145,7 @@ export function publicPage(profile = {}, {reference = false} = {}) {
         </section>
         ${credentials.length ? `<div class="counsel-wrap counsel-credentials">${group("Attorney credentials", '<dl class="facts">' + credentials.map(x => "<div><dt>"+esc(x.label)+"</dt><dd>"+esc(x.value)+"</dd></div>").join("") + "</dl>")}</div>` : ""}
       </main>
-      <footer class="counsel-footer"><div class="counsel-wrap"><div><strong>CALIBUGAN.</strong><p>Tagbilaran City, Bohol, Philippines</p></div><div class="counsel-footer-access">${accessLink("Client portal", "client")} ${accessLink("Attorney workspace", "today")}</div></div></footer>
+      <footer class="counsel-footer"><div class="counsel-wrap"><div><strong>Sample practice</strong><p>Fictional reference — no real legal service</p></div><div class="counsel-footer-access">${accessLink("Client portal", "client")} ${accessLink("Attorney workspace", "today")}</div></div></footer>
     </div>`;
 }
 
