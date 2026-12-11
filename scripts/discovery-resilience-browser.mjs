@@ -67,7 +67,8 @@ try{
     page.on("pageerror",e=>errors.push(e.message));
     page.on("dialog",d=>d.accept());
     await page.goto(origin+"/discovery.html#"+token);
-    await page.locator("#form, #complete").first().waitFor({state:"visible"});
+    await page.waitForFunction(()=>!document.querySelector("#form").hidden ||
+      !document.querySelector("#complete").hidden);
     return page;
   };
   let page=await newPage();
@@ -80,7 +81,7 @@ try{
   // The network disappears after typing but before a server save.
   offline=true;
   await page.locator("#answer").fill("Recover this second answer after sudden browser exit");
-  await page.locator("#save-status").getByText("Protected on this device", {exact:false}).waitFor();
+  await page.waitForFunction(()=>document.querySelector("#save-status").textContent.includes("Protected on this device"));
   const beforeCloseCache=await page.evaluate(async()=>{
     const request=indexedDB.open("calibugan-private-discovery-cache-v1",1);
     const db=await new Promise((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
