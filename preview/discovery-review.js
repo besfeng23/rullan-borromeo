@@ -89,6 +89,34 @@ function makeRecord(r){
     });
     footer.append(revoke);
   }
+  const prior=el("div","answer-history");
+  const previous=el("button","file-action","View saved answer history");
+  previous.type="button";previous.addEventListener("click",async()=>{
+    if(previous.disabled)return;
+    previous.disabled=true;previous.textContent="Loading saved versions…";notice("");
+    try{
+      const history=await admin("history",{id:r.id});
+      if(!Array.isArray(history))throw Error("Previous versions could not be confirmed.");
+      prior.replaceChildren();
+      if(!history.length)prior.append(el("p",null,"No saved revisions yet."));
+      for(const version of history){
+        const item=el("details","history-item");
+        const summary=el("summary",null,"Revision "+version.revision+" · "+formatDate(version.savedAt));
+        item.append(summary);
+        const answerText=el("div","difference");
+        answerText.append(el("p",null,"Name: "+(version.name||"(not supplied)")));
+        for(let i=1;i<=5;i++){
+          const line=el("p");
+          line.append(el("strong",null,labels[i-1]),document.createTextNode(String(version.answers?.[String(i)]||"(blank)")));
+          answerText.append(line);
+        }
+        item.append(answerText);prior.append(item);
+      }
+      previous.textContent="Refresh saved history";
+    }catch(e){notice(e.message);previous.textContent="Retry saved history";}
+    finally{previous.disabled=false;}
+  });
+  content.append(previous,prior);
   content.append(footer);details.append(content);
   return details;
 }
