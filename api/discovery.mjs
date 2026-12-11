@@ -40,8 +40,9 @@ export function createDiscoveryHandler({env=process.env,provider=providerJson}={
         if(Buffer.byteLength(body)>900000)throw new Problem(413,"Upload part is too large.");
         try{body=JSON.parse(String(body));}catch{throw new Problem(400,"Invalid request.");}
       }
+      if(body&&typeof body==="object"&&Buffer.byteLength(JSON.stringify(body))>900000)
+        throw new Problem(413,"Request too large.");
       if(!body||typeof body!=="object"||Array.isArray(body)||
-         Buffer.byteLength(JSON.stringify(body))>900000||
          !operations.has(body.op)||!tokenPattern.test(body.token||"")||
          !body.payload||typeof body.payload!=="object"||Array.isArray(body.payload))
         throw new Problem(400,"Invalid questionnaire request.");
