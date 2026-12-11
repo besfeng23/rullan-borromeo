@@ -71,13 +71,15 @@ try{
   assert.equal(store.answers["1"],"Synthetic spreadsheet task example");
   const img=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9c93QAAAAASUVORK5CYII=","base64");
   await page.locator("#attachment").setInputFiles({name:"synthetic-screenshot.png",mimeType:"image/png",buffer:img});
-  await page.getByText("synthetic-screenshot.png").first().waitFor();
+  await page.waitForFunction(()=>[...document.querySelectorAll("#files li")].some(li=>
+    li.textContent.includes("synthetic-screenshot.png")&&li.textContent.includes("Saved to Calibugan")));
   assert.ok(calls.some(c=>c.op==="file.begin"));assert.ok(calls.some(c=>c.op==="file.part"));
   await page.locator("#record").click();
   await page.getByText("■ Stop recording").waitFor();
   await page.locator("#record").click();
   // Wait for the saved attachment list, not the earlier upload progress message.
-  await page.locator("#files li").filter({hasText:"Voice note Q2.webm"}).waitFor();
+  await page.waitForFunction(()=>[...document.querySelectorAll("#files li")].some(li=>
+    li.textContent.includes("Voice note Q2.webm")&&li.textContent.includes("Saved to Calibugan")));
   assert.ok(store.files.some(f=>f.mime==="audio/webm"&&f.state==="ready"),"voice note uploaded after recorded stop");
   await page.reload();
   await page.locator("#form").waitFor({state:"visible"});
