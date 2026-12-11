@@ -138,7 +138,14 @@ export async function createRecoveryCopy({ scope, id: matterId, passphrase, requ
   for (const file of snapshot.files) {
     checkCancel(shouldCancel);
     const { result: descriptor } = await request("office.file", { scope, id: file.id }); checkCancel(shouldCancel);
-    need(descriptor?.name === file.name && descriptor.mime === file.mime && (descriptor.transfer === "chunks") === (file.storage === "chunks"));
+    need(descriptor?.name === file.name && descriptor.mime === file.mime);
+    // Stored representation and delivery can differ during cutover. Verify the
+    // authorized chunk descriptor against this exact original before reading it.
+    if (descriptor.transfer === "chunks") {
+      need(descriptor.size === file.bytes && descriptor.sha256 === file.sha256);
+    } else {
+      need(file.storage === "inline" && typeof descriptor.base64 === "string");
+    }
     const original = await downloadDocument({ descriptor, op: "office.file.part", scope, id: file.id, request, shouldCancel,
       onProgress: value => onProgress({ phase: "Gathering original documents", done: done + value.done, total: snapshot.counts.fileBytes }) });
     const bytes = new Uint8Array(await original.blob.arrayBuffer()); checkCancel(shouldCancel);

@@ -399,3 +399,16 @@ test("expired Workspace sessions are visible, disconnect clears the expiry marke
     assert.ok(end.headers["Set-Cookie"].some(v => v.startsWith("__Host-cali_workspace_" + name + "=") && v.endsWith("Max-Age=0")));
   }
 });
+
+test("hosted consent requires the exact authorized origin in the current deployment", async () => {
+  const production = { ...env, VERCEL_ENV:"production", CALIBUGAN_PORTAL_HOST:"office.fictional.example" };
+  assert.equal((await call("?op=connect",{config:production,headers:{host:"office.fictional.example"}})).statusCode,303);
+  const preview = { ...env, VERCEL_ENV:"preview", VERCEL_URL:"trial.fictional.example" };
+  for (const host of ["office.fictional.example","trial.fictional.example"]) {
+    const res=await call("?op=connect",{config:preview,headers:{host}});
+    assert.equal(res.statusCode,403);
+    assert.equal(res.headers.Location,undefined);
+  }
+  const valid=await call("?op=connect",{config:{...preview, GOOGLE_WORKSPACE_ORIGIN:"https://trial.fictional.example"},headers:{host:"trial.fictional.example"}});
+  assert.equal(new URL(valid.headers.Location).searchParams.get("redirect_uri"),"https://trial.fictional.example/api/google-workspace-callback");
+});

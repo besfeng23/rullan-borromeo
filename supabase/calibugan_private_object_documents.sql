@@ -322,7 +322,7 @@ CREATE FUNCTION calibugan_portal.upload_begin(s text,p jsonb) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,calibugan_portal,pg_temp AS $$
 DECLARE result jsonb; mode boolean:=calibugan_portal.object_gate_active();
 BEGIN
- IF mode AND NOT EXISTS(SELECT 1 FROM calibugan_portal.document_storage_policy WHERE staging_enabled AND uploads_enabled)
+ IF NOT mode OR NOT EXISTS(SELECT 1 FROM calibugan_portal.document_storage_policy WHERE staging_enabled AND uploads_enabled)
  THEN RAISE EXCEPTION 'New document uploads are paused' USING ERRCODE='PDS07'; END IF;
  result:=calibugan_portal.upload_begin_pre_object(s,p);
  IF mode THEN
@@ -336,21 +336,19 @@ ALTER FUNCTION calibugan_portal.upload_part(text,uuid,integer,text) RENAME TO up
 CREATE FUNCTION calibugan_portal.upload_part(s text,target uuid,idx integer,encoded text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,calibugan_portal,pg_temp AS $$
 BEGIN
- IF calibugan_portal.object_gate_active() THEN RAISE EXCEPTION 'Private storage gateway required' USING ERRCODE='PDS07'; END IF;
- RETURN calibugan_portal.upload_part_pre_object(s,target,idx,encoded);
+ RAISE EXCEPTION 'Private storage gateway required' USING ERRCODE='PDS07';
 END $$;
 ALTER FUNCTION calibugan_portal.upload_complete(text,uuid) RENAME TO upload_complete_pre_object;
 CREATE FUNCTION calibugan_portal.upload_complete(s text,target uuid) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,calibugan_portal,pg_temp AS $$
 BEGIN
- IF calibugan_portal.object_gate_active() THEN RAISE EXCEPTION 'Private storage gateway required' USING ERRCODE='PDS07'; END IF;
- RETURN calibugan_portal.upload_complete_pre_object(s,target);
+ RAISE EXCEPTION 'Private storage gateway required' USING ERRCODE='PDS07';
 END $$;
 ALTER FUNCTION calibugan_portal.resource_change(text,text,jsonb) RENAME TO resource_change_pre_object;
 CREATE FUNCTION calibugan_portal.resource_change(s text,op text,b jsonb) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,calibugan_portal,pg_temp AS $$
 BEGIN
- IF op='file.add' AND calibugan_portal.object_gate_active() THEN RAISE EXCEPTION 'Private storage gateway required' USING ERRCODE='PDS07'; END IF;
+ IF op='file.add' THEN RAISE EXCEPTION 'Private storage gateway required' USING ERRCODE='PDS07'; END IF;
  RETURN calibugan_portal.resource_change_pre_object(s,op,b);
 END $$;
 

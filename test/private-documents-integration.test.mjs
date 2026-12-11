@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
+import { textSnapshot } from "../app/document-snapshot.mjs";
+import { createPortalService } from "../app/portal-service.mjs";
 import { createPrivateDocumentStore } from "../app/private-document-store.mjs";
 import { documentAction, DOCUMENT_LIMITS } from "../app/portal-documents.mjs";
 import { createScannerRepository } from "../services/document-scanner/src/repository.mjs";
@@ -13,7 +15,7 @@ import { assessDocuments } from "../scripts/check-document-readiness.mjs";
 import { createScannerMonitor } from "../services/document-scanner/src/monitor.mjs";
 
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
-const ids = Object.fromEntries(["owner", "client", "other", "gateway", "scanner"].map((key, i) => [key, `74000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`]));
+const ids = Object.fromEntries(["owner", "client", "other", "gateway", "scanner", "secondClient"].map((key, i) => [key, `74000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`]));
 const migrations = ["calibugan_portal_schema.sql", "calibugan_portal_enrollment_gate.sql",
   "calibugan_persistent_office_and_release_gate.sql", "calibugan_intake_recipient_enrollment.sql",
   "calibugan_matter_document_register.sql", "calibugan_authorized_case_search.sql", "calibugan_scoped_matter_detail.sql",
@@ -63,8 +65,8 @@ async function databaseFixture() {
       CREATE POLICY unrelated_broad_storage_policy ON storage.objects TO PUBLIC USING(true) WITH CHECK(true);`);
     for (const migration of migrations) await db.exec(await readFile(new URL("../supabase/" + migration, import.meta.url), "utf8"));
     for (const [name, id] of Object.entries(ids)) await db.query("INSERT INTO auth.users(id,email,email_confirmed_at) VALUES($1,$2,now())", [id, name + "@integration.invalid"]);
-    for (const name of ["owner", "other", "client"]) {
-      await db.query("INSERT INTO calibugan_portal.memberships(scope,user_id,role,display_name,client_access) VALUES('live',$1,$2,$3,false)", [ids[name], name === "client" ? "client" : "attorney", "Synthetic " + name]);
+    for (const name of ["owner", "other", "client", "secondClient"]) {
+      await db.query("INSERT INTO calibugan_portal.memberships(scope,user_id,role,display_name,client_access) VALUES('live',$1,$2,$3,false)", [ids[name], ["client","secondClient"].includes(name) ? "client" : "attorney", "Synthetic " + name]);
       // Only factor metadata is needed; this fixture contains no TOTP secret.
       await db.query("INSERT INTO auth.mfa_factors(id,user_id,factor_type,status) VALUES($1,$2,'totp','verified')", [randomUUID(), ids[name]]);
     }
@@ -289,9 +291,12 @@ test("private document pipeline integrates human MFA, AAL1 machines, Storage RLS
     }
     assert.deepEqual(Buffer.concat(received), original); assert.equal(hash(Buffer.concat(received)), sha256);
     const exported = await ownerRpc("export_matter", { s: scope, target: matterId }); assert.equal(exported.files[0].storage, "chunks"); assert.equal(exported.counts.fileBytes, original.length);
+    const downloadEvents=async()=> (await f.db.query("SELECT count(*)::int n FROM calibugan_portal.document_access_events WHERE release_id=$1 AND event='document.download'",[release])).rows[0].n;
+    assert.equal(await downloadEvents(),partCount,"Each delivered chunk records one verified read");
     let revoked = false;
     http.afterRangeRead = async () => { assert.equal(await ownerRpc("revoke", { s: scope, release, confirmed: true }), true); revoked = true; };
     await assert.rejects(documentAction("document.part", { scope, id: release, index: 0 }, client), e => e.status === 404);
+    assert.equal(await downloadEvents(),partCount,"Revoked in-flight downloads add no successful read");
     assert.equal(revoked, true, "Actual SQL revocation occurs while the gateway is fetching a range");
     assert.deepEqual(await clientRpc("client", { s: scope }), []); assert.equal(await clientRpc("document", { s: scope, release }), null);
     await assert.rejects(documentAction("document.part", { scope, id: release, index: 1 }, client), e => e.status === 404);
@@ -310,4 +315,79 @@ test("private document pipeline integrates human MFA, AAL1 machines, Storage RLS
     for (const name of ["object_part_commit", "object_finalize_commit", "scan_claim", "scan_renew", "scan_complete"]) assert.equal(calls.has(name), true, name + " executed through the actual repository/adapter contract");
     assert.deepEqual(http.failures, []);
   } catch (error) { t.diagnostic(JSON.stringify({ providerFailures: http.failures, lastCalls: http.calls.slice(-12), denied: http.denied })); throw error; }
+});
+
+test("typed and uploaded PDF releases share current authorization, hashes, audit and individual revocation", {timeout:120000},async t=>{
+  const f=await databaseFixture();t.after(()=>f.db.close());
+  const http=storageHttpFixture(f);
+  const store=createPrivateDocumentStore(cfg,{auth:http.auth("gateway"),fetchImpl:http.fetch,provider:http.provider});
+  const repository=createScannerRepository(cfg,{auth:http.auth("scanner"),fetchImpl:http.fetch});
+  const scope="live",cid=randomUUID(),requestId=randomUUID();
+  const as=(id,name,args)=>f.rpc(id,name,args);
+  await as(ids.owner,"office_action",{s:scope,op:"case.create",b:{id:cid,recipient:ids.client,reference:"TEXT-1",title:"Synthetic typed snapshot",category:"Synthetic",parties:"Fictional",summary:"Private fixture"}});
+  for(const [expected,stage] of [["pending_conflict","conflict_cleared"],["conflict_cleared","engaged"]]){
+    await as(ids.owner,"office_action",{s:scope,op:"case.transition",b:{caseId:cid,expected,stage,reason:"Synthetic confirmation"}});
+  }
+  await as(ids.owner,"matter_access",{s:scope,op:"grant",b:{caseId:cid,role:"lawyer",email:"other@integration.invalid",confirmed:true}});
+  const grant=await as(ids.owner,"matter_access",{s:scope,op:"grant",b:{caseId:cid,role:"client",email:"secondClient@integration.invalid",confirmed:true}});
+  const input="Reviewed by Peña\nCafé — résumé (₱ amount in attached schedule).";
+  // No character is silently lost. Unsupported PDF font coverage requires an
+  // uploaded, embedded-font PDF, leaving the records and byte store untouched.
+  assert.throws(()=>textSnapshot("法律文件"),e=>e.status===400);
+  const source=input,pdf=textSnapshot(source);
+  const delegate=ids.other;
+  const service=createPortalService({...cfg,origin:"https://office.invalid"},{objectStore:store,
+    auth:{identify:async()=>({access:"fixture",aal:"aal2",factors:[{id:ids.other,factor_type:"totp",status:"verified"}]})},
+    provider:async(url,options)=>{
+      const name=url.split("calibugan_portal_").at(-1),body=JSON.parse(options.body);
+      assert.equal(JSON.stringify(body).includes(source),false,"No plaintext document is persisted in RPC payloads");
+      try {return {ok:true,data:await as(delegate,name,body)};}
+      catch(error){return {ok:false,status:error.code==="42501"?403:400,data:{code:error.code}};}
+    }});
+  const approved={op:"publish",scope,caseId:cid,recipient:ids.client,kind:"document",requestId,title:"Approved typed record",
+    body:"The selected PDF only.",documentText:source,confirmed:true};
+  const req=new Request("https://office.invalid");
+  const pending=await service.api(req,approved);
+  assert.deepEqual(pending,{ok:false,state:"awaiting_scan",fileId:requestId});
+  assert.deepEqual(await as(ids.client,"client",{s:scope}),[]);
+  assert.equal((await f.db.query("SELECT owner_id,uploader_id FROM calibugan_portal.document_uploads WHERE id=$1",[requestId])).rows[0].uploader_id,delegate);
+  const job=await repository.claim();
+  const version={engine:"ClamAV 1.4.7",definitionsVersion:"29500",definitionsUpdatedAt:new Date(Date.now()-60000).toISOString()};
+  await processClaim(job,{repository,clamd:{version:async()=>version,scan:async bytes=>{
+    assert.deepEqual(bytes,pdf.bytes);return {outcome:"clean"};
+  }}});
+  await assert.rejects(as(delegate,"attest_text_origin",{fid:requestId,digest:hash(pdf.bytes),source_revision:"1".repeat(64)}),e=>e.code==="42501");
+  await assert.rejects(as(delegate,"publish_text_snapshot",{s:scope,target:ids.client,heading:"Forged revision",message:"Fixture",
+    case_id:cid,file_id:requestId,confirmed:true,request_id:randomUUID(),source_sha256:"1".repeat(64)}),e=>e.code==="42501");
+  const typed=await service.api(req,approved);
+  assert.equal(typed.ok,true);
+  assert.deepEqual(await service.api(req,approved),typed);
+  const uploaded=await as(ids.owner,"publish_file",{s:scope,target:ids.secondClient,heading:"Same approved PDF",message:"Second recipient",
+    case_id:cid,file_id:requestId,confirmed:true,request_id:randomUUID()});
+  const evidence=(await f.db.query("SELECT release_id,source_kind,source_revision_sha256,content_sha256,approved_by FROM calibugan_portal.document_snapshots ORDER BY source_kind")).rows;
+  assert.deepEqual(evidence.map(x=>[x.release_id,x.source_kind,x.source_revision_sha256,x.content_sha256,x.approved_by]),
+    [[typed.id,"approved_text",hash(Buffer.from(source)),hash(pdf.bytes),delegate],[uploaded,"uploaded_pdf",hash(pdf.bytes),hash(pdf.bytes),ids.owner]]);
+  const result=(await f.db.query("SELECT f.owner_id,f.content IS NULL no_inline,(SELECT count(*)::int FROM calibugan_portal.document_parts WHERE upload_id=f.id) db_parts,(SELECT count(*)::int FROM calibugan_portal.releases WHERE document_text IS NOT NULL) db_text FROM calibugan_portal.office_files f WHERE f.id=$1",[requestId])).rows[0];
+  assert.deepEqual(result,{owner_id:ids.owner,no_inline:true,db_parts:0,db_text:0});
+  const fetchRelease=async(who,id)=>{
+    const rpc=(name,args)=>as(who,name,args);
+    const metadata=await rpc("document",{s:scope,release:id});assert.equal(metadata.sha256,hash(pdf.bytes));
+    const bytes=await documentAction("document.part",{scope,id,index:0},{rpc,membership:{scope,role:"client"},objectStore:store});
+    assert.deepEqual(Buffer.from(bytes.base64,"base64"),pdf.bytes);
+  };
+  await fetchRelease(ids.client,typed.id);
+  await fetchRelease(ids.secondClient,uploaded);
+  assert.equal(await as(ids.secondClient,"document",{s:scope,release:typed.id}),null);
+  for(const [id,release] of [[ids.client,typed.id],[ids.secondClient,uploaded]]){
+    const logs=(await f.db.query("SELECT DISTINCT event FROM calibugan_portal.document_access_events WHERE release_id=$1 AND actor_id=$2 ORDER BY event",[release,id])).rows;
+    assert.deepEqual(logs.map(x=>x.event),["document.download","document.view"]);
+  }
+  await as(ids.owner,"matter_access",{s:scope,op:"revoke",b:{caseId:cid,grantId:grant.id,confirmed:true}});
+  assert.equal(await as(ids.secondClient,"document",{s:scope,release:uploaded}),null);
+  assert.equal(await as(ids.secondClient,"document_part",{s:scope,release:uploaded,part_index:0}),null);
+  await fetchRelease(ids.client,typed.id);
+  assert.equal(await as(delegate,"revoke",{s:scope,release:typed.id,confirmed:true}),true);
+  assert.equal(await as(ids.client,"document",{s:scope,release:typed.id}),null);
+  assert.equal(await as(ids.client,"document_part",{s:scope,release:typed.id,part_index:0}),null);
+  assert.equal((await f.db.query("SELECT count(*)::int n FROM calibugan_portal.document_originals WHERE file_id=$1",[requestId])).rows[0].n,1);
 });

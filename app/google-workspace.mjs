@@ -5,6 +5,7 @@ import {
   timingSafeEqual,
   verify,
 } from "node:crypto";
+import { portalHosts } from "./portal-host.mjs";
 import { inspectSheetLedger } from "./sheet-ledger.mjs";
 import { seal, unseal } from "./common.mjs";
 import { googleReference } from "../preview/ui/google-links.js";
@@ -629,6 +630,11 @@ export async function googleWorkspaceRequest(
   headers(res);
   const c = workspaceConfig(env);
   if (!c) return json(res, 200, { state: "not_configured" });
+  if (["preview", "production"].includes(env.VERCEL_ENV)) {
+    const host = String(req.headers.host || "").toLowerCase();
+    if (host !== new URL(c.origin).host || !portalHosts(env).includes(host))
+      return json(res, 403, { state: "origin_mismatch" });
+  }
   const url = new URL(req.url || base, c.origin),
     op =
       url.pathname === callbackPath

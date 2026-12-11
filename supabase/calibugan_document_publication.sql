@@ -49,7 +49,7 @@ CREATE FUNCTION calibugan_portal.recipient_release(s text,target uuid) RETURNS c
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
  SELECT r FROM calibugan_portal.releases r WHERE r.id=target AND r.scope=s AND r.recipient_id=auth.uid()
  AND r.revoked_at IS NULL AND calibugan_portal.can_receive(s,auth.uid())
- AND (r.case_id IS NULL AND s='review' OR calibugan_portal.matter_client(s,r.case_id,auth.uid()))
+ AND (r.case_id IS NULL OR calibugan_portal.matter_client(s,r.case_id,auth.uid()))
 $$;
 REVOKE ALL ON FUNCTION calibugan_portal.recipient_release(text,uuid) FROM PUBLIC,anon,authenticated;
 
@@ -62,8 +62,33 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
   'can_download',calibugan_portal.document_available(r.file_id)) END ORDER BY r.approved_at DESC),'[]'::jsonb)
  FROM calibugan_portal.releases r WHERE r.scope=s AND r.recipient_id=auth.uid() AND r.revoked_at IS NULL
  AND calibugan_portal.can_receive(s,auth.uid())
- AND (r.case_id IS NULL AND s='review' OR calibugan_portal.matter_client(s,r.case_id,auth.uid()))
+ AND (r.case_id IS NULL OR calibugan_portal.matter_client(s,r.case_id,auth.uid()))
 $$;
+
+-- Only the private gateway can attest to the text it actually rendered.
+CREATE TABLE calibugan_portal.document_text_origins (
+ file_id uuid PRIMARY KEY REFERENCES calibugan_portal.document_originals(file_id),
+ content_sha256 text NOT NULL CHECK(content_sha256 ~ '^[0-9a-f]{64}$'),
+ source_sha256 text NOT NULL CHECK(source_sha256 ~ '^[0-9a-f]{64}$')
+);
+ALTER TABLE calibugan_portal.document_text_origins ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON calibugan_portal.document_text_origins FROM PUBLIC,anon,authenticated;
+CREATE TRIGGER immutable_text_origin BEFORE UPDATE OR DELETE ON calibugan_portal.document_text_origins
+ FOR EACH ROW EXECUTE FUNCTION calibugan_portal.document_immutable();
+CREATE FUNCTION calibugan_portal.attest_text_origin(fid uuid,digest text,source_revision text) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+ IF NOT calibugan_portal.can_document_machine('gateway') OR NOT EXISTS(
+  SELECT 1 FROM calibugan_portal.document_originals WHERE file_id=fid AND sha256=digest AND mime='application/pdf')
+ THEN RAISE EXCEPTION 'Private rendering attestation required' USING ERRCODE='42501'; END IF;
+ INSERT INTO calibugan_portal.document_text_origins(file_id,content_sha256,source_sha256) VALUES(fid,digest,source_revision)
+ ON CONFLICT(file_id) DO NOTHING;
+ RETURN EXISTS(SELECT 1 FROM calibugan_portal.document_text_origins a WHERE a.file_id=fid AND a.content_sha256=digest AND a.source_sha256=source_revision);
+END $$;
+CREATE FUNCTION public.calibugan_portal_attest_text_origin(fid uuid,digest text,source_revision text) RETURNS boolean
+LANGUAGE sql SECURITY INVOKER SET search_path=pg_catalog,pg_temp AS $$ SELECT calibugan_portal.attest_text_origin(fid,digest,source_revision) $$;
+REVOKE ALL ON FUNCTION calibugan_portal.attest_text_origin(uuid,text,text),public.calibugan_portal_attest_text_origin(uuid,text,text) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION calibugan_portal.attest_text_origin(uuid,text,text),public.calibugan_portal_attest_text_origin(uuid,text,text) TO authenticated;
 
 CREATE FUNCTION calibugan_portal.publish_snapshot(s text,target uuid,heading text,message text,cid uuid,fid uuid,
  confirmed boolean,request uuid,source_kind text,source_revision text) RETURNS uuid
@@ -78,14 +103,16 @@ BEGIN
     RAISE EXCEPTION 'Explicit snapshot approval and revision required' USING ERRCODE='22023'; END IF;
  SELECT * INTO c FROM calibugan_portal.office_cases WHERE id=cid AND scope=s AND stage='engaged' FOR UPDATE;
  IF NOT FOUND OR NOT coalesce(calibugan_portal.matter_staff_role(s,cid) IN ('owner','lawyer'),false)
- OR NOT calibugan_portal.matter_client(s,cid,target) THEN
+ OR NOT coalesce(calibugan_portal.matter_client(s,cid,target),false) THEN
    RAISE EXCEPTION 'Assigned lawyer and active matter recipient required' USING ERRCODE='42501'; END IF;
  SELECT * INTO f FROM calibugan_portal.office_files WHERE id=fid AND case_id=cid AND scope=s AND owner_id=c.owner_id;
  IF NOT FOUND THEN RAISE EXCEPTION 'Matching matter file required' USING ERRCODE='42501'; END IF;
  IF f.mime <> 'application/pdf' THEN RAISE EXCEPTION 'Upload the approved PDF snapshot of this original' USING ERRCODE='PDS09'; END IF;
  IF NOT calibugan_portal.document_scan_current(fid) THEN RAISE EXCEPTION 'A cleared private PDF is required' USING ERRCODE='PDS01'; END IF;
  SELECT sha256 INTO digest FROM calibugan_portal.document_originals WHERE file_id=fid;
- IF source_kind='uploaded_pdf' THEN source_revision:=digest; END IF;
+ IF source_kind='uploaded_pdf' THEN source_revision:=digest;
+ ELSIF NOT EXISTS(SELECT 1 FROM calibugan_portal.document_text_origins a WHERE a.file_id=fid AND a.content_sha256=digest AND a.source_sha256=source_revision)
+ THEN RAISE EXCEPTION 'Missing verified source revision' USING ERRCODE='42501'; END IF;
  SELECT * INTO previous FROM calibugan_portal.releases WHERE scope=s AND author_id=c.owner_id AND request_id=request;
  IF FOUND THEN
   SELECT * INTO snap FROM calibugan_portal.document_snapshots WHERE release_id=previous.id;
@@ -158,7 +185,7 @@ BEGIN
  IF f.id IS NULL THEN RETURN NULL; END IF;
  IF NOT calibugan_portal.document_available(f.id) THEN RAISE EXCEPTION 'Scan unavailable' USING ERRCODE='PDS01'; END IF;
  IF EXISTS(SELECT 1 FROM calibugan_portal.document_originals WHERE file_id=f.id) THEN
-  SELECT jsonb_build_object('storage','object','index',p.part_index,'bucket',o.bucket,'path',o.object_path,'objectId',o.object_id,
+  SELECT jsonb_build_object('storage','object','actorId',auth.uid(),'index',p.part_index,'bucket',o.bucket,'path',o.object_path,'objectId',o.object_id,
    'sha256',p.sha256,'bytes',p.bytes,'offset',p.part_index*1048576,'totalBytes',o.bytes,'fullSha256',o.sha256)
   INTO result FROM calibugan_portal.document_originals o JOIN calibugan_portal.document_original_parts p ON p.file_id=o.file_id
    WHERE o.file_id=f.id AND p.part_index=idx;
@@ -172,12 +199,61 @@ BEGIN
   IF length(part)>0 THEN result:=jsonb_build_object('index',idx,'base64',replace(encode(part,'base64'),E'\n',''),
    'bytes',length(part),'sha256',encode(sha256(part),'hex')); END IF;
  END IF;
- IF result IS NOT NULL THEN
+ IF result IS NOT NULL AND part IS NOT NULL THEN
   INSERT INTO calibugan_portal.document_access_events(scope,actor_id,release_id,file_id,event,part_index)
    VALUES(s,auth.uid(),r.id,f.id,'document.download',idx);
  END IF;
  RETURN result;
 END $$;
+-- The gateway issues a single-use, short-lived receipt only after reading the
+-- requested bytes and verifying them. Redeeming it rechecks the human's live
+-- authorization in the same transaction that records access.
+CREATE TABLE calibugan_portal.document_delivery_receipts (
+ token_hash text PRIMARY KEY, actor_id uuid NOT NULL, scope text NOT NULL, target uuid NOT NULL,
+ as_recipient boolean NOT NULL, object_id uuid NOT NULL, part_index integer NOT NULL,
+ part_sha256 text NOT NULL, expires_at timestamptz NOT NULL
+);
+ALTER TABLE calibugan_portal.document_delivery_receipts ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON calibugan_portal.document_delivery_receipts FROM PUBLIC,anon,authenticated;
+CREATE INDEX document_delivery_expiry ON calibugan_portal.document_delivery_receipts(expires_at);
+CREATE FUNCTION calibugan_portal.attest_document_read(actor uuid,s text,target uuid,as_recipient boolean,object_id uuid,idx integer,digest text) RETURNS text
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+DECLARE proof text;
+BEGIN
+ IF NOT calibugan_portal.can_document_machine('gateway') THEN RAISE EXCEPTION 'Gateway required' USING ERRCODE='42501'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM calibugan_portal.document_originals o JOIN calibugan_portal.document_original_parts p ON p.file_id=o.file_id
+   WHERE o.object_id=attest_document_read.object_id AND p.part_index=idx AND p.sha256=digest)
+ THEN RAISE EXCEPTION 'Stored part changed' USING ERRCODE='PDS02'; END IF;
+ DELETE FROM calibugan_portal.document_delivery_receipts WHERE expires_at<=clock_timestamp();
+ proof:=replace(gen_random_uuid()::text,'-','')||replace(gen_random_uuid()::text,'-','');
+ INSERT INTO calibugan_portal.document_delivery_receipts VALUES(encode(sha256(convert_to(proof,'UTF8')),'hex'),actor,s,target,as_recipient,
+   object_id,idx,digest,clock_timestamp()+interval '30 seconds');
+ RETURN proof;
+END $$;
+CREATE FUNCTION calibugan_portal.finish_document_read(proof text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+DECLARE receipt calibugan_portal.document_delivery_receipts%ROWTYPE; verified jsonb; fid uuid;
+BEGIN
+ DELETE FROM calibugan_portal.document_delivery_receipts WHERE token_hash=encode(sha256(convert_to(proof,'UTF8')),'hex')
+ AND actor_id=auth.uid() AND expires_at>clock_timestamp() RETURNING * INTO receipt;
+ IF NOT FOUND THEN RETURN NULL; END IF;
+ verified:=calibugan_portal.file_part(receipt.scope,receipt.target,receipt.part_index,receipt.as_recipient);
+ IF verified IS NULL OR verified->>'objectId' IS DISTINCT FROM receipt.object_id::text
+ OR verified->>'sha256' IS DISTINCT FROM receipt.part_sha256 THEN RETURN NULL; END IF;
+ SELECT file_id INTO STRICT fid FROM calibugan_portal.document_originals WHERE object_id=receipt.object_id;
+ INSERT INTO calibugan_portal.document_access_events(scope,actor_id,release_id,file_id,event,part_index)
+  VALUES(receipt.scope,auth.uid(),CASE WHEN receipt.as_recipient THEN receipt.target END,fid,'document.download',receipt.part_index);
+ RETURN verified;
+END $$;
+CREATE FUNCTION public.calibugan_portal_attest_document_read(actor uuid,s text,target uuid,as_recipient boolean,object_id uuid,idx integer,digest text) RETURNS text
+ LANGUAGE sql SECURITY INVOKER SET search_path=pg_catalog,pg_temp AS $$ SELECT calibugan_portal.attest_document_read(actor,s,target,as_recipient,object_id,idx,digest) $$;
+CREATE FUNCTION public.calibugan_portal_finish_document_read(proof text) RETURNS jsonb
+ LANGUAGE sql SECURITY INVOKER SET search_path=pg_catalog,pg_temp AS $$ SELECT calibugan_portal.finish_document_read(proof) $$;
+REVOKE ALL ON FUNCTION calibugan_portal.attest_document_read(uuid,text,uuid,boolean,uuid,integer,text),public.calibugan_portal_attest_document_read(uuid,text,uuid,boolean,uuid,integer,text),
+ calibugan_portal.finish_document_read(text),public.calibugan_portal_finish_document_read(text) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION calibugan_portal.attest_document_read(uuid,text,uuid,boolean,uuid,integer,text),public.calibugan_portal_attest_document_read(uuid,text,uuid,boolean,uuid,integer,text),
+ calibugan_portal.finish_document_read(text),public.calibugan_portal_finish_document_read(text) TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.calibugan_portal_file(s text,target uuid) RETURNS jsonb LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path=pg_catalog,pg_temp AS $$ SELECT calibugan_portal.file_read(s,target) $$;
 CREATE OR REPLACE FUNCTION public.calibugan_portal_document(s text,release uuid) RETURNS jsonb LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path=pg_catalog,pg_temp AS $$ SELECT calibugan_portal.read_document(s,release) $$;
 CREATE OR REPLACE FUNCTION public.calibugan_portal_file_part(s text,target uuid,part_index integer) RETURNS jsonb LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path=pg_catalog,pg_temp AS $$ SELECT calibugan_portal.file_part(s,target,part_index,false) $$;

@@ -217,6 +217,10 @@ export function createPrivateDocumentStore(cfg, {
       });
     },
 
+    async attestText(id, bytes, sourceHash) {
+      if(await machineRpc("attest_text_origin",{fid:id,digest:checksum(bytes),source_revision:sourceHash})!==true)throw integrity();
+    },
+
     async downloadPart({ rpc, name, args, descriptor }) {
       const d = descriptor;
       if (d?.storage !== "object" || !Number.isSafeInteger(d.index) || d.index !== args.part_index ||
@@ -228,7 +232,11 @@ export function createPrivateDocumentStore(cfg, {
         { offset: d.offset, totalBytes: d.totalBytes });
       // A release revoked, membership removed or evidence expired while the
       // object was being fetched must prevent this part from leaving the server.
-      const current = await rpc(name, args);
+      const asRecipient = name === "document_part";
+      const proof=await machineRpc("attest_document_read",{actor:d.actorId,s:args.s,target:asRecipient?args.release:args.target,
+        as_recipient:asRecipient,object_id:d.objectId,idx:d.index,digest:d.sha256});
+      if(!hashPattern.test(proof))throw unavailable();
+      const current = await rpc("finish_document_read",{proof});
       if (!current) throw new Problem(404, "The document is unavailable or has been revoked.");
       for (const field of ["storage", "index", "bucket", "path", "objectId", "sha256", "bytes", "offset", "totalBytes", "fullSha256"]) {
         if (current[field] !== d[field]) throw integrity();

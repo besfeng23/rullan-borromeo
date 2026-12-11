@@ -241,6 +241,7 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
       const name=title.replace(/[\x00-\x1f\x7f/\\]/g," ").slice(0,150).trim()+".pdf";
       const context={membership,rpc:(name,args)=>rpc(user,name,args),objectStore:privateStore()};
       const stored=await storeOriginal({scope:b.scope,id:requestId,caseId,name,mime:"application/pdf",bytes},context);
+      await context.objectStore.attestText(requestId,bytes,sourceHash);
       if(stored.availability!=="available")return {ok:false,state:"awaiting_scan",fileId:requestId};
       const result=await rpc(user,"publish_text_snapshot",{s:b.scope,target,heading:title,message,case_id:caseId,
         file_id:requestId,confirmed:true,request_id:requestId,source_sha256:sourceHash});

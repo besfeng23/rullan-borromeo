@@ -27,7 +27,7 @@ function fixture({ actual = content, changedInfo = false, range = true, duplicat
   const store = createPrivateDocumentStore(cfg, { auth,
     provider: async (url, options) => {
       rpcCalls.push({ name: url.split("_").slice(-3).join("_"), url, args: JSON.parse(options.body) });
-      return { ok: true, status: 200, data: rpcResult || (url.endsWith("object_part_commit")
+      return { ok: true, status: 200, data: rpcResult || (url.endsWith("attest_document_read")?leaseToken: url.endsWith("object_part_commit")
         ? { id, index: 0, received: true, path: "must-not-leak" }
         : { id, state: "complete", availability: "quarantined", path: "must-not-leak" }) };
     },

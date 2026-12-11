@@ -11,8 +11,8 @@ const existing = ["portal_schema","portal_enrollment_gate","persistent_office_an
 const denied = error => error.code === "42501";
 const read = async path => readFile(new URL("../"+path,import.meta.url),"utf8");
 describe("matter access, historical recipients and current authenticated sessions",()=>{
-  let db, original, other;
-  const people = Object.fromEntries(["owner","lawyer","delegate","first","second","stranger","invitee"].map(name=>
+  let db, original, other, historical, historicRelease, caseless;
+  const people = Object.fromEntries(["owner","lawyer","delegate","first","second","stranger","invitee","legacy"].map(name=>
     [name,{id:randomUUID(),sid:randomUUID(),factor:randomUUID(),email:name+"@example.test"}]));
   const call = (name,sql,args=[],overrides={}) => db.transaction(async tx=>{
     const p=people[name];
@@ -44,6 +44,14 @@ describe("matter access, historical recipients and current authenticated session
     for(const [cid,owner] of [[original,"owner"],[other,"stranger"]])await db.query(
       "insert into calibugan_portal.office_cases(id,scope,owner_id,recipient_id,file_ref,title,category,parties,summary,stage) values($1,'live',$2,$3,$4,$4,'Fixture','Fixture','Private intake','engaged')",
       [cid,people[owner].id,people.first.id,cid===original?"OLD-10":"OTHER-20"]);
+    historical=randomUUID();historicRelease=randomUUID();
+    await db.query("insert into calibugan_portal.office_cases(id,scope,owner_id,recipient_id,file_ref,title,category,parties,summary,stage) values($1,'live',$2,$3,'OLDER-30','Historical','Fixture','Fixture','Private','closed')",
+      [historical,people.owner.id,people.first.id]);
+    await db.query("insert into calibugan_portal.releases(id,scope,author_id,recipient_id,kind,matter_label,title,body,document_text,case_id) values($1,'live',$2,$3,'document','Historical','Approved historical file','Approved','Original bytes',$4)",
+      [historicRelease,people.owner.id,people.second.id,historical]);
+    caseless=randomUUID();
+    await db.query("insert into calibugan_portal.releases(id,scope,author_id,recipient_id,kind,matter_label,title,body,document_text,case_id) values($1,'live',$2,$3,'document','Old publication','Approved legacy record','Exact recipient','Pre-matter original',NULL)",
+      [caseless,people.owner.id,people.legacy.id]);
     await db.exec(await read("supabase/calibugan_current_sessions.sql"));
     await db.exec(await read("supabase/calibugan_matter_access.sql"));
     await db.query("insert into calibugan_portal.memberships(scope,user_id,role,display_name) values('live',$1,'paralegal','Delegate')",[people.delegate.id]);
@@ -61,20 +69,31 @@ describe("matter access, historical recipients and current authenticated session
     const secondRelease=await release("lawyer",original,"second","Second status");
     const otherRelease=await release("stranger",other,"second","Independent matter");
     assert.deepEqual((await feed("first")).map(r=>r.id),[firstRelease]);
-    assert.deepEqual(new Set((await feed("second")).map(r=>r.id)),new Set([secondRelease,otherRelease]));
+    assert.deepEqual(new Set((await feed("second")).map(r=>r.id)),new Set([secondRelease,otherRelease,historicRelease]));
     await assert.rejects(release("lawyer",other,"first","Unassigned"),denied);
     await assert.rejects(access("lawyer","revoke",{caseId:original,grantId:client.id,confirmed:true}),denied);
     await access("owner","revoke",{caseId:original,grantId:client.id,confirmed:true});
-    assert.deepEqual((await feed("second")).map(r=>r.id),[otherRelease]);
+    assert.deepEqual(new Set((await feed("second")).map(r=>r.id)),new Set([otherRelease,historicRelease]));
     assert.deepEqual((await feed("first")).map(r=>r.id),[firstRelease]);
     await grant("owner",original,"client","second");
-    assert.deepEqual((await feed("second")).map(r=>r.id),[otherRelease]); // Old publications stay revoked after regrant.
+    assert.deepEqual(new Set((await feed("second")).map(r=>r.id)),new Set([otherRelease,historicRelease])); // Old publications stay revoked after regrant.
     const created=(await db.query("select actor_id from calibugan_portal.audit_events where release_id=$1 and event='release.approved'",[firstRelease])).rows[0];
     assert.equal(created.actor_id,people.lawyer.id);
     assert.equal((await db.query("select owner_id from calibugan_portal.office_cases where id=$1",[original])).rows[0].owner_id,people.owner.id);
     await access("owner","revoke",{caseId:original,grantId:lawyer.id,confirmed:true});
     assert.deepEqual((await call("lawyer","select public.calibugan_portal_office('live') as v")).cases,[]);
     await assert.rejects(release("lawyer",original,"first","Former assignment"),denied);
+  });
+  test("a historical client release keeps its original ID and bytes when the primary recipient differs",async ()=>{
+    assert.ok((await feed("second")).some(r=>r.id===historicRelease));
+    const original=await call("second","select public.calibugan_portal_document('live',$1) as v",[historicRelease]);
+    assert.equal(original.text,"Original bytes");
+    assert.equal(await call("first","select public.calibugan_portal_document('live',$1) as v",[historicRelease]),null);
+    const accessRows=await access("owner","list",{caseId:historical});
+    const specific=accessRows.find(g=>g.memberId===people.second.id);
+    await access("owner","revoke",{caseId:historical,grantId:specific.id,confirmed:true});
+    assert.equal(await call("second","select public.calibugan_portal_document('live',$1) as v",[historicRelease]),null);
+    assert.equal((await db.query("select document_text from calibugan_portal.releases where id=$1",[historicRelease])).rows[0].document_text,"Original bytes");
   });
   test("delegate sees only the assigned instruction, reports on their own grant and loses access after individual revocation",async ()=>{
     const g=await grant("owner",original,"paralegal","delegate");
@@ -121,6 +140,23 @@ describe("matter access, historical recipients and current authenticated session
     assert.deepEqual((await call("stranger","select public.calibugan_portal_case_detail('live',$1) as v",[caseId])).cases,[]);
     const audit=await db.query("select e.event,a.actor_id from calibugan_portal.office_events e join calibugan_portal.matter_action_actors a on a.event_id=e.id where e.case_id=$1",[caseId]);
     assert.ok(audit.rows.some(e=>e.event==="access.revoke"&&e.actor_id===people.owner.id));
+  });
+  test("full document cutover preserves a case-less live release solely for its recipient until individual withdrawal",async ()=>{
+    for(const name of ["private_object_documents","document_scan_worker","private_document_capacity","document_sessions","document_publication"])
+      await db.exec(await read("supabase/calibugan_"+name+".sql"));
+    const document=(actor,scope="live")=>call(actor,"select public.calibugan_portal_document($1,$2) as v",[scope,caseless]);
+    assert.deepEqual((await feed("legacy")).map(r=>r.id),[caseless]);
+    assert.equal((await document("legacy")).text,"Pre-matter original");
+    assert.equal(await document("first"),null);
+    assert.equal(await document("legacy","review"),null);
+    assert.equal(await call("stranger","select public.calibugan_portal_revoke('live',$1,true) as v",[caseless]),false);
+    assert.equal(await call("owner","select public.calibugan_portal_revoke('live',$1,true) as v",[caseless]),true);
+    assert.deepEqual(await feed("legacy"),[]);
+    assert.equal(await document("legacy"),null);
+    assert.deepEqual((await db.query("select case_id,document_text from calibugan_portal.releases where id=$1",[caseless])).rows,
+      [{case_id:null,document_text:"Pre-matter original"}]);
+    assert.ok((await db.query("select event from calibugan_portal.document_access_events where release_id=$1 and actor_id=$2",
+      [caseless,people.legacy.id])).rows.length);
   });
   test("published content and staff operations still require current account-bound AAL2",async ()=>{
     await assert.rejects(access("owner","list",{caseId:original},{aal:"aal1"}),denied);

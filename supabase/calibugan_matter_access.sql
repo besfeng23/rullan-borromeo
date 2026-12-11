@@ -30,6 +30,16 @@ INSERT INTO calibugan_portal.matter_grants(scope,owner_id,case_id,member_id,role
  SELECT scope,owner_id,id,recipient_id,'client',owner_id,created_at
  FROM calibugan_portal.office_cases WHERE recipient_id IS NOT NULL;
 
+-- Preserve every independently approved, still-visible historical publication,
+-- including a recipient different from the matter's legacy primary pointer.
+INSERT INTO calibugan_portal.matter_grants(scope,owner_id,case_id,member_id,role,granted_by,granted_at)
+ SELECT r.scope,c.owner_id,r.case_id,r.recipient_id,'client',c.owner_id,min(r.approved_at)
+ FROM calibugan_portal.releases r JOIN calibugan_portal.office_cases c ON c.id=r.case_id AND c.scope=r.scope
+ WHERE r.revoked_at IS NULL
+ GROUP BY r.scope,c.owner_id,r.case_id,r.recipient_id
+ ON CONFLICT(scope,case_id,member_id,role) WHERE revoked_at IS NULL DO NOTHING;
+
+
 -- Keep current intake, bind and onboarding callers working. Clearing the legacy
 -- display pointer never deletes the original association or its audit history.
 CREATE FUNCTION calibugan_portal.maintain_primary_recipient() RETURNS trigger
