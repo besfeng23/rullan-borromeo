@@ -71,15 +71,12 @@ BEGIN
    ELSIF payload ? 'expectedRevision' THEN
      RAISE EXCEPTION 'Invalid revision' USING ERRCODE='22023';
    ELSE
-     -- Pre-upgrade browser compatibility: an old tab can save a previously
-     -- empty questionnaire, but cannot overwrite any existing response.
-     IF row_exists THEN
-       IF op='save' AND prior_name=nm AND prior_answers=response THEN
-         RETURN jsonb_build_object('saved',true,'submitted',false,'revision',actual_revision);
-       END IF;
-       RAISE EXCEPTION 'Questionnaire changed; reopen to reconcile' USING ERRCODE='PDI06';
-     END IF;
-     expected_revision:=0;
+     -- Legacy tabs already open during release do not send expectedRevision.
+     -- Keep accepting and versioning their updates so the respondent never
+     -- loses work merely because the application was updated mid-answer.
+     -- Every changed legacy save has an immutable prior snapshot and audit.
+     -- New clients always use optimistic concurrency.
+     expected_revision:=actual_revision;
    END IF;
    same_content:=row_exists AND prior_name=nm AND prior_answers=response;
    IF actual_revision<>expected_revision AND NOT (same_content AND op='save') THEN
@@ -110,6 +107,10 @@ BEGIN
      -- These entries are never updated or deleted by any application RPC.
      INSERT INTO calibugan_portal.discovery_answer_versions(invite_id,revision,respondent_name,answers)
      VALUES(inv.id,next_revision,nm,response);
+     IF NOT payload ? 'expectedRevision' THEN
+       INSERT INTO calibugan_portal.discovery_events(invite_id,event,details)
+       VALUES(inv.id,'legacy.save',jsonb_build_object('revision',next_revision));
+     END IF;
    END IF;
    IF op='submit' THEN
      UPDATE calibugan_portal.discovery_invites
