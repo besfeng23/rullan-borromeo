@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#f7f5ef"><title>Paralegal discovery · Calibugan</title>
+<link rel="stylesheet" href="/discovery.css">
+<script type="module" src="/discovery.js"></script>
+</head><body>
+<a class="skip" href="#main">Skip to questions</a>
+<header class="top"><a href="/" class="brand" aria-label="Calibugan home">CALIBUGAN<span>.</span></a><span>Practice discovery</span></header>
+<main id="main" class="shell">
+  <section class="intro"><p class="eyebrow">PRIVATE INVITATION · 5 SHORT QUESTIONS</p>
+  <h1>Help us understand how you work.</h1>
+  <p>We're building Calibugan around your firm's actual process—not replacing your Google Sheet. Answer however it's easiest: type, attach a screenshot, or record a voice note. You don't have to do all three.</p>
+  <div class="intro-note"><span class="dot"></span><span>Private to the authorized Calibugan review team. Please remove client names, ID numbers, confidential details and passwords from screenshots or recordings.</span></div>
+  </section>
+  <div id="loading" class="notice" role="status">Opening your private questionnaire…</div>
+  <section id="form" hidden aria-label="Questionnaire">
+    <div class="progress-top"><span id="step-label">Question 1 of 5</span><span id="save-status" role="status">Ready</span></div>
+    <div class="progress" aria-hidden="true"><span id="progress-fill"></span></div>
+    <article class="question">
+      <p class="eyebrow" id="topic">Your Google Sheet</p>
+      <h2 id="question-title"></h2>
+      <p id="question-hint" class="hint"></p>
+      <label class="field-label" for="answer">Your answer <span class="optional">optional if you attach a recording</span></label>
+      <textarea id="answer" rows="6" maxlength="8000" placeholder="Write here, or use a voice note below."></textarea>
+      <div class="files-header"><h3>Show or tell us</h3><p>Photos, screenshots, or a voice note can explain more than a long answer.</p></div>
+      <div class="tools">
+        <label class="upload-btn" for="attachment"><span aria-hidden="true">＋</span> Attach screenshot or audio</label>
+        <input id="attachment" type="file" accept="image/png,image/jpeg,image/webp,audio/*" multiple>
+        <button id="record" type="button" class="record-btn"><span class="mic-icon" aria-hidden="true">●</span> Record voice note</button>
+      </div>
+      <p id="recording-status" class="recording-status" role="status" hidden></p>
+      <ul id="files" class="files" aria-label="Attached files"></ul>
+    </article>
+    <div id="error" class="error" role="alert" hidden></div>
+    <div class="actions"><button id="back" type="button" class="quiet">Back</button><button id="save" type="button" class="quiet">Save draft</button><button id="next" type="button" class="primary">Next question</button></div>
+    <div class="respondent"><label for="respondent">Your name <span class="optional">(optional)</span></label><input id="respondent" maxlength="120" autocomplete="name" placeholder="How should we address you?"></div>
+    <p class="footnote">Your answers are saved to Calibugan's private records. Only submit when you're finished. This questionnaire is not for live client information.</p>
+  </section>
+  <section id="complete" class="complete" hidden><span class="complete-icon" aria-hidden="true">✓</span><h2>Thank you. We've got your answers.</h2><p>Your responses, screenshots and recordings are safely recorded for authorized Calibugan review. There is nothing else you need to do.</p></section>
+  <section id="unavailable" class="notice" hidden><h2>This invitation cannot be opened.</h2><p id="unavailable-text">Please check the private link you received.</p></section>
+</main>
+<footer class="footer"><span>Calibugan · Legal work, verified</span><span>Private practice discovery</span></footer>
+</body></html>
