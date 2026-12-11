@@ -115,6 +115,9 @@ function pendingSave(){
         try{const remote=await api("open");await reconcileRemote(remote);}catch(x){if(x.status!==409)error(x.message);}
       }else if(!navigator.onLine){error("You're offline. Your answers are protected on this device; they will sync when connected.");}
       else error(e.message);
+      // Keep retrying a protected draft after transient network/server errors.
+      // Never retry a conflicting revision without the respondent's decision.
+      if(e.status!==409&&dirty&&!submitted&&!conflict)scheduleAutoSave(5000);
       throw e;
     }finally{saveInProgress=false;}
   });
