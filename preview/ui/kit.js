@@ -312,7 +312,7 @@ export const sampleNav = () =>
   icon("chevron") +
   "</button>";
 export const brand = (sub = "LEGAL PRACTICE") =>
-  '<div class="brand"><span class="monogram" aria-hidden="true">C<span>.</span></span><span><strong>Calibugan</strong><small>' +
+  '<div class="brand"><span class="monogram" aria-hidden="true">§</span><span><strong>Workspace</strong><small>' +
   esc(sub) +
   "</small></span></div>";
 export const sortWork = (arr) =>

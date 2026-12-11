@@ -255,7 +255,7 @@ $("refresh").addEventListener("click",async()=>{if(busy)return;busySet(true);not
   try{
     const state=await call("state");
     if(state.state!=="ready"||!state.memberships?.some(m=>m.scope==="live"&&m.role==="attorney")){
-      $("state").textContent="Sign in with an authorized live-practice attorney account at the Calibugan portal, complete authenticator verification, then return here.";
+      $("state").textContent="Sign in with an authorized live-practice attorney account at the practice portal, complete authenticator verification, then return here.";
       const a=el("a",null,"Open attorney sign-in");a.href="/portal.html#office";$("state").append(document.createTextNode(" "),a);return;
     }
     $("state").hidden=true;$("review").hidden=false;await refresh();
