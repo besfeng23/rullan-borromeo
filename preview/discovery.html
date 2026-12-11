@@ -33,13 +33,22 @@
       <p id="recording-status" class="recording-status" role="status" hidden></p>
       <ul id="files" class="files" aria-label="Attached files"></ul>
     </article>
+    <section id="recovery" class="recovery" aria-labelledby="recovery-title" hidden>
+      <h3 id="recovery-title">Your answers are protected</h3>
+      <p id="recovery-details">Another saved version exists. Your unsynced answers are still encrypted on this device.</p>
+      <details><summary>Compare the two versions</summary><div id="version-differences" class="difference"></div></details>
+      <div class="recovery-actions">
+        <button id="keep-recovered" type="button">Keep my recovered answers</button>
+        <button id="keep-server" type="button">Use the last server-saved answers</button>
+      </div>
+    </section>
     <div id="error" class="error" role="alert" hidden></div>
     <div class="actions"><button id="back" type="button" class="quiet">Back</button><button id="save" type="button" class="quiet">Save draft</button><button id="next" type="button" class="primary">Next question</button></div>
     <div class="respondent"><label for="respondent">Your name <span class="optional">(optional)</span></label><input id="respondent" maxlength="120" autocomplete="name" placeholder="How should we address you?"></div>
-    <p class="footnote">Your answers are saved to Calibugan's private records. Only submit when you're finished. This questionnaire is not for live client information.</p>
+    <p class="footnote">Typing is protected in encrypted storage on this device and synced to Calibugan when connected. The status above shows whether the server has confirmed your save. An active voice recording must be stopped to save it. Please do not enter confidential client data.</p>
   </section>
   <section id="complete" class="complete" hidden><span class="complete-icon" aria-hidden="true">✓</span><h2>Thank you. We've got your answers.</h2><p>Your responses, screenshots and recordings are safely recorded for authorized Calibugan review. There is nothing else you need to do.</p></section>
-  <section id="unavailable" class="notice" hidden><h2>This invitation cannot be opened.</h2><p id="unavailable-text">Please check the private link you received.</p></section>
+  <section id="unavailable" class="notice" hidden><h2>This invitation cannot be opened.</h2><p id="unavailable-text">Check your connection and private invitation link.</p><button type="button" id="retry-open">Retry connection</button></section>
 </main>
 <footer class="footer"><span>Calibugan · Legal work, verified</span><span>Private practice discovery</span></footer>
 </body></html>
