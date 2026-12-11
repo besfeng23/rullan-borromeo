@@ -63,7 +63,8 @@ try{
   await page.locator("#record").click();
   await page.getByText("■ Stop recording").waitFor();
   await page.locator("#record").click();
-  await page.getByText("Voice note Q2.webm").first().waitFor();
+  // Wait for the saved attachment list, not the earlier upload progress message.
+  await page.locator("#files li").filter({hasText:"Voice note Q2.webm"}).waitFor();
   assert.ok(store.files.some(f=>f.mime==="audio/webm"&&f.state==="ready"),"voice note uploaded after recorded stop");
   await page.reload();
   await page.locator("#form").waitFor({state:"visible"});
