@@ -18,6 +18,8 @@ async function call(op,fields={}){
   finally{clearTimeout(timer);}
 }
 const admin=(action,payload={})=>call("discovery.admin",{scope:"live",action,payload}).then(x=>x.result);
+const planApi=(action,payload={})=>call("discovery.plan",{scope:"live",action,payload}).then(x=>x.result);
+let planState=null;
 function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;}
 const formatDate=x=>x?new Intl.DateTimeFormat("en-PH",{day:"numeric",month:"short",year:"numeric",hour:"numeric",minute:"2-digit",timeZone:"Asia/Manila"}).format(new Date(x)):"";
 function nameLabel(item){return item.name?.trim()?item.name+" · "+item.label:item.label;}
@@ -120,14 +122,92 @@ function makeRecord(r){
   content.append(footer);details.append(content);
   return details;
 }
+function renderPlan(){
+  const root=$("plan-evidence");root.replaceChildren();
+  const message=$("plan-automation-status");
+  if(!planState){message.textContent="Plan evidence is temporarily unavailable. Original responses remain stored and accessible below.";return;}
+  const evidence=Array.isArray(planState.evidence)?planState.evidence:[];
+  const processing=Array.isArray(planState.processing)?planState.processing:[];
+  const waiting=evidence.filter(item=>item.status==="awaiting_review").length;
+  const accepted=evidence.filter(item=>item.status==="accepted").length;
+  const pendingAI=processing.filter(item=>item.state==="awaiting_processor").length;
+  message.textContent=evidence.length?
+    waiting+" evidence link"+(waiting===1?"":"s")+" awaiting review · "+accepted+
+    " accepted into working-plan history. "+(pendingAI?
+    "AI synthesis has not yet run; the source mapping is automatic.":""):
+    "No submitted questionnaire evidence yet. Draft responses stay private and are not promoted into the plan.";
+  const sections=Array.isArray(planState.baseline)?planState.baseline:[];
+  for(const section of sections){
+    const impacts=evidence.filter(item=>item.section===section.section);
+    const detail=el("details","plan-record");
+    if(impacts.length)detail.open=true;
+    const summary=el("summary");
+    const head=el("span","plan-record-title",section.section+". "+section.title);
+    const count=el("span","record-state",impacts.length+" source"+(impacts.length===1?"":"s"));
+    summary.append(head,count);
+    const description=el("p","plan-baseline",section.baseline);
+    detail.append(summary,description);
+    if(!impacts.length){
+      detail.append(el("p","plan-empty","No new evidence for this section."));root.append(detail);continue;
+    }
+    for(const item of impacts){
+      const entry=el("div","plan-impact");
+      const small=el("p","plan-source","SOURCE · "+item.sourceLabel+" · Question "+item.question+
+        " · Submitted "+formatDate(item.submittedAt)+" · Revision "+item.revision);
+      const question=el("p","plan-question",labels[item.question-1]||"Paralegal answer");
+      const answer=el("p","plan-answer",String(item.answer||"").trim()||"No written answer; original attachment only.");
+      entry.append(small,question,answer);
+      if(Array.isArray(item.files)&&item.files.length){
+        const fileText=item.files.map(x=>x.name+" ("+(x.mime.startsWith("audio/")?"voice note":"image")+")").join("; ");
+        entry.append(el("p","plan-source","Attached originals: "+fileText+". Open saved responses below to inspect."));
+      }
+      entry.append(el("p","plan-source","State: "+(item.status==="accepted"?"Accepted into working-plan evidence":item.status==="rejected"?"Not adopted":"Awaiting attorney review")));
+      if(item.status==="awaiting_review"){
+        const note=document.createElement("textarea");note.className="plan-review-note";
+        note.rows=2;note.maxLength=2000;note.placeholder="Review note (why this affects the plan; no new legal claims)";
+        note.setAttribute("aria-label","Plan review note");
+        const choices=el("div","plan-actions");
+        for(const choice of [["accepted","Accept as evidence"],["rejected","Reject proposed link"]]){
+          const button=el("button",choice[0]==="accepted"?"file-action primary":"file-action",choice[1]);
+          button.type="button";
+          button.addEventListener("click",async()=>{
+            if(busy)return;const content=note.value.trim();
+            if(choice[0]==="accepted"&&content.length<5){
+              notice("Include a brief reason before accepting a plan update.");note.focus();return;
+            }
+            if(!confirm(choice[0]==="accepted"?
+              "Record this original paralegal statement as approved evidence in the working plan? The agreed specification remains unchanged.":
+              "Reject this proposed plan link? The original response and source evidence remain stored."))return;
+            notice("");busySet(true);
+            try{
+              const result=await planApi("review",{id:item.id,decision:choice[0],note:content});
+              if(!result?.updated)throw Error("Plan review was not confirmed.");
+              await refresh();
+            }catch(e){notice(e.message);}finally{busySet(false);}
+          });
+          choices.append(button);
+        }
+        entry.append(note,choices);
+      }else if(item.note){
+        entry.append(el("p","plan-source","Reviewer note: "+item.note));
+      }
+      detail.append(entry);
+    }
+    root.append(detail);
+  }
+}
 function render(){
   const target=$("records");target.replaceChildren();
   if(!records.length){target.append(el("p","no-records","No invitations yet. Create a private link above to get started."));return;}
   for(const item of records)target.append(makeRecord(item));
 }
 async function refresh(){
-  const list=await admin("list");if(!Array.isArray(list))throw new Error("Unexpected discovery response.");
-  records=list;render();
+  const [list,plan] = await Promise.all([
+    admin("list"),
+    planApi("list").catch(e=>{notice("Original answers loaded, but plan integration is unavailable: "+e.message);return null;})
+  ]);
+  if(!Array.isArray(list))throw new Error("Unexpected discovery response.");
+  records=list;planState=plan;render();renderPlan();
 }
 $("invite").addEventListener("click",async()=>{
   if(busy)return;notice("");busySet(true);
