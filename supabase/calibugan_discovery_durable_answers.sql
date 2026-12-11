@@ -215,7 +215,7 @@ END $$;
 
 CREATE OR REPLACE FUNCTION public.calibugan_discovery_admin(s text, op text, payload jsonb DEFAULT '{}'::jsonb)
 RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER
-SET search_path=pg_catalog,calibugan_portal,pg_temp AS $
+SET search_path=pg_catalog,calibugan_portal,pg_temp AS $$
 DECLARE token text; inv calibugan_portal.discovery_invites%ROWTYPE;
   rid uuid; media_id uuid; idx int; original bytea;
 BEGIN
@@ -282,7 +282,7 @@ BEGIN
    RETURN jsonb_build_object('base64',replace(encode(original,'base64'),E'\n',''));
  END IF;
  RAISE EXCEPTION 'Unknown operation' USING ERRCODE='22023';
-END $;
+END $$;
 
 -- Do not permit anonymous table access: only token-scoped RPC can write.
 REVOKE ALL ON FUNCTION public.calibugan_discovery_public(text,text,jsonb)
