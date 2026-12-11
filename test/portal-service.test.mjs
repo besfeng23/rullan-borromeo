@@ -116,7 +116,8 @@ test("matter resources require author permission and validate upload and Google 
  const c=fixture({role:"client"}),a=fixture();
  await assert.rejects(c.api(req,{op:"office.file",scope:"review",id}),e=>e.status===403);
  const p={caseId:id,id,name:"record.pdf",mime:"application/pdf",base64:"JVBERi0xLjQKJUVPRgo="};
- await a.api(req,{op:"office.resource",scope:"review",action:"file.add",payload:p});
+ await assert.rejects(a.api(req,{op:"office.resource",scope:"review",action:"file.add",payload:p}),e=>e.status===503);
+ assert.equal(a.calls.some(x=>x.op==="resource_action"&&x.args.op==="file.add"),false);
  await assert.rejects(a.api(req,{op:"office.resource",scope:"review",action:"file.add",payload:{...p,base64:"QUJDRA=="}}),e=>e.status===400);
  await assert.rejects(a.api(req,{op:"office.resource",scope:"review",action:"google.add",payload:{caseId:id,id,title:"Unsafe",url:"https://docs.google.com.evil.test/document/d/abcdefghijk/edit"}}),e=>e.status===400);
  await a.api(req,{op:"office.resource",scope:"review",action:"google.add",payload:{caseId:id,id,title:"Draft",url:"https://docs.google.com/document/d/abcdefghijk/edit?usp=sharing"}});

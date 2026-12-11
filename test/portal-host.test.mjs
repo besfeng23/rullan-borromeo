@@ -2,10 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import handler from "../api/client-portal.mjs";
 import { portalHosts } from "../app/portal-host.mjs";
+import { seal } from "../app/common.mjs";
 
-const production = "calibugan-barangayoss-projects.vercel.app";
-const branch = "calibugan-git-calibugan-private-chambers-barangayoss-projects.vercel.app";
-const deployment = "calibugan-hzt9qgkxr-barangayoss-projects.vercel.app";
+const production = "calibugan.vercel.app";
+const branch = "calibugan-git-calibugan-private-chambers-mbanatao.vercel.app";
+const deployment = "calibugan-ea2d5hski-mbanatao.vercel.app";
 const envNames = [
   "VERCEL_ENV", "VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL",
   "CALIBUGAN_PORTAL_HOST", "CALIBUGAN_AUTH_URL", "CALIBUGAN_AUTH_KEY", "CALIBUGAN_SESSION_KEY",
@@ -36,8 +37,46 @@ async function request(host, { origin = "https://" + host, body = { op: "state" 
   return response;
 }
 
-test("current verified production aliases and exact Vercel deployment URLs are usable", async () => {
-  assert.deepEqual(portalHosts({ VERCEL_ENV: "production" }), [production, branch]);
+test("the portal returns actionable document security codes without provider diagnostics", async t => {
+  const id = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
+  const exp = Math.floor(Date.now() / 1000) + 3600;
+  const claims = { sub: id, iss: "https://example.supabase.co/auth/v1", aud: "authenticated", role: "authenticated", aal: "aal2", exp };
+  const access = "test." + Buffer.from(JSON.stringify(claims)).toString("base64url") + ".test";
+  const cookie = "__Host-calibugan-portal=" + seal(Buffer.alloc(32, 7), { exp: exp * 1000, access }, "https://" + production);
+  let databaseCode;
+  t.mock.method(globalThis, "fetch", async url => {
+    if (url.endsWith("/user")) return Response.json({id, email:"approved@example.test", email_confirmed_at:"2026-01-01",
+      factors:[{id, factor_type:"totp", status:"verified"}]});
+    if (url.endsWith("_enrolled")) return Response.json(true);
+    if (url.endsWith("_access")) return Response.json([{scope:"live",role:"client"}]);
+    if (url.endsWith("_document")) return Response.json({code:databaseCode, message:"internal diagnostic"}, {status:400});
+    throw new Error("Unexpected provider call");
+  });
+  await withEnvironment({}, async () => {
+    for (const [code, publicCode] of [["PDS01", "DOCUMENT_SECURITY_PENDING"], ["PDS02", "DOCUMENT_INTEGRITY_BLOCKED"]]) {
+      databaseCode = code;
+      const response = await request(production, {headers:{cookie}, body:{op:"document",scope:"live",id}});
+      assert.equal(response.statusCode, 409);
+      assert.equal(response.body.code, publicCode);
+      assert.doesNotMatch(response.body.error, /internal diagnostic/);
+    }
+  });
+});
+
+test("missing production metadata admits only the canonical portal and neither retired alias", async () => {
+  assert.deepEqual(portalHosts({ VERCEL_ENV: "production" }), [production]);
+  await withEnvironment({}, async () => {
+    assert.equal((await request(production)).statusCode, 200);
+    for (const host of [
+      "calibugan-barangayoss-projects.vercel.app",
+      "calibugan-git-calibugan-private-chambers-barangayoss-projects.vercel.app",
+      branch,
+      deployment,
+    ]) assert.equal((await request(host)).statusCode, 404, host);
+  });
+});
+
+test("exact deployment and branch URLs remain usable alongside the canonical portal", async () => {
   await withEnvironment({ VERCEL_URL: deployment, VERCEL_BRANCH_URL: branch }, async () => {
     for (const host of [production, branch, deployment]) {
       const response = await request(host);
@@ -107,7 +146,7 @@ test("password sessions remain bound to the exact alias and use secure host-only
     return Response.json(data);
   };
   try {
-    await withEnvironment({}, async () => {
+    await withEnvironment({ VERCEL_BRANCH_URL: branch }, async () => {
       const signed = await request(production, { body: { op: "auth.password", email: "approved@example.test", password: "synthetic-test-only" } });
       assert.equal(signed.statusCode, 200);
       const cookies = signed.headers["Set-Cookie"];

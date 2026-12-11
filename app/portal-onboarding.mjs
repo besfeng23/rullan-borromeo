@@ -174,9 +174,11 @@ export function createPortalOnboarding(cfg, { auth = authService(cfg), provider 
   return {
     async revokeProof(req) {
       const proof = pending(req, proofName);
-      if (!proof) return;
-      const user = await proofIdentity(proof);
-      await authCall("logout?scope=local", {}, user.access);
+      if (!proof) return !read(req, proofName);
+      // Cleanup remains available after factor changes and on legacy proofs.
+      const user = await auth.verifyAccess(proof.access);
+      if (user.actor !== proof.actor || user.email !== proof.email) return false;
+      return (await authCall("logout?scope=local", {}, user.access)).ok === true;
     },
     async api(req, b) {
       requireThat(b && typeof b === "object" && onboardingOperations.has(b.op), 404, "Unknown account action.");

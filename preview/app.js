@@ -59,6 +59,7 @@ import {
   workspaceResultLink,
 } from "./ui/workspace.js";
 let googleOffice = { state: "loading" };
+let googleExpiryTimer;
 let bootstrapActive = false, bootstrapError = false, pendingContext = null, officeLoading = false;
 const readOnlyActions = new Set([
   "nav", "surface", "phone-nav", "phone-nav-close", "matter", "matter-back",
@@ -252,6 +253,7 @@ function render() {
   document.title = titleFor(s.route) + " · Calibugan Legal Practice";
 }
 async function load({ retry = false } = {}) {
+  clearTimeout(googleExpiryTimer);
   const token = ++routeToken,
     route = s.route;
   if (route === "client" && !referencePortal()) { location.replace("/portal.html#client"); return; }
@@ -356,11 +358,28 @@ async function load({ retry = false } = {}) {
       const updateGoogle = async () => {
         const nextGoogle = await workspaceRead();
         if (token !== routeToken || s.route !== route || surface !== "office") return;
-        googleOffice = nextGoogle;
-        if (route === "workspace") render();
-        else {
-          const feed = el("desk-google-feed");
-          if (feed) feed.innerHTML = workspaceDeskFeed(googleOffice);
+        const display = value => {
+          if (token !== routeToken || s.route !== route || surface !== "office") return;
+          googleOffice = value;
+          if (route === "workspace") render();
+          else {
+            const feed = el("desk-google-feed");
+            if (feed) feed.innerHTML = workspaceDeskFeed(googleOffice);
+          }
+        };
+        display(nextGoogle);
+        if (nextGoogle.state === "connected" && Number.isFinite(nextGoogle.expiresAt)) {
+          const delay = Math.max(0, nextGoogle.expiresAt * 1000 - Date.now());
+          googleExpiryTimer = setTimeout(() => display({state:"session_expired"}), delay);
+        }
+        const query = new URL(location.href), purpose = query.searchParams.get("googleService");
+        if (route === "workspace" && purpose) {
+          const target = ["drive","calendar","inbox","contacts","tasks"].includes(purpose)
+            ? el("office-google-" + purpose)
+            : [...document.querySelectorAll('[data-act="google-office-write"]')].find(button => button.dataset.id === purpose);
+          if (target) { target.tabIndex = -1; target.focus(); }
+          query.searchParams.delete("googleService");
+          history.replaceState(history.state, "", query);
         }
       };
       if (route === "workspace") await updateGoogle();

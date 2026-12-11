@@ -6,6 +6,47 @@ const mimeTypes = {pdf:"application/pdf",png:"image/png",jpg:"image/jpeg",jpeg:"
 const hashPattern = /^[a-f0-9]{64}$/;
 const hash = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)), x=>x.toString(16).padStart(2,"0")).join("");
 const cancelled = () => Object.assign(new Error("Transfer cancelled."),{cancelled:true});
+const availabilityCopy = {
+  legacy: {label:"Private original",message:""},
+  available: {label:"Available",message:""},
+  clean_verified: {label:"Security check passed",message:""},
+  quarantined: {label:"Security check pending",message:"Download and sharing are unavailable until the check passes. Refresh your records to check again."},
+  scanning: {label:"Security check in progress",message:"Download and sharing are unavailable until the check passes. Refresh your records to check again."},
+  infected: {label:"Security check blocked",message:"This document did not pass the security check. Download and sharing are unavailable. Ask the office to review the file."},
+  integrity_blocked: {label:"Document check failed",message:"The saved original could not be verified. Download and sharing are unavailable. Ask the office to review the file."},
+  error: {label:"Security check needs attention",message:"The security check could not finish. Download and sharing are unavailable. Refresh your records or ask the office to review the file."},
+  scan_expired: {label:"Security recheck needed",message:"A new security check is required. Download and sharing are unavailable. Refresh your records to check again."},
+};
+const unavailableCopy = {label:"Document unavailable",message:"Availability could not be confirmed. Refresh your records before trying again."};
+
+// Availability is a presentation hint, never authorization. Every protected
+// request is still checked by the server. Missing fields support the unchanged
+// legacy transport; an explicit unknown status or denied capability fails closed.
+export function documentAvailability(document){
+  const value=document&&typeof document==="object"?document:{};
+  const state=!Object.hasOwn(value,"availability")?"legacy":typeof value.availability==="string"&&value.availability!=="legacy"&&Object.hasOwn(availabilityCopy,value.availability)?value.availability:"unknown";
+  const allowed=["legacy","available","clean_verified"].includes(state);
+  const canDownload=allowed&&(!Object.hasOwn(value,"can_download")||value.can_download===true);
+  const canShare=allowed&&(!Object.hasOwn(value,"can_share")||value.can_share===true);
+  const copy=Object.hasOwn(availabilityCopy,state)?availabilityCopy[state]:unavailableCopy;
+  const limited=allowed&&(!canDownload||!canShare)?{label:"Access unavailable",message:(!canDownload&&!canShare?"Download and sharing are unavailable.":!canDownload?"Download is unavailable.":"Sharing is unavailable.")+" Refresh your records before trying again."}:null;
+  return {state,canDownload,canShare,...(limited||copy)};
+}
+export function assertDocumentAvailable(document,purpose="download"){
+  const status=documentAvailability(document);
+  if(status.canDownload)return;
+  const message=status.label+". "+status.message;
+  throw Object.assign(new Error(purpose==="recovery"?"A complete recovery copy is unavailable. "+message+" No partial copy was created.":message),{code:"document_unavailable"});
+}
+export function documentUploadMessage(result){
+  const status=documentAvailability(result);
+  if(status.state==="legacy"&&status.canDownload&&status.canShare)return "Document saved and verified.";
+  return "Document saved. "+status.label+"."+(status.message?" "+status.message:"");
+}
+function completedUploadProgress(result,total,onProgress){
+  const status=documentAvailability(result);
+  onProgress({phase:status.state==="legacy"&&status.canDownload&&status.canShare?"Document saved":"Document saved; "+status.label.toLowerCase(),done:total,total});
+}
 function encode(bytes){
   let text="";
   for(let i=0;i<bytes.length;i+=16384)text+=String.fromCharCode(...bytes.subarray(i,i+16384));
@@ -28,7 +69,7 @@ export async function uploadDocument({file,id,caseId,scope,request,onProgress=()
   if(shouldCancel())throw cancelled();
   const {result:started}=await request("office.upload.begin",{scope,id,caseId,name:file.name,mime,size:file.size,sha256});
   if(started?.id!==id||!["uploading","complete"].includes(started.state))throw Error("The document upload could not be started. Please retry.");
-  if(started.state==="complete"){onProgress({phase:"Document saved",done:file.size,total:file.size});return started;}
+  if(started.state==="complete"){completedUploadProgress(started,file.size,onProgress);return started;}
   if(started.chunkSize!==DOCUMENT_CHUNK_BYTES||started.size!==file.size||!Array.isArray(started.received))throw Error("The upload response was incomplete. Please retry.");
   const count=Math.ceil(bytes.length/DOCUMENT_CHUNK_BYTES),received=new Set(started.received);
   if([...received].some(i=>!Number.isInteger(i)||i<0||i>=count))throw Error("The upload response was incomplete. Please retry.");
@@ -47,7 +88,7 @@ export async function uploadDocument({file,id,caseId,scope,request,onProgress=()
     onProgress({phase:"Verifying saved document",done:bytes.length,total:bytes.length});
     const {result}=await request("office.upload.complete",{scope,id});
     if(result?.id!==id||result.state!=="complete")throw Error("The saved document could not be confirmed. Retry before adding another copy.");
-    onProgress({phase:"Document saved",done:bytes.length,total:bytes.length});
+    completedUploadProgress(result,bytes.length,onProgress);
     return result;
   }catch(error){
     if(error.cancelled){
@@ -60,6 +101,7 @@ export async function uploadDocument({file,id,caseId,scope,request,onProgress=()
 
 export async function downloadDocument({descriptor,op,scope,id,request,onProgress=()=>{},shouldCancel=()=>false}){
   if(!descriptor)throw Error("The document is unavailable.");
+  assertDocumentAvailable(descriptor);
   const name=String(descriptor.name||"approved-document.txt").replace(/[\x00-\x1f\x7f\\/:*?"<>|]/g,"_");
   if(descriptor.mime==="text/plain"&&typeof descriptor.text==="string")return {name,blob:new Blob([descriptor.text],{type:"text/plain;charset=utf-8"})};
   if(!Object.values(mimeTypes).includes(descriptor.mime))throw Error("The document format is unavailable.");

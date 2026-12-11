@@ -1,7 +1,10 @@
-import {searchRows} from "/portal-resources.js?v=24";
+import {assignmentDesk,clientIds} from "./portal-grants.js";
+import {loadPortalConnection} from "/portal-workspace.js";
+import {workflowSubmission} from "/portal-workflows.js";
+import {searchRows,fileReleaseOptions} from "/portal-resources.js?v=24";
 import { officeRoutes,officeTitles,normalizeOffice,renderOffice,formFor } from "/portal-office.js?v=24";
 import {refreshButton,switchChevron,releaseIdentity,recipientAccess} from "/portal-ui.js?v=24";
-import {uploadDocument,downloadDocument} from "/portal-transfer.js?v=24";
+import {uploadDocument,downloadDocument,documentUploadMessage,documentAvailability} from "/portal-transfer.js?v=24";
 import {accountPage,recoveryRequestPage,invitationPage,emailPendingPage,passwordSetupPage,invitationReadyPage} from "/portal-account.js?v=24";
 import {createRecoveryCopy} from "/portal-backup.js?v=24";
 import {createSessionSync} from "/portal-session-sync.js?v=25";
@@ -53,7 +56,7 @@ function consumeInvitationLink(){
   url.hash="activate";history.replaceState(null,"",url);
   return true;
 }
-const view=()=>{const v=location.hash.slice(1).split("/")[0];return officeRoutes.has(v)||v==="manage"||v==="account"||accessRoutes.has(v)?v:"client";};
+const view=()=>{const v=location.hash.slice(1).split("/")[0];return v==="assignments"||officeRoutes.has(v)||v==="manage"||v==="account"||accessRoutes.has(v)?v:"client";};
 const selected=()=>location.hash.split("/")[1]||"";
 const recoveryReturnTo=()=>{
   const explicit=selected();
@@ -68,6 +71,8 @@ function normalizeRoute(){
   let dest=view();
   if((officeRoutes.has(dest)||dest==="manage")&&!author())dest="client";
   if(dest==="client"&&!recipient()&&author())dest="office";
+  if(role==="paralegal"&&!accessRoutes.has(dest)&&dest!=="account")dest="assignments";
+  if(dest==="assignments"&&role!=="paralegal")dest=author()?"office":"client";
   if(dest!==view())history.replaceState(null,"","#"+dest);
 }
 function closeOffice(){
@@ -144,13 +149,13 @@ function nav(){
   el("mobile-practice-nav").hidden=!isAuthor||clientView;
   el("public-profile-link").hidden=ready;
   el("portal-context").hidden=!ready;
-  el("portal-context").textContent=clientView?"Client portal":"Attorney workspace";
+  el("portal-context").textContent=role==="paralegal"?"Assigned work":clientView?"Client portal":"Attorney workspace";
   el("practice-office-group").hidden=!isAuthor||clientView;
   el("practice-review-group").hidden=true;
   el("practice-client-group").hidden=!ready||!recipient()||clientView;
   el("practice-scope").hidden=!ready||scope!=="review";
   el("practice-nav-title").textContent=clientView?"Your account":"Your practice";
-  el("practice-nav-mode").textContent=clientView?"Client portal":"Attorney workspace";
+  el("practice-nav-mode").textContent=role==="paralegal"?"Assigned work":clientView?"Client portal":"Attorney workspace";
   const switcher=el("workspace-switch");
   switcher.hidden=!ready||!isAuthor||!recipient();
   switcher.href=clientView?"#office":"#client";
@@ -159,7 +164,7 @@ function nav(){
   el("practice-account").hidden=!ready;
   el("account-name").textContent=ready?(name&&name!==email?name:"Signed-in account"):"";
   el("account-email").textContent=ready?(email||"Account identity unavailable"):"";
-  el("account-access").textContent=ready?(isAuthor?(recipient()?"Attorney and client access":"Attorney access"):"Client access"):"";
+  el("account-access").textContent=ready?(role==="paralegal"?"Paralegal access":isAuthor?(recipient()?"Attorney and client access":"Attorney access"):"Client access"):"";
   const choices=ready?state.memberships.filter(m=>["live","review"].includes(m.scope)):[];
   el("account-scope").hidden=choices.length<2;
   const chooser=el("workspace-scope");chooser.replaceChildren();
@@ -298,9 +303,13 @@ async function logoutSession(operation="auth.logout"){
   const generation=sessionGeneration,form=el("login-form");
   busy=true;for(const input of form.elements)input.disabled=true;status("Signing out…");
   try{
-    await request(operation);
+    const result=await request(operation);
     if(generation!==sessionGeneration)return;
-    sessionSync.publish("logout");status("Signed out.");
+    if(result.state!=="signed_out")throw Error("Sign-out was interrupted.");
+    sessionSync.publish("logout");
+    if(result.remoteRevocation==="unconfirmed"){
+      status("Signed out on this device. The server could not confirm that your session ended. Contact your practice administrator if you suspect another person has access.",true);
+    }else status("Signed out.");
   }catch(error){
     if(generation!==sessionGeneration)return;
     status("Your private records are hidden, but sign-out could not be confirmed. Retry sign out before leaving this device.",true);
@@ -358,11 +367,12 @@ async function load(){
 }
 function item(x){
   const identity=releaseIdentity(x,kindLabel(x.kind));
+  const security=x.kind==="document"?documentAvailability(x):null,description="released-document-status-"+x.id;
   return '<article class="release-row"><div class="release-marker">'+escape(identity.marker)+'</div><div>'+(identity.matter?'<p class="matter-label">'+escape(identity.matter)+'</p>':'')+'<h3>'+escape(identity.heading)+'</h3>'+
     (x.date?'<p class="date">'+escape(fmtDate(x.date))+'</p>':"")+'<p class="release-body">'+escape(x.body)+'</p>'+
     (x.kind==="fee"&&Array.isArray(x.rows)?'<dl class="fee-lines">'+x.rows.map(r=>'<div><dt>'+escape(r.category)+'</dt><dd>'+escape(peso(r.centavos))+'</dd></div>').join("")+'</dl>':"")+
     '<div class="release-foot"><small>Released '+escape(fmtDate(x.created_at))+'</small>'+
-    (x.kind==="document"?'<button type="button" class="secondary" data-op="download" data-id="'+escape(x.id)+'">Download document</button>':"")+'</div></div></article>';
+    (security?(security.canDownload?'<button type="button" class="secondary" data-op="download" data-id="'+escape(x.id)+'">Download document</button>':'<button type="button" class="secondary" disabled aria-disabled="true" aria-describedby="'+escape(description)+'">Download document</button>'):"")+'</div>'+(security&&!security.canDownload?'<p id="'+escape(description)+'" class="office-form-note">'+escape(security.label)+'. '+escape(security.message)+'</p>':"")+'</div></article>';
 }
 async function records(token=++epoch){
   if(state?.state!=="ready")return;
@@ -371,14 +381,27 @@ async function records(token=++epoch){
   if(route==="account"){officeData=null;content.innerHTML=accountPage(state.account,author()?"office":"client");return;}
   if(accessRoutes.has(route)){await loadAccessFlow(token);return;}
   content.innerHTML=intro("",isOffice?officeTitles[route]:managing?"Client releases":"Your matter updates","")+notice()+'<div class="records-loading" role="status"><span class="loading-line"></span><span class="loading-line short"></span><p>Retrieving your records…</p></div>';
+  if(route==="assignments"){
+    const {result}=await request("matter.access",{scope,action:"assignments",payload:{}});
+    if(token===epoch)content.innerHTML=assignmentDesk(result);
+    return;
+  }
   if(isOffice){
     const {result}=await request(route==="matter"?"office.detail":"office",{scope,...(route==="matter"?{id:selected()}: {})});if(token!==epoch)return;
     officeData=normalizeOffice(result);
     if(route==="matter"){
-      try{const invites=await request("invitation.list",{scope,caseId:selected()});if(token!==epoch)return;officeData.invitations=Array.isArray(invites.result)?invites.result:[];}
+      try{const reply=await request("office.workflow",{scope,action:"read",payload:{caseId:selected()}});if(token!==epoch)return;officeData.workflow=reply.result;}
+      catch{if(token!==epoch)return;officeData.workflowUnavailable=true;}
+      if(officeData.cases[0]?.staff_role){
+        const grants=await request("matter.access",{scope,action:"list",payload:{caseId:selected()}});
+        if(token!==epoch)return;officeData.grants=grants.result;
+      }
+      if(officeData.cases[0]?.staff_role!=="lawyer")try{const invites=await request("invitation.list",{scope,caseId:selected()});if(token!==epoch)return;officeData.invitations=Array.isArray(invites.result)?invites.result:[];}
       catch(error){if(token!==epoch)return;officeData.invitationError=error.message;}
     }
-    content.innerHTML=renderOffice(officeData,route,selected(),notice());return;
+    content.innerHTML=renderOffice(officeData,route,selected(),notice());
+    if(route==="workspace") void loadPortalConnection(el("google-connection"));
+    return;
   }
   if(managing){
     const [releases,office]=await Promise.all([request("author",{scope}),request(selected()?"office.detail":"office",{scope,...(selected()?{id:selected()}: {})})]);
@@ -408,7 +431,7 @@ function renderClient(){
 function manage(data){
   const recipients=Array.isArray(data?.recipients)?data.recipients:[];
   const releases=Array.isArray(data?.releases)?data.releases:[];
-  const cases=officeData.cases.filter(c=>c.stage==="engaged"&&c.recipient_id&&recipients.some(r=>r.id===c.recipient_id));
+  const cases=officeData.cases.filter(c=>c.stage==="engaged"&&clientIds(c).some(id=>recipients.some(r=>r.id===id)));
   const options=cases.map(c=>'<option value="'+escape(c.id)+'"'+(c.id===selected()?' selected':'')+'>'+escape(c.file_ref+" · "+c.title)+'</option>').join("");
   publishRequest=crypto.randomUUID();
   content.innerHTML=intro("","Client releases","Approve exactly what each client may see.")+notice()+
@@ -424,11 +447,15 @@ function fields(){
   const kind=el("release-kind")?.value;
   const box=el("kind-fields");if(!box)return;
   const c=officeData?.cases.find(x=>x.id===el("release-case")?.value);
-  const r=officeData?.recipients.find(x=>x.id===c?.recipient_id);
-  const caption=el("release-recipient");if(caption)caption.textContent=r?"Authorized recipient: "+r.name:"Choose a matter with an authorized recipient.";
+  const available=(officeData?.recipients||[]).filter(x=>clientIds(c).includes(x.id));
+  const caption=el("release-recipient");if(caption){
+    const previous=caption.querySelector("select")?.value;
+    caption.innerHTML=available.length?'<label>Authorized recipient<select name="recipient" required>'+ (available.length>1?'<option value="">Choose recipient</option>':'')+available.map(r=>'<option value="'+escape(r.id)+'">'+escape(r.name)+'</option>').join("")+'</select></label>':"Choose a matter with an authorized recipient.";
+    if(previous && available.some(r=>r.id===previous))caption.querySelector("select").value=previous;
+  }
   const work=officeData?.work.filter(x=>x.case_id===c?.id&&x.state==="confirmed"&&x.kind!=="task")||[];
   const files=officeData?.files.filter(x=>x.case_id===c?.id)||[];
-  box.innerHTML=kind==="milestone"?'<label>Confirmed docket item<select aria-label="Confirmed docket item" name="workId" required><option value="">Choose confirmed date</option>'+work.map(w=>'<option value="'+escape(w.id)+'">'+escape(fmtDate(w.due)+" · "+w.label)+'</option>').join("")+'</select></label>':kind==="fee"?'<label>Approved amount (PHP)<input name="amount" inputmode="decimal" pattern="[0-9]+(\\.[0-9]{1,2})?" required></label>':kind==="document"?'<label>Approved document text<textarea name="documentText" rows="7" maxlength="100000" required></textarea></label>':kind==="file"?'<label>Approved uploaded document<select aria-label="Approved uploaded document" name="fileId" required><option value="">Choose exact file</option>'+files.map(f=>'<option value="'+escape(f.id)+'">'+escape(f.name)+'</option>').join("")+'</select></label><p class="office-form-note">Only this immutable file is released, not the matter folder or any private notes.</p>':"";
+  box.innerHTML=kind==="milestone"?'<label>Confirmed docket item<select aria-label="Confirmed docket item" name="workId" required><option value="">Choose confirmed date</option>'+work.map(w=>'<option value="'+escape(w.id)+'">'+escape(fmtDate(w.due)+" · "+w.label)+'</option>').join("")+'</select></label>':kind==="fee"?'<label>Approved amount (PHP)<input name="amount" inputmode="decimal" pattern="[0-9]+(\\.[0-9]{1,2})?" required></label>':kind==="document"?'<label>Approved document text<textarea name="documentText" rows="7" maxlength="100000" required></textarea></label>':kind==="file"?'<label>Approved uploaded document<select aria-label="Approved uploaded document" name="fileId" required><option value="">Choose exact file</option>'+fileReleaseOptions(files)+'</select></label><p class="office-form-note">Choose a cleared PDF. Uploaded images stay private until you upload and approve a PDF version.</p>':"";
 }
 document.addEventListener("change",e=>{if(["release-kind","release-case"].includes(e.target.id))fields();});
 el("workspace-scope").addEventListener("change",async e=>{
@@ -468,9 +495,11 @@ el("office-form").addEventListener("submit",async e=>{
   const submit=el("office-submit"),error=el("office-error");submit.disabled=true;error.textContent="Saving…";
   const operationSession=sessionGeneration;
   const form=officeForm,payload=Object.fromEntries(new FormData(e.target)),formScope=scope;
-  let formEpoch=epoch;
+  let formEpoch=epoch,uploadResult=null;
   try{
-    if(form.action==="invitation.create"){
+    if(form.action==="access.grant"||form.action==="access.revoke"){
+      await request("matter.access",{scope:formScope,action:form.action.slice(7),payload:{...payload,confirmed:e.target.elements.confirmed.checked}});
+    }else if(form.action==="invitation.create"){
       const {result}=await request("invitation.create",{scope:formScope,caseId:payload.caseId,email:payload.email,requestId:payload.id,confirmed:e.target.elements.confirmed.checked});
       if(epoch!==formEpoch)return;
       const url=new URL(result.url);
@@ -478,6 +507,8 @@ el("office-form").addEventListener("submit",async e=>{
       createdInvitationUrl=url.href;officeForm=null;
       el("office-fields").innerHTML=invitationReadyPage(result);el("office-submit").hidden=true;error.textContent="";
       return;
+    }else if(form.action.startsWith("workflow.")){
+      await request("office.workflow",{scope:formScope,...workflowSubmission(form.action,payload)});
     }else if(form.action==="case.backup"){
       if(payload.passphrase!==payload.confirmation)throw Error("The recovery passphrases do not match.");
       if(payload.passphrase.trim().length<12)throw Error("Use a recovery passphrase of at least 12 characters.");
@@ -491,7 +522,7 @@ el("office-form").addEventListener("submit",async e=>{
       closeOffice();status("Encrypted recovery copy downloaded. Keep its passphrase separately.");return;
     }else if(form.action==="file.add"){
       const active={kind:"upload",cancelled:false};transfer=active;
-      await uploadDocument({file:payload.file,id:payload.id,caseId:payload.caseId,scope:formScope,request,shouldCancel:()=>active.cancelled||epoch!==formEpoch,onProgress:progress=>{
+      uploadResult=await uploadDocument({file:payload.file,id:payload.id,caseId:payload.caseId,scope:formScope,request,shouldCancel:()=>active.cancelled||epoch!==formEpoch,onProgress:progress=>{
         if(epoch!==formEpoch)return;
         error.textContent=progress.phase+" · "+Math.round(progress.done/progress.total*100)+"%";
         const meter=el("document-transfer-progress");if(meter){meter.hidden=false;meter.max=progress.total;meter.value=progress.done;}
@@ -499,7 +530,7 @@ el("office-form").addEventListener("submit",async e=>{
     }else await request(form.resource?"office.resource":"office.action",{scope:formScope,action:form.action,payload});
     if(epoch===formEpoch){
       closeOffice();formEpoch=++epoch;await records(formEpoch);
-      if(epoch===formEpoch)status(form.action==="file.add"?"Document saved and verified.":"Record saved.");
+      if(epoch===formEpoch)status(form.action==="file.add"?documentUploadMessage(uploadResult):"Record saved.");
     }
   }catch(err){
     if(epoch!==formEpoch)return;
@@ -518,9 +549,13 @@ document.addEventListener("submit",async e=>{
     if(form.id==="login-form"){await request("auth.password",{email:values.email,password:values.password});form.reset();if(operationSession!==sessionGeneration||formEpoch!==epoch||!form.isConnected)return;clearAccountFlow();sessionSync.publish("changed");await load();}
     else{
       const c=officeData?.cases.find(x=>x.id===values.caseId);
-      if(!c?.recipient_id)throw Error("Choose an engaged matter with an authorized recipient.");
-      await request("publish",{scope,...values,kind:values.kind==="file"?"document":values.kind,recipient:c.recipient_id,requestId:publishRequest,confirmed:form.elements.confirmed.checked});
+      if(!clientIds(c).includes(values.recipient))throw Error("Choose an engaged matter with an authorized recipient.");
+      const publication=await request("publish",{scope,...values,kind:values.kind==="file"?"document":values.kind,recipient:values.recipient,requestId:publishRequest,confirmed:form.elements.confirmed.checked});
       if(operationSession!==sessionGeneration||formEpoch!==epoch)return;
+      if(publication.state==="awaiting_scan"){
+        status("PDF saved privately for its security check. Submit this approval again when the scan clears.");
+        return;
+      }
       await records();status("Release published and saved.");
     }
   }catch(err){if(operationSession!==sessionGeneration)return;if(err.status===401&&form.id!=="login-form")signedOut(err.message);else status(err.message,true);}
@@ -658,6 +693,27 @@ document.addEventListener("click",async event=>{
   if(mode&&!busy){invitationMode=mode.dataset.accountMode;accessFresh=true;renderAccessFlow();content.querySelector('[data-account-mode="'+invitationMode+'"]')?.focus();}
 });
 document.addEventListener("click",async e=>{
+  const workflowButton=e.target.closest("[data-assigned-workflow]");
+  if(workflowButton && role==="paralegal" && view()==="assignments"){
+    const target=workflowButton.parentElement.querySelector("[data-assigned-steps]");
+    if(workflowButton.getAttribute("aria-expanded")==="true"){
+      target.replaceChildren();workflowButton.setAttribute("aria-expanded","false");workflowButton.textContent="View workflow";return;
+    }
+    const token=epoch;workflowButton.disabled=true;
+    try{
+      const {result}=await request("office.workflow",{scope,action:"read",payload:{caseId:workflowButton.dataset.assignedWorkflow}});
+      if(token!==epoch||!workflowButton.isConnected)return;
+      const current=result.current;
+      if(current){
+        const heading=document.createElement("p");heading.textContent=current.title+" · v"+current.revision;
+        const steps=document.createElement("ol");for(const text of current.steps){const li=document.createElement("li");li.textContent=text;steps.append(li);}
+        target.replaceChildren(heading,steps);
+      }else target.textContent="No workflow version has been assigned.";
+      workflowButton.textContent="Hide workflow";workflowButton.setAttribute("aria-expanded","true");
+    }catch(error){if(token===epoch&&workflowButton.isConnected)target.textContent=error.message;}
+    finally{if(workflowButton.isConnected)workflowButton.disabled=false;}
+    return;
+  }
   const cancelDownload=e.target.closest('[data-op="cancel-download"]');
   if(cancelDownload&&transfer?.kind==="download"){transfer.cancelled=true;cancelDownload.disabled=true;cancelDownload.textContent="Stopping…";return;}
   const filter=e.target.closest("[data-client-filter]");
@@ -775,3 +831,14 @@ async function startPortal(){
   await load();
 }
 startPortal();
+
+document.addEventListener("submit",async event=>{
+  const form=event.target;if(!form.matches("[data-assignment-report]"))return;
+  event.preventDefault();if(busy)return;busy=true;
+  const token=epoch;
+  try{
+    await request("matter.access",{scope,action:"report",payload:{caseId:form.dataset.case,grantId:form.dataset.grant,report:form.elements.report.value}});
+    if(token===epoch)await records();
+  }catch(error){if(token===epoch)status(error.message,true);}
+  finally{busy=false;}
+});

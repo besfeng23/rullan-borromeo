@@ -68,6 +68,7 @@ function model(signedIn = false) {
     conflict_reason: "Synthetic review recorded", engagement_reason: "Synthetic engagement recorded", created_at: at, updated_at: at };
   return { signedIn, actor: "owner", name: "Synthetic QA Owner", emailReady: false,
     flow: { state: "idle", flow: null, email: "" }, finishMode: "success", callbackFlow: "recovery",
+    workflow: {current:null,versions:[],history:[],canApprove:true,canDefine:true},
     revokeResult: true, invitations: [], uploads: new Map(), files: [], matter, acceptedTokens: [] };
 }
 function accountState(m) {
@@ -159,6 +160,23 @@ async function openHarness(width, height, signedIn = false) {
         case "office": case "office.detail":
           assert.equal(b.scope, scope); assert.equal(m.actor, "owner");
           if (b.op === "office.detail") assert.equal(b.id, caseId); data = { result: officeState(m) }; break;
+        case "office.workflow": {
+          assert.equal(m.actor, "owner"); assert.equal(b.scope, scope); assert.equal(b.payload.caseId, caseId);
+          const w = m.workflow, x = b.payload;
+          if (b.action === "read") data = {result: clone(w)};
+          else if (b.action === "define") {
+            assert.equal(x.confirmed,true);
+            const prior = x.previous && w.versions.find(v => v.id === x.previous);
+            if (prior) prior.latest = false;
+            w.versions.push({id:x.id,title:x.title,revision:prior ? prior.revision + 1 : 1,steps:x.steps,latest:true});
+            data = {result:{id:x.id}};
+          } else {
+            assert.equal(b.action,"pin"); assert.equal(x.confirmed,true); assert.equal(x.previous,w.current?.pin || null);
+            w.current = {...w.versions.find(v => v.id === x.version),pin:x.id};
+            w.history.unshift({...w.current,date:at,actor:m.name,reason:x.reason}); data = {result:{id:x.id}};
+          }
+          break;
+        }
         case "invitation.list": assert.equal(b.scope, scope); assert.equal(b.caseId, caseId); data = { result: clone(m.invitations) }; break;
         case "invitation.create": {
           assert.equal(m.actor, "owner"); assert.equal(b.caseId, caseId); assert.equal(b.scope, scope); assert.equal(b.confirmed, true); assert.equal(b.email, clientEmail);
@@ -378,6 +396,22 @@ async function ownerScenarios(width, height) {
   try {
     await p.goto(origin + "/portal.html?scope=review#matter/" + caseId);
     await title(p, "Synthetic completion matter").waitFor(); await button(p, "Invite client").waitFor();
+    await button(p, "Define template version").click();
+    await field(p, "title").fill("Synthetic intake workflow"); await field(p, "steps").fill("Verify supplied source");
+    await field(p, "confirmed").check(); await button(p, "Approve version").click();
+    await button(p, "Assign workflow").click(); await field(p, "version").selectOption(h.m.workflow.versions[0].id);
+    await field(p, "reason").fill("Approved for this synthetic matter"); await field(p, "confirmed").check();
+    await button(p, "Approve assignment").click(); await p.getByText("Verify supplied source", {exact:true}).waitFor();
+    await button(p, "Define template version").click(); await field(p, "previous").selectOption(h.m.workflow.versions[0].id);
+    await field(p, "title").fill("Synthetic intake workflow"); await field(p, "steps").fill("Confirm updated source");
+    await field(p, "confirmed").check(); await button(p, "Approve version").click();
+    await p.getByText("Verify supplied source",{exact:true}).waitFor(); assert.equal(h.m.workflow.current.revision,1);
+    await button(p, "Change workflow version").click(); await field(p, "version").selectOption(h.m.workflow.versions[1].id);
+    await field(p, "reason").fill("Counsel checked the changed procedure"); await field(p, "confirmed").check();
+    await button(p, "Approve assignment").click(); await p.getByText("Confirm updated source", {exact:true}).waitFor();
+    await p.reload(); await p.getByText("Confirm updated source", {exact:true}).waitFor();
+    await p.getByText("Workflow decisions (2)",{exact:true}).click(); await p.getByText("Counsel checked the changed procedure", {exact:false}).first().waitFor();
+    await capture(p,width,"matter-workflow-migration"); receipts.push({width,scenario:"version creation preserves active pin; explicit lawyer migration and history survive reload",passed:true});
     await createInvitation(p); await capture(p, width, "private-invitation-ready");
     assert.ok(!(await officeDialog(p).innerText()).includes(tokens.created), "Bearer invitation is kept out of visible copy");
     assert.equal(await p.locator('a[href*="#activate/"]').count(), 0, "No persistent bearer link in document markup");

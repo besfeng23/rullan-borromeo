@@ -1,0 +1,106 @@
+name: calibugan-document-scanner
+
+services:
+  freshclam:
+    image: ${CLAMAV_IMAGE:-clamav/clamav:1.4.7_base}
+    user: clamav
+    entrypoint: ["freshclam"]
+    command: ["--daemon", "--foreground=true", "--config-file=/etc/clamav/freshclam.conf"]
+    environment:
+      TZ: UTC
+    volumes:
+      - definitions:/var/lib/clamav
+      - ./freshclam.conf:/etc/clamav/freshclam.conf:ro
+    networks: [egress]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=67108864,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 2g
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "test -s /var/lib/clamav/daily.cvd || test -s /var/lib/clamav/daily.cld"]
+      interval: 30s
+      timeout: 5s
+      retries: 10
+      start_period: 120s
+
+  clamd:
+    image: ${CLAMAV_IMAGE:-clamav/clamav:1.4.7_base}
+    user: clamav
+    entrypoint: ["clamd"]
+    command: ["--foreground=true", "--config-file=/etc/clamav/clamd.conf"]
+    environment:
+      TZ: UTC
+    volumes:
+      - definitions:/var/lib/clamav:ro
+      - ./clamd.conf:/etc/clamav/clamd.conf:ro
+    # ClamD TCP has no TLS or authentication. It has NO egress network or
+    # published host port. Only the worker joins this private internal network.
+    networks: [scanner_private]
+    depends_on:
+      freshclam:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=268435456,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 4g
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "clamdscan", "--config-file=/etc/clamav/clamd.conf", "--ping=1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 180s
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: services/document-scanner/Dockerfile
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:?Set an approved Node 24 image by digest}
+    environment:
+      TZ: UTC
+      SUPABASE_URL: ${SUPABASE_URL:?Set the bound Supabase project URL}
+      SUPABASE_ANON_KEY_FILE: /run/secrets/supabase_public_key
+      CALIBUGAN_SCANNER_USER_ID: ${CALIBUGAN_SCANNER_USER_ID:?Set the registered scanner Auth UUID}
+      CALIBUGAN_SCANNER_EMAIL_FILE: /run/secrets/scanner_email
+      CALIBUGAN_SCANNER_PASSWORD_FILE: /run/secrets/scanner_password
+      CLAMD_HOST: clamd
+      CLAMD_PORT: "3310"
+      CLAMD_TIMEZONE: UTC
+      SCANNER_HEALTH_PORT: "8787"
+      SCANNER_DEFINITIONS_MAX_AGE_SECONDS: "172800"
+    secrets: [supabase_public_key, scanner_email, scanner_password]
+    networks: [scanner_private, egress]
+    depends_on:
+      clamd:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16777216,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+networks:
+  scanner_private:
+    internal: true
+  egress: {}
+
+volumes:
+  definitions: {}
+
+secrets:
+  supabase_public_key:
+    file: ${SUPABASE_PUBLIC_KEY_FILE:?Set the mounted public-key file path}
+  scanner_email:
+    file: ${SCANNER_EMAIL_FILE:?Set the mounted machine-email file path}
+  scanner_password:
+    file: ${SCANNER_PASSWORD_FILE:?Set the mounted machine-password file path}

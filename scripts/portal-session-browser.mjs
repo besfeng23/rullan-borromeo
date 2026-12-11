@@ -52,6 +52,7 @@ async function harness({ width = 1440, fallback = false, noSignals = false, sign
     if (body.op === "state") { result = state();if (m.failState) { status = 503;result = { error: "Synthetic state unavailable" }; } }
     else if (body.op === "office" || body.op === "office.detail") result = { result: office() };
     else if (body.op === "client") result = { result: [{ id: matterId, kind: "update", title: "Synthetic released update", body: privateText, created_at: at }] };
+    else if (body.op === "office.workflow" && body.action === "read") result = {result:{current:null,versions:[],history:[],canApprove:true,canDefine:true}};
     else if (body.op === "invitation.list") result = { result: [] };
     else if (body.op === "auth.logout") {
       if (m.failLogout) { status = 503;result = { error: "Synthetic sign-out unavailable" }; }

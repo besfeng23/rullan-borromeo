@@ -1,0 +1,35 @@
+name: Isolated document storage
+on:
+  push:
+    branches: ["calibugan/stage1-implementation-20261211"]
+  pull_request:
+    branches: ["calibugan/private-chambers"]
+permissions:
+  contents: read
+jobs:
+  storage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb
+        with:
+          version: 2.122.1
+      - run: npm ci
+      - name: Install real antivirus engine and definitions
+        run: |
+          sudo apt-get -qq update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get -qq install -y clamav-daemon clamav-freshclam
+          sudo systemctl stop clamav-freshclam.service clamav-daemon.socket clamav-daemon.service
+          sudo freshclam --stdout
+          sed 's/^TCPAddr .*/TCPAddr 127.0.0.1/' services/document-scanner/clamd.conf > "/tmp/calibugan-ci-clamd.conf"
+          sudo -u clamav sh -c 'clamd --config-file="$1" > /tmp/calibugan-ci-clamd.log 2>&1 &' sh "/tmp/calibugan-ci-clamd.conf"
+      - name: Exercise MFA, private Storage, quarantine, scan and byte-identical readback
+        run: bash scripts/stage1/storage-rehearsal.sh

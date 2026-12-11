@@ -1,4 +1,4 @@
-import { downloadDocument, DOCUMENT_CHUNK_BYTES, MAX_DOCUMENT_BYTES } from "./portal-transfer.js";
+import { assertDocumentAvailable, downloadDocument, DOCUMENT_CHUNK_BYTES, MAX_DOCUMENT_BYTES } from "./portal-transfer.js";
 
 // A passphrase never leaves this module. Metadata and every original are
 // authenticated separately; one original at a time is held in plaintext.
@@ -120,6 +120,17 @@ function cipherOptions(prefix, header, index) {
 export async function createRecoveryCopy({ scope, id: matterId, passphrase, request, onProgress = () => {}, shouldCancel = () => false }) {
   validateRecoveryPassphrase(passphrase); checkCancel(shouldCancel);
   if (!["live", "review"].includes(scope) || !id(matterId) || typeof request !== "function") throw invalid();
+  // One unavailable original blocks the whole archive, including a change in
+  // availability after export. Never omit a file or return an encrypted subset.
+  const originalRequest = request;
+  request = async (...args) => {
+    try { return await originalRequest(...args); }
+    catch (error) {
+      if (["PDS01", "PDS02", "DOCUMENT_SECURITY_PENDING", "DOCUMENT_INTEGRITY_BLOCKED", "document_unavailable"].includes(error.code))
+        throw Object.assign(new Error("A complete recovery copy is unavailable. " + error.message + " No partial copy was created."), { code: error.code, status: error.status });
+      throw error;
+    }
+  };
   onProgress({ phase: "Preparing complete matter records", done: 0, total: 1 });
   const response = await request("office.export", { scope, id: matterId }); checkCancel(shouldCancel);
   const snapshot = validateRecoverySnapshot(response?.result);
@@ -138,7 +149,15 @@ export async function createRecoveryCopy({ scope, id: matterId, passphrase, requ
   for (const file of snapshot.files) {
     checkCancel(shouldCancel);
     const { result: descriptor } = await request("office.file", { scope, id: file.id }); checkCancel(shouldCancel);
-    need(descriptor?.name === file.name && descriptor.mime === file.mime && (descriptor.transfer === "chunks") === (file.storage === "chunks"));
+    assertDocumentAvailable(descriptor, "recovery");
+    need(descriptor?.name === file.name && descriptor.mime === file.mime);
+    // Stored representation and delivery can differ during cutover. Verify the
+    // authorized chunk descriptor against this exact original before reading it.
+    if (descriptor.transfer === "chunks") {
+      need(descriptor.size === file.bytes && descriptor.sha256 === file.sha256);
+    } else {
+      need(file.storage === "inline" && typeof descriptor.base64 === "string");
+    }
     const original = await downloadDocument({ descriptor, op: "office.file.part", scope, id: file.id, request, shouldCancel,
       onProgress: value => onProgress({ phase: "Gathering original documents", done: done + value.done, total: snapshot.counts.fileBytes }) });
     const bytes = new Uint8Array(await original.blob.arrayBuffer()); checkCancel(shouldCancel);

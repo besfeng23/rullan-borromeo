@@ -105,3 +105,25 @@ test("record ordering is authenticated, and empty-document matter copies remain 
   const copy = await empty.create(), opened = await openRecoveryCopy({ blob: copy.blob, passphrase });
   assert.equal(opened.files.size, 0); assert.deepEqual(opened.snapshot, empty.snapshot); assert.equal(empty.calls.length, 1);
 });
+
+test("encrypted recovery accepts the reauthorized chunk reader for existing inline and private Storage originals", async () => {
+  for (const storage of ["inline", "chunks"]) {
+    const f = fixture();
+    f.snapshot.files[0].storage = storage;
+    const ops = [];
+    const request = async (op, input) => {
+      ops.push(op);
+      if (op === "office.export") return { result: structuredClone(f.snapshot) };
+      if (op === "office.file") return { result: { name: "synthetic.pdf", mime: "application/pdf",
+        transfer: "chunks", size: bytes.length, sha256, chunkSize: 1048576, parts: 1 } };
+      assert.equal(op, "office.file.part");
+      assert.deepEqual(input, {scope:"live", id:fileId, index:0});
+      return { result: {index:0, bytes:bytes.length, sha256, base64:bytes.toString("base64")} };
+    };
+    const protectedCopy = await f.create({request});
+    const verified = await openRecoveryCopy({blob:protectedCopy.blob, passphrase});
+    assert.deepEqual(verified.snapshot, f.snapshot);
+    assert.deepEqual(Buffer.from(verified.files.get(fileId)), bytes);
+    assert.deepEqual(ops, ["office.export","office.file","office.file.part"]);
+  }
+});
