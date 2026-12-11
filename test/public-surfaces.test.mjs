@@ -2,25 +2,32 @@ import { strict as assert } from "node:assert";
 import test from "node:test";
 import { clientPage, publicPage } from "../preview/ui/pages.js";
 
-test("firm landing uses the new public identity without importing previous practice credentials or granting account access",()=>{
-  const page=publicPage({mode:"firm",displayName:"Previous Practice Name",credentialsOptIn:true,credentials:[{label:"Private credential",value:"Never publish"}]});
-  assert.match(page,/Rullan-Borromeo/);
-  assert.match(page,/Geraldine Rullan-Borromeo/);
-  assert.match(page,/info@borromeo-rullan-law.com/);
-  assert.match(page,/tel:\+639175970381/);
-  assert.match(page,/Banawe Square/);
-  assert.match(page,/onboarding verification/);
+test("landing links to real intake while preserving practice claims and reference isolation", () => {
+  const page = publicPage({mode:"firm", displayName:"Atty. Rudeza Sheena A. Calibugan",
+    credentials:[{label:"Private number",value:"Do not display"}]});
   assert.match(page,/href="\/consultation\.html"/);
-  assert.doesNotMatch(page,/Previous Practice Name|Private credential|Never publish|Calibugan|Tagbilaran|\/portal\.html|data-act="inquiry"/i);
-  const sample=publicPage({}, {reference:true});
-  assert.match(sample,/Sample <span>legal practice/);
-  assert.match(sample,/data-act="inquiry"/);
-  assert.match(sample,/href="\/#client"[^>]*data-id="client"/);
-  assert.match(sample,/href="\/#today"[^>]*data-id="today"/);
-  assert.doesNotMatch(sample,/Rullan-Borromeo|Calibugan/);
-  const approved=publicPage({mode:"firm",displayName:"Approved Practice Name",credentialsOptIn:true,credentials:[{label:"Credential",value:"Approved credential"}]}, {reference:true});
-  assert.match(approved,/Approved Practice Name/);
-  assert.match(approved,/Approved credential/);
+  assert.match(page,/An appointment or engagement requires separate confirmation/);
+  assert.doesNotMatch(page,/data-act="inquiry"/);
+  assert.match(publicPage({}, {reference:true}),/data-act="inquiry"/);
+  assert.match(page,/href="#intake-process"/);
+  assert.match(page,/href="#intake-preparation"/);
+  assert.match(page,/href="\/portal\.html#client"/);
+  assert.match(publicPage({}, {reference:true}),/data-act="surface" data-id="client"/);
+  assert.match(page,/href="\/portal\.html#office"/);
+  assert.match(publicPage({}, {reference:true}),/<a href="\/#client"[^>]*data-id="client"/);
+  assert.match(publicPage({}, {reference:true}),/<a href="\/#today"[^>]*data-id="today"/);
+  assert.match(page,/counsel-home/);
+  assert.match(page,/Rullan-Borromeo <span>Law<\/span>/);
+  assert.match(page,/Geraldine Rullan-Borromeo/);
+  assert.match(page,/Banawe Square/);
+  assert.match(page,/info@borromeo-rullan-law.com/);
+  assert.doesNotMatch(page,/Calibugan|Tagbilaran|Bohol/);
+  assert.doesNotMatch(page,/landing-emblem|landing-mast/);
+  assert.doesNotMatch(page,/Do not display|Practice focus|Firm name pending approval/);
+  const verified = publicPage({mode:"firm",displayName:"Approved Practice Name",
+    credentialsOptIn:true, credentials:[{label:"Credential",value:"Approved credential"}]}, {reference:true});
+  assert.match(verified,/Approved Practice Name/);
+  assert.match(verified,/Approved credential/);
 });
 
 test("client page prioritizes the nearest shared date and keeps an ordered, escaped history", () => {
