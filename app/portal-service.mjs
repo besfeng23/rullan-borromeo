@@ -98,7 +98,7 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
       requireMfa(await identity(signed));
       return {state:"signed_in",cookie:[result.cookie,...clearOnboardingCookies()]};
     }
-    requireThat(DOCUMENT_OPERATIONS.has(op)||["client","author","publish","revoke","document","office","office.action","office.detail","office.search","office.file","office.resource","office.export"].includes(op),404,"Unknown portal action.");
+    requireThat(DOCUMENT_OPERATIONS.has(op)||["client","author","publish","revoke","document","office","office.action","office.detail","office.search","office.file","office.resource","office.export","discovery.admin"].includes(op),404,"Unknown portal action.");
     requireThat(["review","live"].includes(b.scope),400,"Select a practice.");
     const {user,membership}=await scoped(req,b.scope);
     if(DOCUMENT_OPERATIONS.has(op))return {result:await documentAction(op,b,{membership,rpc:(name,args)=>rpc(user,name,args)})};
@@ -112,6 +112,19 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
       return {result};
     }
     requireThat(authorRoles.has(membership.role),403,"Only an authorized release manager can perform this action.");
+    if(op==="discovery.admin"){
+      requireThat(b.scope==="live",403,"Live practice access required.");
+      requireThat(["list","invite","revoke","file.part"].includes(b.action)&&b.payload&&typeof b.payload==="object"&&!Array.isArray(b.payload),
+        400,"Invalid discovery action.");
+      const result=await provider(cfg.authUrl+"/rest/v1/rpc/calibugan_discovery_admin",{
+        method:"POST",headers:{apikey:cfg.authKey,Authorization:"Bearer "+user.access,"Content-Type":"application/json"},
+        body:JSON.stringify({s:b.scope,op:b.action,payload:b.payload})
+      });
+      requireThat(result.ok,[401,403].includes(result.status)?403:result.data?.code==="22023"?400:503,
+        [401,403].includes(result.status)?"This account cannot access discovery records.":
+        result.data?.code==="22023"?"Invalid discovery request.":"The discovery records service is unavailable.");
+      return {result:result.data};
+    }
     if(op==="author")return {result:await rpc(user,"author",{s:b.scope})};
     if(op==="office"){
       const [result,inquiries]=await Promise.all([rpc(user,"office",{s:b.scope}),rpc(user,"inquiries",{s:b.scope})]);
