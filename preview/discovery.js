@@ -207,7 +207,14 @@ async function move(delta){
   if(busy||submitted||recorder)return;
   clearTimeout(saveTimer);capture();locked(true);error("");
   try{
-    await pendingSave();
+    let pendingOffline=false;
+    try{await pendingSave();}
+    catch(e){
+      // Ordinary navigation must work offline if an encrypted on-device copy
+      // has finished saving. Final submission always requires server proof.
+      if(conflict||!cacheHealthy||protectedSequence<editSequence||delta===1&&step===4)throw e;
+      pendingOffline=true;
+    }
     if(conflict)throw Error("Review your saved versions before continuing.");
     if(delta===1&&step===4){
       if(!confirm("Submit your answers and attachments? Editing will close, but your answers stay stored for the authorized Calibugan review team."))return;
@@ -222,6 +229,7 @@ async function move(delta){
       return;
     }
     step=Math.max(0,Math.min(4,step+delta));render();
+    if(pendingOffline)status("Protected on device · will sync when connected");
     $("question-title").scrollIntoView({block:"start",behavior:"smooth"});
   }catch(e){error(e.message);status(cacheHealthy?"Answers protected on device":"Could not confirm save");}
   finally{locked(false);$("back").disabled=step===0||busy;}
@@ -314,7 +322,8 @@ async function selectedFiles(input){
   if(!selected.length)return;
   clearTimeout(saveTimer);capture();locked(true);error("");
   try{
-    await pendingSave();
+    try{await pendingSave();}
+    catch(e){if(conflict||!cacheHealthy||protectedSequence<editSequence)throw e;}
     for(const file of selected)await uploadFile(file,step+1);
     await refreshFiles();
   }catch(e){
@@ -350,7 +359,9 @@ async function toggleRecording(){
       if(!blob.size){error("No audio was captured. Please try again.");return;}
       locked(true);error("");
       try{
-        capture();await pendingSave();
+        capture();await protectDraft();
+        // Back up this just-finished recording before any network request,
+        // including while entirely offline.
         await uploadFile(new File([blob],"Voice note Q"+recordingStep+"."+extension,{type:mime}),recordingStep);
         await refreshFiles();
       }catch(e){error(e.message);status("Voice note protected on device · upload pending");await refreshFiles().catch(()=>{});}
@@ -375,7 +386,7 @@ async function initialize(){
   $("loading").hidden=false;
   let saved=[];
   try{saved=await cache.loadDrafts();}catch{cacheHealthy=false;}
-  const local=saved.find(item=>item.dirty)??null;
+  const local=saved.find(item=>item.dirty)??saved[0]??null;
   let remote=null,networkError=null;
   try{remote=await api("open");}catch(e){networkError=e;}
   if(remote?.submitted){
@@ -393,7 +404,8 @@ async function initialize(){
     if(!remote || local.baseRevision===revision ||
        (local.name===name&&JSON.stringify(shallowAnswers(local.answers))===JSON.stringify(answers))){
       name=String(local.name||"");answers=shallowAnswers(local.answers);
-      dirty=local.dirty&&! (remote&&name===remote.name&&JSON.stringify(answers)===JSON.stringify(shallowAnswers(remote.answers)));
+      dirty=Boolean(local.dirty)||!remote;
+      if(remote&&name===remote.name&&JSON.stringify(answers)===JSON.stringify(shallowAnswers(remote.answers)))dirty=false;
       if(!remote)revision=Number(local.baseRevision)||0;
       editSequence=1;protectedSequence=1;
     }else{
