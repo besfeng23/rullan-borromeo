@@ -37,3 +37,8 @@ textarea:focus,input:focus{border-color:var(--olive);box-shadow:0 0 0 3px #73765
 .recovery-actions button:first-child{background:#35362e;border-color:#35362e;color:#fff}
 .difference{max-height:240px;overflow:auto;margin:10px 0;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 .difference p{margin:10px 0}.difference strong{display:block}
+
+.quiet-copy{border:1px solid #cecbbf;background:#fffefb;color:#4b4b42;border-radius:5px;padding:9px 13px;cursor:pointer;font-size:12px;margin-top:7px}
+#unsent-warning{margin:22px auto 12px;max-width:500px;color:#7c4836;line-height:1.65}
+#download-unsent,#unsent-media button{display:inline-block;background:#35362e;color:white;border:1px solid #35362e;border-radius:5px;padding:10px 14px;margin:7px;cursor:pointer;font:inherit;font-size:13px}
+#unsent-media[hidden],#download-unsent[hidden]{display:none}
