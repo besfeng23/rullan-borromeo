@@ -42,7 +42,7 @@ This is an automatically organized **working plan evidence register**, not a com
 - avoid sending raw client/privileged details to an outside AI service without the firm's authorization;
 - provide explicit state \`awaiting_processor\` / \`blocked\` if an authorized processor or necessary credential is unavailable.
 
-An external OpenAI/Gemini model **is not configured by this migration**. A successful database mapping or Vercel deploy does not prove that ChatGPT has processed a submission. Enabling it requires an authorized, secret-managed inference runtime or a verified ChatGPT automation with project access; model outputs remain reviewable proposals.
+An external OpenAI/Gemini API **is not configured by this migration**. Instead, a separate owner-authorized **ChatGPT scheduled automation** was created to check the persistent queue hourly, analyze confirmed submissions against the eight-section baseline and save unverified findings in the private table. This is a scheduled integration, not an instant database-triggered model call; the first future scheduled execution has not yet been independently verified. A direct ChatGPT analysis of the already-submitted questionnaire was saved with the exact source revision and processing receipt, without altering baseline decisions. If the automation lacks connector access on a later run, the queue must remain actionable rather than being falsely marked complete.
 
 ## QA and non-goals
 
