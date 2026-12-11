@@ -1,3 +1,5 @@
+import {createDiscoveryCache} from "./discovery-draft-store.js";
+
 const $=id=>document.getElementById(id);
 const questions=[
   {topic:"Your Google Sheet",title:"How do you track work in your current Google Sheet?",hint:"Show how you add, update and finish a task. Tell us what we must not change. A screenshot of the sheet with client details removed is especially useful."},
@@ -6,38 +8,118 @@ const questions=[
   {topic:"Documents and proof",title:"Where do you keep documents and evidence that work was done?",hint:"For example: Drive folders, receipts, filing acknowledgments or shared links. How are these tied to the Sheet?"},
   {topic:"Progress reporting",title:"How do you update the lawyer and clients on progress?",hint:"What do you report after a government-office visit or completed paperwork? What needs the lawyer's approval before a client sees it?"}
 ];
-const token=decodeURIComponent(location.hash.slice(1));
+let token="";
+try{token=decodeURIComponent(location.hash.slice(1));}catch{}
 const validToken=/^[A-Za-z0-9_-]{43}$/.test(token);
+const cache=validToken?createDiscoveryCache(token):null;
 let step=0,answers={},name="",files=[],submitted=false,busy=false;
-let recorder=null,recordingStream=null,recordingChunks=[],recordingTimer=null,saveTimer=null,saveQueue=Promise.resolve();
-let recordingStep=0;
-
-function error(message){$("error").textContent=message;$("error").hidden=!message;}
+let revision=0,serverVerified=false,serverSnapshot=null,dirty=false,conflict=false;
+let cacheHealthy=Boolean(cache),localWrite=Promise.resolve(),localSaving=false,editSequence=0,protectedSequence=0;
+let saveQueue=Promise.resolve(),saveInProgress=false,saveTimer=null,resumeInProgress=false;
+let recorder=null,recordingStream=null,recordingChunks=[],recordingTimer=null,recordingStep=0;
+const shallowAnswers=value=>{
+  const clean={};
+  if(value&&typeof value==="object"&&!Array.isArray(value)){
+    for(let i=1;i<=5;i++)if(typeof value[String(i)]==="string")clean[String(i)]=value[String(i)].slice(0,8000);
+  }
+  return clean;
+};
+const cloneAnswers=()=>({...answers});
 function status(message){$("save-status").textContent=message;}
-function locked(value){busy=value;for(const id of ["back","save","next","attachment","record"]){$(id).disabled=value;} }
+function error(message){$("error").textContent=message;$("error").hidden=!message;}
+function locked(value){
+  busy=value;
+  for(const id of ["back","save","next","attachment","record"])$(id).disabled=value;
+  $("answer").disabled=value;$("respondent").disabled=value;
+}
 function capture(){answers[String(step+1)]=$("answer").value;name=$("respondent").value.trim();}
-async function api(op,payload={}){
+async function api(op,payload={},extra={}){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
   try{
-    const response=await fetch("/api/discovery",{method:"POST",credentials:"same-origin",cache:"no-store",
-      headers:{"Content-Type":"application/json"},body:JSON.stringify({op,token,payload}),signal:controller.signal});
-    const body=await response.json().catch(()=>({}));
-    if(!response.ok)throw new Error(body.error||"Your request could not be confirmed.");
-    return body.result;
-  }catch(e){if(e.name==="AbortError")throw new Error("The connection timed out. Check the saved answers before trying again.");throw e;}
-  finally{clearTimeout(timer);}
+    const response=await fetch("/api/discovery",{
+      method:"POST",credentials:"same-origin",cache:"no-store",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({op,token,payload}),signal:controller.signal,...extra
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok){
+      const e=new Error(data.error||"Your request could not be confirmed.");
+      e.status=response.status;throw e;
+    }
+    return data.result;
+  }catch(e){
+    if(e.name==="AbortError")throw Error("The connection timed out. Your draft remains protected on this device.");
+    throw e;
+  }finally{clearTimeout(timer);}
+}
+function backupSnapshot(){
+  return {name,answers:cloneAnswers(),baseRevision:revision,dirty,editedAt:Date.now()};
+}
+function protectDraft(){
+  if(!cache)return Promise.resolve();
+  const data=backupSnapshot(),seq=editSequence;
+  localSaving=true;
+  const next=localWrite.catch(()=>{}).then(()=>cache.saveDraft(data));
+  localWrite=next.then(()=>{
+    protectedSequence=Math.max(protectedSequence,seq);
+    localSaving=false;
+    if(dirty&&!saveInProgress&&!conflict)status("Protected on this device · syncing…");
+  }).catch(()=>{
+    cacheHealthy=false;localSaving=false;
+    status("Device backup unavailable · use Save draft before leaving");
+  });
+  return localWrite;
+}
+function scheduleAutoSave(delay=750){
+  clearTimeout(saveTimer);
+  if(submitted||conflict)return;
+  saveTimer=setTimeout(()=>{
+    if(busy){scheduleAutoSave(450);return;}
+    pendingSave().catch(()=>{});
+  },delay);
+}
+function edited(){
+  if(submitted)return;
+  capture();dirty=true;editSequence++;
+  status(cacheHealthy?"Protecting your changes…":"Save required before leaving");
+  protectDraft();scheduleAutoSave();
 }
 function pendingSave(){
   capture();
-  const data={name,answers:{...answers}};
-  status("Saving…");
-  const current=saveQueue.catch(()=>{}).then(()=>api("save",data));
+  const current=saveQueue.catch(()=>{}).then(async()=>{
+    await localWrite.catch(()=>{});
+    if(conflict)throw Error("Compare the recovered and server-saved versions before continuing.");
+    if(!serverVerified){
+      const remote=await api("open");
+      await reconcileRemote(remote);
+      if(conflict)throw Error("A newer version exists. Compare it before saving.");
+    }
+    if(!dirty)return true;
+    const snapshot={name,answers:cloneAnswers(),expectedRevision:revision};
+    const sequence=editSequence;
+    saveInProgress=true;status("Saving to Calibugan…");
+    try{
+      const result=await api("save",snapshot);
+      if(result?.saved!==true||!Number.isInteger(result.revision))
+        throw Error("The server did not confirm a saved revision.");
+      revision=result.revision;
+      serverSnapshot={name:snapshot.name,answers:snapshot.answers,revision};
+      serverVerified=true;
+      if(sequence===editSequence){dirty=false;status("Saved to Calibugan");}
+      else{status("Newer changes protected · syncing…");scheduleAutoSave(150);}
+      await protectDraft();
+      return true;
+    }catch(e){
+      status(cacheHealthy?"Protected on device · not yet synced":"Not saved · reconnect and try again");
+      if(e.status===409){
+        try{const remote=await api("open");await reconcileRemote(remote);}catch(x){if(x.status!==409)error(x.message);}
+      }else if(!navigator.onLine){error("You're offline. Your answers are protected on this device; they will sync when connected.");}
+      else error(e.message);
+      throw e;
+    }finally{saveInProgress=false;}
+  });
   saveQueue=current;
-  return current.then(()=>{if(saveQueue===current)status("Saved securely");return true;});
-}
-function queueAutoSave(){
-  clearTimeout(saveTimer);
-  saveTimer=setTimeout(async()=>{if(busy||submitted)return;try{await pendingSave();}catch(e){status("Not saved");error(e.message);}},1250);
+  return current;
 }
 function listFiles(){
   const list=$("files");list.replaceChildren();
@@ -46,44 +128,107 @@ function listFiles(){
     left.className="file-name";
     const nameNode=document.createElement("span");nameNode.textContent=file.name;
     const meta=document.createElement("small");
-    meta.textContent=(file.state==="uploading"?"Incomplete upload · remove or upload again":"Attached securely")+" · "+(file.size/1024/1024).toFixed(1)+" MB";
-    left.append(nameNode,meta);remove.type="button";remove.className="file-remove";remove.textContent="Remove";
+    meta.textContent=(file.state==="ready"?"Saved to Calibugan":
+      file.state==="device"?"Protected on this device · upload pending":"Upload unfinished · remove or resume")+" · "+(file.size/1048576).toFixed(1)+" MB";
+    left.append(nameNode,meta);
+    remove.type="button";remove.className="file-remove";remove.textContent="Remove";
     remove.addEventListener("click",async()=>{
       if(busy||submitted)return;
-      locked(true);error("");status("Removing…");
-      try{await api("file.remove",{id:file.id});files=files.filter(x=>x.id!==file.id);status("Removed");listFiles();}
-      catch(e){error(e.message);status("Could not remove");}finally{locked(false);}
+      if(!confirm("Remove this attachment? It will no longer be included in the questionnaire."))return;
+      locked(true);error("");status("Removing attachment…");
+      try{
+        if(file.state!=="device")await api("file.remove",{id:file.id});
+        await cache?.removeMedia(file.id);
+        files=files.filter(f=>f.id!==file.id);status("Attachment removed");listFiles();
+      }catch(e){status("Attachment could not be removed");error(e.message);}
+      finally{locked(false);}
     });
     li.append(left,remove);list.append(li);
   }
 }
 function render(){
-  const q=questions[step];$("step-label").textContent="Question "+(step+1)+" of 5";
+  const q=questions[step];
+  $("step-label").textContent="Question "+(step+1)+" of 5";
   $("progress-fill").style.width=((step+1)*20)+"%";
   $("topic").textContent=q.topic;$("question-title").textContent=q.title;$("question-hint").textContent=q.hint;
   $("answer").value=answers[String(step+1)]||"";$("respondent").value=name;
-  $("back").disabled=step===0||busy;$("next").textContent=step===4?"Submit answers":"Next question";
-  status("Draft saved as you go");error("");listFiles();
+  $("back").disabled=step===0||busy;
+  $("next").textContent=step===4?"Submit answers":"Next question";
+  status(conflict?"Review saved versions":dirty?(cacheHealthy?"Protected on device · syncing…":"Not yet saved to server"):"Saved to Calibugan");
+  listFiles();
+}
+function compareVersions(){
+  const root=$("version-differences");root.replaceChildren();
+  if(!serverSnapshot)return;
+  const remote=serverSnapshot,local={name,answers};
+  const items=[["Name",local.name,remote.name]];
+  for(let i=1;i<=5;i++)items.push(["Question "+i,local.answers[String(i)]||"",remote.answers[String(i)]||""]);
+  for(const [label,a,b] of items){
+    if(a===b)continue;
+    const row=document.createElement("p"),title=document.createElement("strong");
+    title.textContent=label;row.append(title);
+    const ours=document.createElement("span"),theirs=document.createElement("span");
+    ours.textContent="On this device: "+(a||"(blank)")+"\n";
+    theirs.textContent="Saved on server: "+(b||"(blank)");
+    row.append(ours,theirs);root.append(row);
+  }
+}
+function showConflict(){
+  conflict=true;$("recovery").hidden=false;
+  $("recovery-details").textContent="Another tab or device saved a different answer. Nothing has been discarded. Choose carefully which version should become the current one.";
+  compareVersions();status("Two versions exist · no automatic overwrite");
+  error("Your unsynced answers are still protected on this device.");
+}
+function hideConflict(){$("recovery").hidden=true;conflict=false;error("");}
+async function reconcileRemote(remote){
+  if(remote.submitted){
+    submitted=true;serverVerified=true;dirty=false;
+    $("form").hidden=true;$("unavailable").hidden=true;$("complete").hidden=false;
+    await cache?.clearAll().catch(()=>{});
+    return;
+  }
+  const newest={name:remote.name||"",answers:shallowAnswers(remote.answers),revision:Number(remote.revision)||0};
+  const own={name,answers:cloneAnswers()};
+  if(dirty){
+    if(newest.revision!==revision &&
+       (own.name!==newest.name||JSON.stringify(own.answers)!==JSON.stringify(newest.answers))){
+      serverSnapshot=newest;showConflict();return;
+    }
+    revision=newest.revision;serverSnapshot=newest;serverVerified=true;
+    if(own.name===newest.name && JSON.stringify(own.answers)===JSON.stringify(newest.answers)){
+      dirty=false;await protectDraft();
+    }
+  }else{
+    name=newest.name;answers=newest.answers;revision=newest.revision;serverSnapshot=newest;
+    serverVerified=true;
+  }
 }
 async function move(delta){
   if(busy||submitted||recorder)return;
-  clearTimeout(saveTimer);locked(true);error("");
+  clearTimeout(saveTimer);capture();locked(true);error("");
   try{
     await pendingSave();
+    if(conflict)throw Error("Review your saved versions before continuing.");
     if(delta===1&&step===4){
-      if(!confirm("Submit your answers and attachments to the Calibugan review team? You won't be able to edit them afterward."))return;
-      if(files.some(f=>f.state==="uploading"))throw new Error("Remove unfinished uploads before submitting.");
-      status("Submitting…");
-      const result=await api("submit",{name,answers});
-      if(!result.submitted)throw new Error("Submission was not confirmed.");
-      submitted=true;$("form").hidden=true;$("complete").hidden=false;return;
+      if(!confirm("Submit your answers and attachments? Editing will close, but your answers stay stored for the authorized Calibugan review team."))return;
+      const pending=files.filter(f=>f.state!=="ready");
+      if(pending.length)throw Error("Finish uploading or remove pending attachments before submitting.");
+      status("Submitting securely…");
+      const result=await api("submit",{name,answers:cloneAnswers(),expectedRevision:revision});
+      if(result?.submitted!==true)throw Error("The server has not confirmed submission.");
+      revision=result.revision;submitted=true;dirty=false;
+      $("form").hidden=true;$("complete").hidden=false;
+      await cache?.clearAll().catch(()=>{});
+      return;
     }
-    step=Math.max(0,Math.min(4,step+delta));render();$("question-title").scrollIntoView({block:"start",behavior:"smooth"});
-  }catch(e){error(e.message);status("Check before continuing");}
+    step=Math.max(0,Math.min(4,step+delta));render();
+    $("question-title").scrollIntoView({block:"start",behavior:"smooth"});
+  }catch(e){error(e.message);status(cacheHealthy?"Answers protected on device":"Could not confirm save");}
   finally{locked(false);$("back").disabled=step===0||busy;}
 }
 function toBase64(bytes){
-  let binary="";for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+  let binary="";for(let i=0;i<bytes.length;i+=8192)
+    binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
   return btoa(binary);
 }
 function normalizeMime(file){
@@ -97,26 +242,71 @@ const allowed=new Set(["image/png","image/jpeg","image/webp","audio/webm","audio
 function uploadName(original,mime){
   const suffix={"audio/mp4":".m4a","audio/webm":".webm","audio/wav":".wav","audio/ogg":".ogg","audio/mpeg":".mp3"}[mime];
   const raw=(original||"").replace(/[/\\\x00-\x1f\x7f]/g,"_").slice(0,150);
-  if(!raw)return "Attachment"+(suffix||".bin");
-  return raw;
+  return raw||"Attachment"+(suffix||".bin");
 }
-async function uploadFile(file,question){
-  const mime=normalizeMime(file),limit=mime.startsWith("image/")?5*1024*1024:10*1024*1024;
-  if(!allowed.has(mime))throw new Error("Choose PNG, JPEG, WebP, or a supported audio file (WebM, M4A, MP3, OGG or WAV).");
-  if(file.size<1||file.size>limit)throw new Error("Maximum size: "+(limit/1048576)+" MB per "+(mime.startsWith("image/")?"image":"recording")+".");
-  const bytes=await file.arrayBuffer(),digest=await crypto.subtle.digest("SHA-256",bytes);
-  const hex=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
-  const id=crypto.randomUUID(),filename=uploadName(file.name,mime);
-  await api("file.begin",{id,question,name:filename,mime,size:file.size,sha256:hex});
-  const chunkSize=524288,total=Math.ceil(file.size/chunkSize);
-  for(let index=0;index<total;index++){
-    const part=new Uint8Array(bytes,index*chunkSize,Math.min(chunkSize,file.size-index*chunkSize));
-    status("Uploading "+filename+" · "+Math.round(index/total*100)+"%");
-    await api("file.part",{id,index,base64:toBase64(part)});
+async function uploadFile(file,question,{id=crypto.randomUUID(),alreadyProtected=false}={}){
+  const mime=normalizeMime(file),limit=mime.startsWith("image/")?5242880:10485760;
+  if(!allowed.has(mime))throw Error("Choose PNG/JPEG/WebP or supported voice audio.");
+  if(file.size<1||file.size>limit)throw Error("Maximum size "+(limit/1048576)+" MB for "+(mime.startsWith("image/")?"images":"recordings")+".");
+  const filename=uploadName(file.name,mime);
+  if(!alreadyProtected){
+    if(!cacheHealthy||!cache)throw Error("Protected device storage is unavailable. Choose a regular browser before attaching important evidence.");
+    status("Protecting attachment on this device…");
+    await cache.saveMedia(id,{name:filename,mime,question},file);
   }
-  await api("file.complete",{id});
-  files.push({id,question,name:filename,mime,size:file.size,state:"ready"});
-  status("Attachment saved");listFiles();
+  if(!files.some(f=>f.id===id))files.push({id,question,name:filename,mime,size:file.size,state:"device"});
+  listFiles();
+  const bytes=await file.arrayBuffer(),digest=await crypto.subtle.digest("SHA-256",bytes);
+  const hash=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,"0")).join("");
+  const begun=await api("file.begin",{id,question,name:filename,mime,size:file.size,sha256:hash});
+  if(begun.state!=="ready"){
+    const chunkSize=524288,total=Math.ceil(file.size/chunkSize);
+    for(let index=0;index<total;index++){
+      const part=new Uint8Array(bytes,index*chunkSize,Math.min(chunkSize,file.size-index*chunkSize));
+      status("Uploading "+filename+" · "+Math.round((index+1)/total*100)+"%");
+      await api("file.part",{id,index,base64:toBase64(part)});
+    }
+    await api("file.complete",{id});
+  }
+  await cache?.removeMedia(id);
+  const item=files.find(f=>f.id===id);
+  if(item)item.state="ready";
+  status("Attachment saved to Calibugan");listFiles();
+}
+async function refreshFiles(){
+  if(!serverVerified)return;
+  const remote=await api("open");
+  if(remote.submitted){await reconcileRemote(remote);return;}
+  const fromServer=Array.isArray(remote.files)?remote.files:[];
+  const pending=await cache?.pendingMedia().catch(()=>[])||[];
+  files=[...fromServer];
+  for(const local of pending){
+    if(!files.some(f=>f.id===local.id))files.push({...local,state:"device"});
+    else if(files.find(f=>f.id===local.id).state==="ready")await cache.removeMedia(local.id).catch(()=>{});
+  }
+  listFiles();
+}
+async function resumeMedia(){
+  if(resumeInProgress||busy||submitted||!serverVerified||!cacheHealthy)return;
+  resumeInProgress=true;
+  try{
+    const pending=await cache.pendingMedia();
+    if(!pending.length)return;
+    locked(true);
+    for(const item of pending){
+      try{
+        const recovered=await cache.readMedia(item.id);
+        if(!recovered)continue;
+        const file=new File([recovered.blob],recovered.name,{type:recovered.mime});
+        await uploadFile(file,recovered.question,{id:recovered.id,alreadyProtected:true});
+      }catch(e){
+        status("Recording or screenshot protected on device · upload will retry");
+        error(e.message);
+        break;
+      }
+    }
+    await refreshFiles().catch(()=>{});
+  }finally{locked(false);resumeInProgress=false;}
 }
 async function selectedFiles(input){
   if(busy||submitted||recorder)return;
@@ -127,12 +317,10 @@ async function selectedFiles(input){
     await pendingSave();
     for(const file of selected)await uploadFile(file,step+1);
     await refreshFiles();
-  }catch(e){error(e.message);status("Upload needs attention");await refreshFiles().catch(()=>{});}
-  finally{locked(false);$("back").disabled=step===0;}
-}
-async function refreshFiles(){
-  const current=await api("open");
-  files=Array.isArray(current.files)?current.files:[];listFiles();
+  }catch(e){
+    error(e.message);status("Attachment is protected on device · retry when connected");
+    await refreshFiles().catch(()=>{});
+  }finally{locked(false);$("back").disabled=step===0;}
 }
 function endRecording(){
   if(recordingTimer)clearTimeout(recordingTimer);recordingTimer=null;
@@ -142,8 +330,10 @@ function endRecording(){
 }
 async function toggleRecording(){
   if(busy||submitted)return;
-  if(recorder&&recorder.state==="recording"){recorder.stop();return;}
-  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){error("Voice recording is not supported by this browser. Please attach an audio file instead.");return;}
+  if(recorder?.state==="recording"){recorder.stop();return;}
+  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){
+    error("Voice recording is unavailable in this browser. Attach an audio recording instead.");return;
+  }
   error("");
   try{
     recordingStream=await navigator.mediaDevices.getUserMedia({audio:true});
@@ -157,51 +347,145 @@ async function toggleRecording(){
       const extension={"audio/webm":"webm","audio/mp4":"m4a","audio/ogg":"ogg"}[mime]||"webm";
       const blob=new Blob(recordingChunks,{type:mime});
       recorder=null;endRecording();
-      if(!blob.size){error("No audio was captured. Try again or attach an audio file.");return;}
+      if(!blob.size){error("No audio was captured. Please try again.");return;}
       locked(true);error("");
-      try{capture();await pendingSave();await uploadFile(new File([blob],"Voice note Q"+recordingStep+"."+extension,{type:mime}),recordingStep);await refreshFiles();}
-      catch(e){error(e.message);status("Recording upload needs attention");await refreshFiles().catch(()=>{});}
+      try{
+        capture();await pendingSave();
+        await uploadFile(new File([blob],"Voice note Q"+recordingStep+"."+extension,{type:mime}),recordingStep);
+        await refreshFiles();
+      }catch(e){error(e.message);status("Voice note protected on device · upload pending");await refreshFiles().catch(()=>{});}
       finally{locked(false);$("back").disabled=step===0;}
     };
-    recorder.onerror=()=>{error("Recording failed. Please attach an audio file instead.");recorder=null;endRecording();};
+    recorder.onerror=()=>{error("Recording failed. Attach an existing audio file instead.");recorder=null;endRecording();};
     recorder.start();$("record").classList.add("recording");$("record").textContent="■ Stop recording";
-    $("recording-status").textContent="Recording · up to 2 minutes. Tap Stop to save your voice note.";
+    $("recording-status").textContent="Recording · stop to protect your voice note on this device. Leaving during a recording can lose the unfinished audio.";
     $("recording-status").hidden=false;
     recordingTimer=setTimeout(()=>{if(recorder?.state==="recording")recorder.stop();},120000);
-  }catch(e){endRecording();error("Microphone unavailable. Allow microphone access or attach an audio file instead.");}
+  }catch(e){endRecording();error("Microphone unavailable. Allow microphone access or attach audio instead.");}
 }
-$("answer").addEventListener("input",queueAutoSave);
-$("respondent").addEventListener("input",queueAutoSave);
-$("answer").addEventListener("blur",queueAutoSave);
-$("back").addEventListener("click",()=>move(-1));
-$("next").addEventListener("click",()=>move(1));
-$("save").addEventListener("click",async()=>{
-  if(busy||submitted||recorder)return;clearTimeout(saveTimer);locked(true);error("");
-  try{await pendingSave();}catch(e){status("Not saved");error(e.message);}
-  finally{locked(false);$("back").disabled=step===0;}
-});
-$("attachment").addEventListener("change",e=>selectedFiles(e.target));
-$("record").addEventListener("click",toggleRecording);
-
+function firstIncompleteStep(){
+  const index=questions.findIndex((_,i)=>{
+    const q=i+1;return !String(answers[String(q)]||"").trim()&&!files.some(f=>f.question===q&&f.state==="ready");
+  });
+  return index<0?4:index;
+}
 async function initialize(){
   $("loading").hidden=true;
   if(!validToken){$("unavailable").hidden=false;return;}
   $("loading").hidden=false;
-  try{
-    const result=await api("open");
-    name=result.name||"";answers=result.answers||{};
-    files=result.files||[];submitted=Boolean(result.submitted);
-    if(!submitted){
-      const firstIncomplete=questions.findIndex((_,i)=>{
-        const q=i+1;
-        return !String(answers[String(q)]||"").trim() &&
-          !files.some(f=>f.question===q&&f.state==="ready");
-      });
-      step=firstIncomplete<0?4:firstIncomplete;
+  let saved=[];
+  try{saved=await cache.loadDrafts();}catch{cacheHealthy=false;}
+  const local=saved.find(item=>item.dirty)??null;
+  let remote=null,networkError=null;
+  try{remote=await api("open");}catch(e){networkError=e;}
+  if(remote?.submitted){
+    submitted=true;$("loading").hidden=true;$("complete").hidden=false;
+    await cache.clearAll().catch(()=>{});return;
+  }
+  if(remote){
+    const remoteRevision=Number(remote.revision)||0;
+    name=String(remote.name||"");answers=shallowAnswers(remote.answers);
+    revision=remoteRevision;serverVerified=true;
+    serverSnapshot={name,answers:cloneAnswers(),revision};
+    files=Array.isArray(remote.files)?remote.files:[];
+  }
+  if(local){
+    if(!remote || local.baseRevision===revision ||
+       (local.name===name&&JSON.stringify(shallowAnswers(local.answers))===JSON.stringify(answers))){
+      name=String(local.name||"");answers=shallowAnswers(local.answers);
+      dirty=local.dirty&&! (remote&&name===remote.name&&JSON.stringify(answers)===JSON.stringify(shallowAnswers(remote.answers)));
+      if(!remote)revision=Number(local.baseRevision)||0;
+      editSequence=1;protectedSequence=1;
+    }else{
+      name=String(local.name||"");answers=shallowAnswers(local.answers);
+      dirty=true;editSequence=1;protectedSequence=1;
+      showConflict();
     }
-    $("loading").hidden=true;
-    if(submitted){$("complete").hidden=false;return;}
-    $("form").hidden=false;render();
-  }catch(e){$("loading").hidden=true;$("unavailable").hidden=false;$("unavailable-text").textContent=e.message;}
+  }
+  if(!remote&&!local){
+    $("loading").hidden=true;$("unavailable").hidden=false;
+    $("unavailable-text").textContent=networkError?.message||"Check the connection and reopen your private link.";
+    return;
+  }
+  const pending=await cache?.pendingMedia().catch(()=>[])||[];
+  for(const media of pending)if(!files.some(f=>f.id===media.id))files.push({...media,state:"device"});
+  step=firstIncompleteStep();
+  $("loading").hidden=true;$("form").hidden=false;
+  render();
+  if(conflict)showConflict();
+  else if(!remote){
+    status(cacheHealthy?"Offline · answers recovered securely on this device":"No confirmed local backup");
+    error("The server could not be reached. You can type; your answers will sync when connected.");
+  }else if(dirty){
+    status("Recovered on this device · syncing to Calibugan");
+    scheduleAutoSave(150);
+  }
+  if(remote&&pending.length)setTimeout(()=>resumeMedia(),300);
 }
+async function reconnect(){
+  if(submitted||busy||recorder||conflict)return;
+  if(!serverVerified){
+    try{
+      const remote=await api("open");
+      await reconcileRemote(remote);
+      if(submitted)return;
+      if(!conflict){render();pendingSave().catch(()=>{});}
+    }catch(e){status("Offline · protected on this device");}
+  }else{
+    if(dirty)pendingSave().catch(()=>{});
+    await resumeMedia().catch(()=>{});
+  }
+}
+$("answer").addEventListener("input",edited);
+$("respondent").addEventListener("input",edited);
+$("answer").addEventListener("blur",()=>{if(dirty&&!busy)pendingSave().catch(()=>{});});
+$("respondent").addEventListener("blur",()=>{if(dirty&&!busy)pendingSave().catch(()=>{});});
+$("back").addEventListener("click",()=>move(-1));
+$("next").addEventListener("click",()=>move(1));
+$("save").addEventListener("click",async()=>{
+  if(busy||submitted||recorder)return;
+  clearTimeout(saveTimer);locked(true);error("");
+  try{await pendingSave();}catch(e){error(e.message);}
+  finally{locked(false);$("back").disabled=step===0;}
+});
+$("attachment").addEventListener("change",e=>selectedFiles(e.target));
+$("record").addEventListener("click",toggleRecording);
+$("retry-open").addEventListener("click",()=>{window.location.reload();});
+$("keep-recovered").addEventListener("click",async()=>{
+  if(!conflict||!serverSnapshot||busy)return;
+  if(!confirm("Use the answers recovered from this device as the latest version? The previous server version will remain in the private revision history."))return;
+  revision=serverSnapshot.revision;serverVerified=true;dirty=true;
+  hideConflict();editSequence++;await protectDraft();
+  try{await pendingSave();render();}catch(e){error(e.message);}
+});
+$("keep-server").addEventListener("click",async()=>{
+  if(!conflict||!serverSnapshot||busy)return;
+  if(!confirm("Use the last server-saved answers instead? Your local draft will no longer be used."))return;
+  name=serverSnapshot.name;answers=shallowAnswers(serverSnapshot.answers);revision=serverSnapshot.revision;
+  dirty=false;serverVerified=true;editSequence++;await protectDraft();
+  hideConflict();render();
+});
+window.addEventListener("online",()=>{reconnect().catch(()=>{});});
+document.addEventListener("visibilitychange",()=>{
+  if(document.visibilityState==="hidden"&&!submitted){
+    if(dirty)protectDraft();
+    if(dirty&&!saveInProgress&&!conflict&&serverVerified&&navigator.onLine)pendingSave().catch(()=>{});
+  }else if(document.visibilityState==="visible"){
+    reconnect().catch(()=>{});
+  }
+});
+window.addEventListener("pagehide",()=>{
+  if(!dirty||!serverVerified||conflict||saveInProgress||!navigator.onLine)return;
+  capture();
+  const body=JSON.stringify({op:"save",token,payload:{name,answers:cloneAnswers(),expectedRevision:revision}});
+  if(body.length<60000){
+    fetch("/api/discovery",{method:"POST",credentials:"same-origin",cache:"no-store",keepalive:true,
+      headers:{"Content-Type":"application/json"},body}).catch(()=>{});
+  }
+});
+window.addEventListener("beforeunload",e=>{
+  if(recorder||dirty&&(!cacheHealthy||protectedSequence<editSequence)){
+    e.preventDefault();e.returnValue="";
+  }
+});
 initialize();
