@@ -111,6 +111,8 @@ try{
 
   // Two tabs have the same server revision. A later save must not overwrite.
   const competing=await newPage();
+  assert.equal(await competing.locator("#recovery").isVisible(),false,
+    "a previously synced closed tab must not create a false conflict");
   await page.locator("#answer").fill("Authoritative version written by tab A");
   await page.locator("#save").click();
   await page.waitForFunction(()=>document.querySelector("#save-status").textContent.includes("Saved to Calibugan"));
