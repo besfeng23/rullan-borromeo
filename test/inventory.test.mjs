@@ -19,3 +19,8 @@ test("inventory is an isolated static, non-indexed capability overview",()=>{
     assert.match(csp,/connect-src 'none'/);
   }
 });
+
+test("inventory describes the system without treating the lawyer's surname as a software brand",()=>{
+  assert.match(html, /<title>What we have built — Legal Practice Platform<\/title>/);
+  assert.doesNotMatch(html.replace("https://calibugan.vercel.app/inventory",""), /calibugan/i);
+});
