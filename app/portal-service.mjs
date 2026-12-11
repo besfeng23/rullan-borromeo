@@ -114,7 +114,7 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
     requireThat(authorRoles.has(membership.role),403,"Only an authorized release manager can perform this action.");
     if(op==="discovery.admin"){
       requireThat(b.scope==="live",403,"Live practice access required.");
-      requireThat(["list","invite","revoke","file.part"].includes(b.action)&&b.payload&&typeof b.payload==="object"&&!Array.isArray(b.payload),
+      requireThat(["list","invite","revoke","history","file.part"].includes(b.action)&&b.payload&&typeof b.payload==="object"&&!Array.isArray(b.payload),
         400,"Invalid discovery action.");
       const result=await provider(cfg.authUrl+"/rest/v1/rpc/calibugan_discovery_admin",{
         method:"POST",headers:{apikey:cfg.authKey,Authorization:"Bearer "+user.access,"Content-Type":"application/json"},

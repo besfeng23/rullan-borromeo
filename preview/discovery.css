@@ -27,3 +27,18 @@ textarea:focus,input:focus{border-color:var(--olive);box-shadow:0 0 0 3px #73765
 .error{border:1px solid #ddb8af;color:#873b2a;background:#fff0ed;padding:13px;border-radius:5px;margin:14px 0}.footer{display:flex;justify-content:space-between;gap:10px;max-width:1200px;border-top:1px solid var(--line);margin:auto;padding:20px 24px;color:var(--muted);font-size:11px}
 @media(max-width:520px){.top{padding:15px 21px}.shell{padding:30px 17px 55px}.intro{margin-bottom:26px}.question{padding:23px 19px}.actions{flex-wrap:wrap}.actions #next{flex:1;min-width:135px}.respondent{align-items:stretch;flex-direction:column;gap:6px}.respondent input{max-width:none}.footer{padding:20px 17px;flex-direction:column}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* Recovery is never silently applied when a second tab has changed the server. */
+.recovery{border:1px solid #c2a37d;border-radius:7px;padding:19px;margin:18px 0;background:#faf3e7}
+.recovery h3{font-size:17px;margin:0 0 6px}.recovery p{font-size:13px;margin:0 0 12px;line-height:1.5;color:#60523b}
+.recovery summary{cursor:pointer;font-size:13px;text-decoration:underline;margin:6px 0}
+.recovery-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.recovery-actions button,#retry-open{background:#fff;border:1px solid #b1a48e;border-radius:5px;padding:10px 12px;cursor:pointer;min-height:42px}
+.recovery-actions button:first-child{background:#35362e;border-color:#35362e;color:#fff}
+.difference{max-height:240px;overflow:auto;margin:10px 0;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.difference p{margin:10px 0}.difference strong{display:block}
+
+.quiet-copy{border:1px solid #cecbbf;background:#fffefb;color:#4b4b42;border-radius:5px;padding:9px 13px;cursor:pointer;font-size:12px;margin-top:7px}
+#unsent-warning{margin:22px auto 12px;max-width:500px;color:#7c4836;line-height:1.65}
+#download-unsent,#unsent-media button{display:inline-block;background:#35362e;color:white;border:1px solid #35362e;border-radius:5px;padding:10px 14px;margin:7px;cursor:pointer;font:inherit;font-size:13px}
+#unsent-media[hidden],#download-unsent[hidden]{display:none}

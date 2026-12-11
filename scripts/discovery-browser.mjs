@@ -12,7 +12,7 @@ await mkdir(output,{recursive:true});
 const receipt=[],errors=[],token="A".repeat(43);
 try{
  for(const [width,height]of[[320,740],[390,844],[1440,1000]]){
-  let store={name:"",answers:{},files:[],submitted:false},calls=[];
+  let store={name:"",answers:{},files:[],submitted:false,revision:0},calls=[];
   const context=await browser.newContext({viewport:{width,height},acceptDownloads:false});
   const page=await context.newPage();
   page.on("pageerror",e=>errors.push(e.message));
@@ -37,8 +37,21 @@ try{
     assert.equal(body.token,token);
     let result={};
     if(body.op==="open")result={...store};
-    else if(body.op==="save"){store.name=body.payload.name;store.answers=body.payload.answers;result={saved:true,submitted:false};}
-    else if(body.op==="submit"){store.name=body.payload.name;store.answers=body.payload.answers;store.submitted=true;result={saved:true,submitted:true};}
+    else if(body.op==="save"||body.op==="submit"){
+      if(body.payload.expectedRevision!==store.revision){
+        if(body.op==="save"&&body.payload.name===store.name&&JSON.stringify(body.payload.answers)===JSON.stringify(store.answers)){
+          result={saved:true,submitted:false,revision:store.revision};
+        }else return route.fulfill({status:409,contentType:"application/json",
+          body:JSON.stringify({error:"Another saved version exists."})});
+      }else{
+        if(body.payload.name!==store.name||JSON.stringify(body.payload.answers)!==JSON.stringify(store.answers)){
+          store.revision++;
+          store.name=body.payload.name;store.answers=body.payload.answers;
+        }
+        if(body.op==="submit")store.submitted=true;
+        result={saved:true,submitted:store.submitted,revision:store.revision};
+      }
+    }
     else if(body.op==="file.begin"){store.files.push({...body.payload,state:"uploading"});result={id:body.payload.id,state:"uploading"};}
     else if(body.op==="file.part")result={received:true,index:body.payload.index};
     else if(body.op==="file.complete"){const f=store.files.find(f=>f.id===body.payload.id);f.state="ready";result={complete:true};}
@@ -58,13 +71,15 @@ try{
   assert.equal(store.answers["1"],"Synthetic spreadsheet task example");
   const img=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9c93QAAAAASUVORK5CYII=","base64");
   await page.locator("#attachment").setInputFiles({name:"synthetic-screenshot.png",mimeType:"image/png",buffer:img});
-  await page.getByText("synthetic-screenshot.png").first().waitFor();
+  await page.waitForFunction(()=>[...document.querySelectorAll("#files li")].some(li=>
+    li.textContent.includes("synthetic-screenshot.png")&&li.textContent.includes("Saved to Calibugan")));
   assert.ok(calls.some(c=>c.op==="file.begin"));assert.ok(calls.some(c=>c.op==="file.part"));
   await page.locator("#record").click();
   await page.getByText("■ Stop recording").waitFor();
   await page.locator("#record").click();
   // Wait for the saved attachment list, not the earlier upload progress message.
-  await page.locator("#files li").filter({hasText:"Voice note Q2.webm"}).waitFor();
+  await page.waitForFunction(()=>[...document.querySelectorAll("#files li")].some(li=>
+    li.textContent.includes("Voice note Q2.webm")&&li.textContent.includes("Saved to Calibugan")));
   assert.ok(store.files.some(f=>f.mime==="audio/webm"&&f.state==="ready"),"voice note uploaded after recorded stop");
   await page.reload();
   await page.locator("#form").waitFor({state:"visible"});

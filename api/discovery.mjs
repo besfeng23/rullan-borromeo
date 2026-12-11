@@ -57,6 +57,7 @@ export function createDiscoveryHandler({env=process.env,provider=providerJson}={
         if(code==="PDI03")throw new Problem(409,"Complete or remove unfinished attachments before submitting.");
         if(code==="PDI04")throw new Problem(413,"The attachment limit has been reached.");
         if(code==="PDI05")throw new Problem(422,"The attachment failed file-integrity verification.");
+        if(code==="PDI06")throw new Problem(409,"Another saved version exists. Your unsynced work remains protected; review the differences before saving.");
         if(code==="23505")throw new Problem(409,"This attachment reference was already used.");
         if(code==="22023")throw new Problem(400,"Check the answer or file and try again.");
         if(code==="42501")throw new Problem(403,"This action is not authorized.");
