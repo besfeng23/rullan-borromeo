@@ -10,7 +10,11 @@ try{
  for(const [width,height]of[[320,740],[390,844],[1440,1000]]){
   const context=await browser.newContext({viewport:{width,height}}),page=await context.newPage(),sent=[];let failNext=true,prepareCount=0;
   page.on("pageerror",error=>errors.push(error.message));
-  await page.route("**/api/public-inquiry",async route=>{
+  await page.route("**/api/public-inquiry", async route => {
+    errors.push("The branded form requested the previous practice inbox");
+    await route.abort();
+  });
+  await page.route("**/api/rullan-borromeo-inquiry",async route=>{
    if(route.request().method()==="GET"){prepareCount++;return route.fulfill({status:200,contentType:"application/json",body:JSON.stringify({state:"ready",challenge:"synthetic-form-challenge"})});}
    sent.push(route.request().postDataJSON());
    if(failNext){failNext=false;return route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({error:"Your request could not be confirmed. Retry this same form before starting another request."})});}

@@ -38,8 +38,4 @@ export function createInquiryHandler({env=process.env,service=createPublicInquir
     }
   };
 }
-// Transition candidate: a changed display name does not authorize the former inbox.
-// Keep the original factory for isolated tests and reviewed future activation.
-export default function firmTransitionInquiry(req,res) {
-  return reply(res,503,{error:"Online intake is not enabled for this practice. Contact the office directly."});
-}
+export default createInquiryHandler();

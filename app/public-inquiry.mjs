@@ -26,11 +26,21 @@ export function inquiryNetwork(req) {
   requireThat(isIP(ip) !== 0, 503, "The consultation service is temporarily unavailable.");
   return ip;
 }
-export function createPublicInquiry(cfg, {provider = providerJson, now = () => Date.now()} = {}) {
+export function createPublicInquiry(cfg, dependencies) {
+  return inquiryService(cfg, "calibugan", dependencies);
+}
+
+export function createRullanBorromeoInquiry(cfg, dependencies) {
+  return inquiryService(cfg, "rullan_borromeo", dependencies);
+}
+
+function inquiryService(cfg, practice, {provider = providerJson, now = () => Date.now()} = {}) {
   requireThat(typeof cfg.inquiryKey === "string" && /^[A-Za-z0-9_-]{43}$/.test(cfg.inquiryKey),503,"The consultation service is temporarily unavailable.");
-  const networkHash = ip => tag(cfg.inquiryKey, "network", ip);
+  // Preserve legacy challenges and retries while isolating signatures for the new practice.
+  const signingKey = practice === "calibugan" ? cfg.inquiryKey : tag(cfg.inquiryKey, "practice", practice);
+  const networkHash = ip => tag(signingKey, "network", ip);
   async function rpc(name,args) {
-    const response = await provider(cfg.authUrl + "/rest/v1/rpc/calibugan_public_inquiry_" + name, {
+    const response = await provider(cfg.authUrl + "/rest/v1/rpc/" + practice + "_public_inquiry_" + name, {
       method:"POST",headers:{apikey:cfg.authKey,"Content-Type":"application/json"},
       body:JSON.stringify({server_key:cfg.inquiryKey,...args}),
     });
@@ -45,7 +55,7 @@ export function createPublicInquiry(cfg, {provider = providerJson, now = () => D
     async prepare(ip) {
       requireThat(await rpc("ready",{}) === true,503,"The consultation service is temporarily unavailable.");
       const issued = now(), nonce = randomBytes(16).toString("hex"), data = issued + "." + nonce;
-      return {state:"ready",challenge:data + "." + tag(cfg.inquiryKey,"form",data + "." + networkHash(ip))};
+      return {state:"ready",challenge:data + "." + tag(signingKey,"form",data + "." + networkHash(ip))};
     },
     async submit(body,ip) {
       const payload=normalizeInquiry(body),requestId=uuid(body.requestId);
@@ -53,9 +63,9 @@ export function createPublicInquiry(cfg, {provider = providerJson, now = () => D
       const [issued,nonce,signature,...extra]=body.challenge.split(".");
       const age=now()-Number(issued),data=issued+"."+nonce;
       requireThat(!extra.length && /^\d{13}$/.test(issued||"") && /^[a-f0-9]{32}$/.test(nonce||"") && /^[a-f0-9]{64}$/.test(signature||"") && age>=2000 && age<=3600000,400,"Please reload the form and take a moment to check your request.");
-      const expected=tag(cfg.inquiryKey,"form",data+"."+networkHash(ip));
+      const expected=tag(signingKey,"form",data+"."+networkHash(ip));
       requireThat(timingSafeEqual(Buffer.from(signature,"hex"),Buffer.from(expected,"hex")),400,"Reload the form before sending your request.");
-      const result=await rpc("submit",{request_id:requestId,payload,network_hash:networkHash(ip),contact_hash:tag(cfg.inquiryKey,"contact",payload.email)});
+      const result=await rpc("submit",{request_id:requestId,payload,network_hash:networkHash(ip),contact_hash:tag(signingKey,"contact",payload.email)});
       requireThat(result?.received === true && /^QI-[A-F0-9]{12}$/.test(result.reference||""),503,"Your request could not be confirmed. Retry this same form before starting another request.");
       return {received:true,reference:result.reference};
     },

@@ -1091,7 +1091,7 @@ export function publicPage(profile = {}, {reference = false} = {}) {
     ["03", "Establish the next step.", "A consultation and the terms of representation are arranged separately."],
   ];
   const questions = [
-    ["Can I book an appointment here?", reference ? "This page is not accepting live inquiries or bookings. The form saves only in your browser and does not contact the attorney." : "Contact the office directly to arrange a consultation. Online intake is not yet enabled for this firm."],
+    ["Can I book an appointment here?", reference ? "This page is not accepting live inquiries or bookings. The form saves only in your browser and does not contact the attorney." : "You can send a consultation request for counsel to review. An appointment is confirmed separately after the initial review."],
     ["Should I upload my documents?", "No. Prepare a list of your documents and keep them confidential until an agreed channel is established."],
     ["How do I access case updates?", "Sign in with an approved account. Only records expressly released to that recipient can be opened."],
   ];
@@ -1117,7 +1117,7 @@ export function publicPage(profile = {}, {reference = false} = {}) {
             <div class="counsel-intro-rule"></div>
             <p class="counsel-lede">${reference ? "Every legal matter begins with understanding the circumstances, the people involved, and the next steps available." : "Corporate and taxation, property and estates, disputes and litigation, labor and public bidding, immigration, and technology and e-commerce."}</p>
             <div class="counsel-actions">${reference ? btn("Open inquiry form", "inquiry", "", true, "arrow") : '<a class="btn primary" href="/consultation.html">Request a consultation'+icon("arrow")+'</a>'} ${jump("How inquiries are reviewed", "intake-process")}</div>
-            <p class="counsel-disclaimer">${icon("lock")} <span>${reference ? "Not accepting live inquiries. Please do not enter confidential information." : "New firm account access and online intake await verification. Contact the office directly. An appointment or engagement requires separate confirmation."}</span></p>
+            <p class="counsel-disclaimer">${icon("lock")} <span>${reference ? "Not accepting live inquiries. Please do not enter confidential information." : "Send only a brief outline. An appointment or engagement requires separate confirmation."}</span></p>
           </div>
           <aside class="counsel-entry" aria-label="Legal practice access">
             <p class="counsel-entry-kicker">${reference ? "SAMPLE" : "RULLAN-BORROMEO"} / LEGAL DESK <span>01</span></p>
