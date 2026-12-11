@@ -389,9 +389,16 @@ async function initialize(){
   $("loading").hidden=false;
   let saved=[];
   try{saved=await cache.loadDrafts();}catch{cacheHealthy=false;}
-  const local=saved.find(item=>item.dirty)??saved[0]??null;
   let remote=null,networkError=null;
   try{remote=await api("open");}catch(e){networkError=e;}
+  // A previous closed tab may still have an encrypted "unsynced" snapshot,
+  // even though a later tab successfully saved those exact answers. Ignore
+  // backups already represented by the server, without discarding their bytes.
+  const serverAnswers=shallowAnswers(remote?.answers);
+  const local=saved.find(item=>item.dirty&&(!remote||
+    item.name!==(remote.name||"")||
+    Object.entries(shallowAnswers(item.answers)).some(([key,val])=>serverAnswers[key]!==val)
+  ))??(!remote?saved[0]??null:null);
   if(remote?.submitted){
     submitted=true;$("loading").hidden=true;$("complete").hidden=false;
     await cache.clearAll().catch(()=>{});return;
