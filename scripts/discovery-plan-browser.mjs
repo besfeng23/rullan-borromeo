@@ -37,7 +37,12 @@ try{
           expiresAt:"2027-01-11T07:00:00Z",answers:{"1":evidence[0].answer},files:[]}]};
       }else if(body.op==="discovery.plan" && body.action==="list"){
         response={result:{baseline,evidence,workingPlan:history,
-          processing:[{inviteId:evidence[0].inviteId,state:"awaiting_processor",revision:2}]}};
+          aiSummaries:[{inviteId:evidence[0].inviteId,sourceRevision:2,processor:"chatgpt",
+            processedAt:"2026-12-11T08:01:00Z",
+            analysis:{findings:[{section:5,question:1,observation:"AI draft: preserve the existing Sheet.",
+              evidence:"Q1, original reported practice",implication:"Inspect the firm's tracker before mapping.",
+              uncertainty:"Specific formulas are unverified."}]}}],
+          processing:[{inviteId:evidence[0].inviteId,state:"completed",revision:2}]}};
       }else if(body.op==="discovery.plan" && body.action==="review"){
         assert.equal(body.scope,"live");
         assert.equal(body.payload.id,evidence[0].id);
@@ -56,7 +61,9 @@ try{
     const target=page.locator("#plan-evidence .plan-record").filter({hasText:"Google Workspace integration"});
     await target.locator(".plan-question").waitFor();
     assert.ok((await target.textContent()).includes("formula"));
-    assert.ok((await page.locator("#plan-automation-status").textContent()).includes("AI synthesis has not yet run"));
+    assert.ok((await target.textContent()).includes("CHATGPT ANALYSIS"));
+    assert.ok((await target.textContent()).includes("UNVERIFIED"));
+    assert.ok((await target.textContent()).includes("Specific formulas are unverified"));
     await target.locator(".plan-review-note").fill("Keep the original sheet and preserve its formulas.");
     await target.getByRole("button",{name:"Accept as evidence"}).click();
     await page.waitForFunction(()=>document.querySelector("#plan-automation-status")?.textContent.includes("1 accepted"));
