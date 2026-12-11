@@ -59,7 +59,7 @@ try{
     await page.locator("#plan-evidence .plan-record").first().waitFor();
     assert.equal(await page.locator("#plan-evidence .plan-record").count(),8);
     const target=page.locator("#plan-evidence .plan-record").filter({hasText:"Google Workspace integration"});
-    await target.locator(".plan-question").waitFor();
+    await target.locator(".plan-impact > .plan-question").waitFor();
     assert.ok((await target.textContent()).includes("formula"));
     assert.ok((await target.textContent()).includes("CHATGPT ANALYSIS"));
     assert.ok((await target.textContent()).includes("UNVERIFIED"));
