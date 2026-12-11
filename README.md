@@ -9,6 +9,8 @@ A separate **fictional browser reference** retains the original sample workflows
 - `/product` · **Product overview.** A public explanation of the matter workflow, controlled client releases, supported capabilities and current access boundaries. Illustrations use fictional details; the page does not access account or practice data.
 - `/` or `/#site` · **Public attorney profile.** Preparation information and links to the private portals and consultation form.
 - `/consultation.html` · **Consultation request.** A bounded public submission enters the private practice inbox. An attorney must review and explicitly import it before conflict review; submission does not establish engagement or book an appointment.
+- `/discovery-review.html` · **Paralegal discovery review.** Approved live-practice attorneys can issue private invites, inspect five-question responses, review screenshots, play voice notes and revoke access. See [Paralegal discovery](docs/PARALEGAL-DISCOVERY.md).
+- `/discovery.html#<private-token>` · **Paralegal questionnaire.** Mobile-friendly, invited respondent only; draft answers, screenshots and voice recordings persist in the dedicated Calibugan database. Tokens are not public links.
 - `/portal.html#office` · **Attorney workspace.** Approved author accounts can record inquiries, review conflicts and engagement, manage matters and docket items, and maintain private documents and records.
 - `/portal.html#client` · **Client portal.** Approved recipients can read only active records expressly released to their account.
 - `/portal.html#manage` · **Client releases.** Authorized authors approve an exact recipient-bound snapshot or revoke an existing release.
