@@ -1,9 +1,13 @@
-import { authService, hasMfa, mfaState, requireMfa, signInState } from "./portal-session.mjs";
+import { createPrivateDocumentStore } from "./private-document-store.mjs";
+import { textSnapshot, storeOriginal } from "./document-snapshot.mjs";
+import { authService, readSession, hasMfa, mfaState, requireMfa, signInState } from "./portal-session.mjs";
 import { DOCUMENT_OPERATIONS,documentAction,documentError,isChunkedDocument } from "./portal-documents.mjs";
 import { onboardingOperations,createPortalOnboarding,clearOnboardingCookies } from "./portal-onboarding.mjs";
 import { recoveryExport,recoveryError } from "./portal-recovery-bundle.mjs";
 import { googleReference } from "../preview/ui/google-links.js";
 import { Problem, requireThat, providerJson, value, uuid } from "./common.mjs";
+
+import { matterWorkflow } from "./portal-workflows.mjs";
 
 const authorRoles = new Set(["review_operator", "attorney"]);
 const allowedKinds = ["update","milestone","fee","document"];
@@ -30,7 +34,9 @@ const centavos = v => {
   requireThat(Number.isSafeInteger(n)&&n>0,400,"Enter a positive amount.");
   return n;
 };
-export function createPortalService(cfg, { auth = authService(cfg), provider = providerJson } = {}) {
+export function createPortalService(cfg, { auth = authService(cfg), provider = providerJson, objectStore } = {}) {
+  let store=objectStore;
+  const privateStore=()=>store||(cfg.documentGateway?(store=createPrivateDocumentStore(cfg,{provider})):null);
   const onboarding=createPortalOnboarding(cfg,{auth,provider});
   async function rpc(user, name, args = {}) {
     const result = await provider(cfg.authUrl + "/rest/v1/rpc/calibugan_portal_" + name, {
@@ -79,13 +85,16 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
     }
     if(op==="auth.logout"||op==="auth.mfa.cancel"){
       // Clear this application's session even if the identity provider is unavailable.
-      try { await onboarding.revokeProof(req); } catch {}
-      try {
+      const endSession=async()=>{
+        if(!readSession(req.headers.get("cookie")))return true;
         const user=await auth.identify(req);
-        await provider(cfg.authUrl+"/auth/v1/logout?scope=local",{method:"POST",headers:{apikey:cfg.authKey,Authorization:"Bearer "+user.access}});
-      } catch {}
+        const ended=await provider(cfg.authUrl+"/auth/v1/logout?scope=local",{method:"POST",headers:{apikey:cfg.authKey,Authorization:"Bearer "+user.access}});
+        return ended.ok===true;
+      };
+      const revocations=await Promise.allSettled([onboarding.revokeProof(req),endSession()]);
+      const unconfirmed=revocations.some(r=>r.status!=="fulfilled"||r.value!==true);
       const result=await auth.action(req,"auth.logout",b);
-      return {...result,state:"signed_out",cookie:[result.cookie,...clearOnboardingCookies()]};
+      return {...result,state:"signed_out",...(unconfirmed?{remoteRevocation:"unconfirmed"}:{}),cookie:[result.cookie,...clearOnboardingCookies()]};
     }
     if(op==="auth.mfa.enroll"||op==="auth.mfa.verify"){
       // Enrollment approval is checked before any factor mutation. AAL1 can
@@ -98,10 +107,22 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
       requireMfa(await identity(signed));
       return {state:"signed_in",cookie:[result.cookie,...clearOnboardingCookies()]};
     }
-    requireThat(DOCUMENT_OPERATIONS.has(op)||["client","author","publish","revoke","document","office","office.action","office.detail","office.search","office.file","office.resource","office.export","discovery.admin","discovery.plan"].includes(op),404,"Unknown portal action.");
+    requireThat(op==="matter.access"||op==="office.workflow"||DOCUMENT_OPERATIONS.has(op)||["client","author","publish","revoke","document","office","office.action","office.detail","office.search","office.file","office.resource","office.export","discovery.admin","discovery.plan"].includes(op),404,"Unknown portal action.");
     requireThat(["review","live"].includes(b.scope),400,"Select a practice.");
     const {user,membership}=await scoped(req,b.scope);
-    if(DOCUMENT_OPERATIONS.has(op))return {result:await documentAction(op,b,{membership,rpc:(name,args)=>rpc(user,name,args)})};
+    if(op==="matter.access"){
+      requireThat(["review_operator","attorney","paralegal"].includes(membership.role),403,"Staff membership required.");
+      requireThat(["assignments","list","grant","revoke","report"].includes(b.action),400,"Invalid matter access operation.");
+      const payload=b.payload || {};
+      const fields=b.action==="assignments"?{}:{caseId:uuid(payload.caseId)};
+      if(b.action==="grant")Object.assign(fields,{role:value(payload.role,16),email:value(payload.email,254),
+        instruction:payload.instruction?value(payload.instruction,500):null,confirmed:payload.confirmed===true});
+      if(b.action==="revoke")Object.assign(fields,{grantId:uuid(payload.grantId),confirmed:payload.confirmed===true});
+      if(b.action==="report")Object.assign(fields,{grantId:uuid(payload.grantId),report:value(payload.report,1500)});
+      return {result:await rpc(user,"matter_access",{s:b.scope,op:b.action,b:fields})};
+    }
+    if(DOCUMENT_OPERATIONS.has(op))return {result:await documentAction(op,b,{membership,rpc:(name,args)=>rpc(user,name,args),objectStore:privateStore()})};
+    if(op==="office.workflow")return {result:await matterWorkflow(b,(name,args)=>rpc(user,name,args))};
     if(op==="office.export")return {result:await recoveryExport(b,{membership,rpc:(name,args)=>rpc(user,name,args)})};
     if(op==="client"||op==="document"){
       const ownClientAccess=["client","review_operator"].includes(membership.role)||
@@ -156,7 +177,11 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
       const p=b.payload,a=b.action;
       requireThat(p&&typeof p==="object"&&!Array.isArray(p),400,"Invalid resource.");
       const fields={caseId:uuid(p.caseId),id:uuid(p.id)};
-      if(a==="file.add")Object.assign(fields,fileData(p));
+      if(a==="file.add"){
+        const {name,mime,base64}=fileData(p);
+        return {result:await storeOriginal({...fields,scope:b.scope,name,mime,bytes:Buffer.from(base64,"base64")},
+          {membership,rpc:(name,args)=>rpc(user,name,args),objectStore:privateStore()})};
+      }
       else if(a==="google.add"){
         const normalized=googleReference(p.url);
         requireThat(normalized,400,"Use a supported Google Docs, Sheets, Slides or Drive link.");
@@ -207,8 +232,23 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
       requireThat(typeof result==="string"&&/^[a-f\d-]{36}$/i.test(result),503,"The release could not be confirmed.");
       return {ok:true,id:result};
     }
+    if(b.kind==="document"){
+      const target=uuid(b.recipient),title=value(b.title,160),message=value(b.body,10000);
+      const requestId=uuid(b.requestId);
+      requireThat(b.caseId||b.scope==="review",400,"Choose the engaged matter for this snapshot.");
+      const caseId=b.caseId?uuid(b.caseId):uuid(await rpc(user,"review_snapshot_matter",{matter:value(b.matter,140),target}));
+      const {bytes,sourceHash}=textSnapshot(b.documentText);
+      const name=title.replace(/[\x00-\x1f\x7f/\\]/g," ").slice(0,150).trim()+".pdf";
+      const context={membership,rpc:(name,args)=>rpc(user,name,args),objectStore:privateStore()};
+      const stored=await storeOriginal({scope:b.scope,id:requestId,caseId,name,mime:"application/pdf",bytes},context);
+      if(stored.availability!=="available")return {ok:false,state:"awaiting_scan",fileId:requestId};
+      const result=await rpc(user,"publish_text_snapshot",{s:b.scope,target,heading:title,message,case_id:caseId,
+        file_id:requestId,confirmed:true,request_id:requestId,source_sha256:sourceHash});
+      requireThat(typeof result==="string"&&/^[a-f\d-]{36}$/i.test(result),503,"The release could not be confirmed.");
+      return {ok:true,id:result};
+    }
     const common={s:b.scope,target:uuid(b.recipient),k:b.kind,heading:value(b.title,160),message:value(b.body,10000),
-      amount:b.kind==="fee"?centavos(b.amount):null,doc:b.kind==="document"?value(b.documentText,100000):null,confirmed:true};
+      amount:b.kind==="fee"?centavos(b.amount):null,doc:null,confirmed:true};
     let result;
     if(b.caseId){
       result=await rpc(user,"publish_case",{...common,case_id:uuid(b.caseId),work_id:b.kind==="milestone"?uuid(b.workId):null,request_id:uuid(b.requestId)});

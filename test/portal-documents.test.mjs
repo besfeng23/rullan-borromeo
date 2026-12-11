@@ -41,11 +41,15 @@ test("new transfers and recipient parts enforce current scoped server membership
 });
 test("chunk requests are canonical, bounded and address exact indices",async()=>{
  const f=fixture();
- await f.run("office.upload.part",{scope:"live",id,index:0,base64:part.base64});
- assert.deepEqual(f.calls[0],{name:"upload_part",args:{s:"live",upload_id:id,part_index:0,chunk_base64:part.base64}});
+ await assert.rejects(f.run("office.upload.part",{scope:"live",id,index:0,base64:part.base64}),e=>e.status===503);
+ const forwarded=[];
+ await documentAction("office.upload.part",{scope:"live",id,index:0,base64:part.base64},
+  {membership:member,rpc:()=>assert.fail("No database byte fallback"),objectStore:{uploadPart:async x=>forwarded.push(x)}});
+ assert.equal(forwarded[0].index,0);
+ assert.deepEqual(forwarded[0].bytes,data);
  for(const invalid of [{index:-1},{index:25},{index:0.5},{base64:"QQ==\n"},{base64:"QR=="},{base64:Buffer.alloc(DOCUMENT_LIMITS.chunkBytes+1).toString("base64")}])
   await assert.rejects(f.run("office.upload.part",{scope:"live",id,index:0,base64:part.base64,...invalid}),e=>e.status===400);
- assert.equal(f.calls.length,1);
+ assert.equal(f.calls.length,0);
 });
 test("download parts must match the requested index, byte count and independently calculated digest",async()=>{
  assert.deepEqual(await fixture(member,part).run("office.file.part",{scope:"live",id,index:0}),part);

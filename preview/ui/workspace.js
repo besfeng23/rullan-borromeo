@@ -35,6 +35,7 @@ export async function workspaceWriteRequest(kind, fields) {
         permission_missing:
           "Google did not grant this permission to your account.",
         signed_out: "Reconnect your office Google account.",
+        session_expired: "Your Google session expired. Reconnect before continuing.",
         result_not_verified:
           "Could not verify the result in Google. Check there before retrying.",
       }[d.state] || "This action is not available.",
@@ -66,6 +67,10 @@ export function workspaceResultLink(kind, url) {
     return u.href;
   return "";
 }
+const connectHref = (purpose = "identity") =>
+  "/api/google-workspace?op=connect&amp;surface=reference&amp;purpose=" + encodeURIComponent(purpose);
+const connectLink = (purpose, label) =>
+  '<a class="link-btn" href="' + connectHref(purpose) + '">' + esc(label) + "</a>";
 const native = {
   drive: ["Google Drive", "https://drive.google.com/", "folder"],
   calendar: ["Google Calendar", "https://calendar.google.com/", "calendar"],
@@ -179,7 +184,9 @@ function service(key, data, connected, compact = false) {
       ? error
         ? '<p class="office-google-service-state" role="status">' +
           esc(error) +
-          "</p>"
+          "</p>" + (data?.status === "permission_missing" || data?.status === "session_expired"
+            ? connectLink(key, data.status === "session_expired" ? "Reconnect " + label : "Connect " + label)
+            : "")
         : items.length
           ? "<ul>" + items.map(row).join("") + "</ul>"
           : empty("Nothing to show here yet.")
@@ -191,6 +198,7 @@ export function workspaceDeskFeed(state = { state: "loading" }) {
   if (state.state !== "connected") {
     const message = {
       loading: "Checking the office Google connection…",
+      session_expired: "Google access expired. Open Workspace to reconnect.",
       signed_out: "Connect an approved office Google account in Workspace.",
       not_configured: "Office Google authorization is not configured.",
       unavailable: "Google Workspace is unavailable. Open Workspace to retry.",
@@ -206,7 +214,7 @@ export function workspaceDeskFeed(state = { state: "loading" }) {
 export function workspaceBoard(state = { state: "loading" }) {
   const condition = state.state,
     connected = condition === "connected";
-  const failed = location.search.includes("workspace=not-connected");
+  const failed = new URLSearchParams(location.search).get("google") === "not-connected";
   let title,
     description,
     actions = "";
@@ -219,13 +227,18 @@ export function workspaceBoard(state = { state: "loading" }) {
     actions =
       btn("Refresh", "google-office-refresh", "", false, "refresh") +
       link("End session", "google-office-end");
+    if (failed) description += " The last permission request was not completed.";
+  } else if (condition === "session_expired") {
+    title = "Your Google connection expired";
+    description = "Reconnect your approved office account to resume.";
+    actions = connectLink("identity", "Reconnect Google Workspace");
   } else if (condition === "signed_out") {
     title = "Connect your firm’s Google Workspace";
     description = failed
       ? "Google did not authorize an eligible firm account. Nothing was connected."
-      : "Use an approved firm account to bring Drive, Calendar, Gmail and approved optional Contacts and Tasks into one office view.";
+      : "Sign in with your approved firm account. You can connect individual services when you need them.";
     actions =
-      '<a class="btn primary" href="/api/google-workspace?op=connect">Continue with Google</a>';
+      '<a class="btn primary" href="/api/google-workspace?op=connect&amp;surface=reference">Continue with Google</a>';
   } else if (condition === "loading") {
     title = "Checking the connection";
     description = "Looking for your office Workspace session.";
@@ -240,14 +253,16 @@ export function workspaceBoard(state = { state: "loading" }) {
   }
   const quickActions =
     connected && Array.isArray(state.actions)
-      ? state.actions
+      ? (state.availableActions || state.actions)
           .map((k) =>
             ({
               document: "Create Google file",
               event: "Add Calendar event",
               draft: "Save Gmail draft",
             })[k]
-              ? btn(
+              ? !state.actions.includes(k)
+                ? connectLink(k, {document: "Enable file creation", event: "Enable event creation", draft: "Enable Gmail drafts"}[k])
+                : btn(
                   {
                     document: "Create Google file",
                     event: "Add Calendar event",

@@ -115,7 +115,7 @@ test("Workspace is off by default and requires verified Google identity with the
 });
 
 test("OAuth state, PKCE and Google signature produce a private session and reject an invalid callback", async () => {
-  const start = await call("?op=connect");
+  const start = await call("?op=connect&purpose=drive&surface=reference");
   assert.match(start.headers["Set-Cookie"], /Secure; HttpOnly; SameSite=Lax/);
   const u = new URL(start.headers.Location),
     query = u.searchParams;
@@ -153,7 +153,7 @@ test("OAuth state, PKCE and Google signature produce a private session and rejec
         id_token: jwt,
         access_token: token,
         expires_in: 3600,
-        scope: prefix + "drive.metadata.readonly",
+        scope: [prefix + "drive.metadata.readonly", prefix + "gmail.metadata", prefix + "gmail.compose"].join(" "),
       });
     }
     assert.equal(url, "https://www.googleapis.com/oauth2/v3/certs");
@@ -172,7 +172,7 @@ test("OAuth state, PKCE and Google signature produce a private session and rejec
     "?op=callback&code=code&state=" + query.get("state"),
     { headers: { cookie }, fetcher: fake },
   );
-  assert.equal(callback.headers.Location, origin + "/#workspace");
+  assert.equal(callback.headers.Location, origin + "/?workspace=reference&googleService=drive#workspace");
   const session = getCookie(callback.headers["Set-Cookie"][1]);
   assert.doesNotMatch(session, new RegExp(token));
   const overview = await call("?op=overview", {
@@ -186,6 +186,32 @@ test("OAuth state, PKCE and Google signature produce a private session and rejec
   const d = JSON.parse(overview.text);
   assert.equal(d.state, "connected");
   assert.equal(d.calendar.status, "permission_missing");
+  assert.equal(d.inbox.status, "permission_missing");
+  assert.deepEqual(d.actions, []);
+  assert.equal(d.expiresAt > current, true);
+  const linked = await call("?op=status", {
+    headers: {cookie:session},
+    fetcher:async (url, request) => {
+      assert.equal(url,"https://openidconnect.googleapis.com/v1/userinfo");
+      assert.equal(request.headers.Authorization,"Bearer " + token);
+      return data({sub:"test-signer", email:"private@example.test"});
+    },
+  });
+  for (const upstream of [new Response(null, {status:401}), data({sub:"another-identity"})]) {
+    const stale = await call("?op=status", {headers:{cookie:session}, fetcher:async () => upstream});
+    assert.equal(JSON.parse(stale.text).state, "session_expired");
+    assert.match(stale.headers["Set-Cookie"], /Max-Age=0/);
+  }
+  assert.equal(JSON.parse(linked.text).state,"connected");
+  assert.doesNotMatch(linked.text, /@|Bearer|subjects/);
+  const ledger = await call("?op=ledger", { headers: {cookie:session} });
+  assert.deepEqual(JSON.parse(ledger.text), {state:"awaiting_firm_artifact"});
+  const next = await call("?op=connect&purpose=inbox&surface=reference", { headers:{cookie:session} });
+  assert.deepEqual(new URL(next.headers.Location).searchParams.get("scope").split(" "), ["openid","email",prefix+"drive.metadata.readonly",prefix+"gmail.metadata"]);
+  const revoked = await call("?op=overview", { headers:{cookie:session}, fetcher:async () => new Response(null,{status:401}) });
+  assert.equal(JSON.parse(revoked.text).state, "session_expired");
+  assert.match(revoked.headers["Set-Cookie"], /Max-Age=0/);
+
   assert.doesNotMatch(overview.text, new RegExp(token));
   assert.equal(
     (
@@ -341,4 +367,35 @@ test("Writes create native files in the configured folder, private events withou
     },
   );
   assert.equal(draft.state, "draft_saved");
+});
+
+test("ordinary sign-in asks only for identity, and every service permission requires an explicit action", async () => {
+  const permissions = async query => {
+    const response = await call("?op=connect" + query);
+    assert.equal(response.statusCode, 303);
+    return new URL(response.headers.Location).searchParams.get("scope").split(" ");
+  };
+  for (const arg of ["", "&surface=portal", "&surface=reference"]) {
+    assert.deepEqual(await permissions(arg), ["openid", "email"]);
+  }
+  for (const [purpose, suffix] of [["drive","drive.metadata.readonly"],["calendar","calendar.events.readonly"],
+    ["inbox","gmail.metadata"],["document","drive.file"],["draft","gmail.compose"],["event","calendar.events"]]) {
+    assert.deepEqual(await permissions("&surface=reference&purpose=" + purpose), ["openid","email",prefix + suffix]);
+  }
+  for (const arg of ["&purpose=tasks","&purpose=__proto__","&purpose=contacts","&surface=portal&purpose=inbox","&surface=https://invalid.example"]) {
+    assert.equal((await call("?op=connect" + arg)).statusCode, 400);
+  }
+});
+
+test("expired Workspace sessions are visible, disconnect clears the expiry marker and pending consent", async () => {
+  const cookie = "__Host-cali_workspace_seen=1";
+  const result = await call("?op=status", {headers:{cookie}});
+  assert.deepEqual(JSON.parse(result.text), {state:"session_expired"});
+  const write = await call("?op=write", {method:"POST", headers:{origin,cookie}, body:{kind:"draft"}});
+  assert.equal(write.statusCode, 401);
+  assert.deepEqual(JSON.parse(write.text), {state:"session_expired"});
+  const end = await call("?op=disconnect", {method:"POST", headers:{origin,cookie}});
+  for (const name of ["state","session","seen"]) {
+    assert.ok(end.headers["Set-Cookie"].some(v => v.startsWith("__Host-cali_workspace_" + name + "=") && v.endsWith("Max-Age=0")));
+  }
 });

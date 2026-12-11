@@ -38,8 +38,19 @@ export function documentError(code) {
     PDC05: [409, "Some document parts are missing. Retry this upload before completing it."],
     PDC06: [400, "Document integrity could not be verified. Choose the original file and try again."],
     PDC07: [503, "New document uploads are temporarily unavailable. Existing files remain available."],
+    PDS01: [409, "This document is awaiting a security check or is unavailable. Refresh the matter before trying again."],
+    PDS02: [409, "The stored document could not be verified. It remains unavailable."],
+    PDS03: [409, "This transfer step expired. Retry to continue from the saved parts."],
+    PDS04: [409, "This transfer changed or was already completed. Refresh before retrying."],
+    PDS07: [503, "New document uploads are temporarily unavailable. Existing cleared files remain available."],
+    PDS09: [400, "Upload the approved PDF version of this original before publishing."],
+    PDS08: [409, "Retained transfer storage is full. Contact the practice administrator before adding more files. Existing cleared files remain available."],
   };
-  return Object.hasOwn(known, code) ? new Problem(...known[code]) : null;
+  if (!Object.hasOwn(known, code)) return null;
+  const problem = new Problem(...known[code]);
+  if (code === "PDS01") problem.publicCode = "DOCUMENT_SECURITY_PENDING";
+  if (code === "PDS02") problem.publicCode = "DOCUMENT_INTEGRITY_BLOCKED";
+  return problem;
 }
 
 export function isChunkedDocument(input) {
@@ -50,7 +61,7 @@ export function isChunkedDocument(input) {
 }
 
 // membership and rpc are supplied by the authenticated service, never request fields.
-export async function documentAction(op, body, { membership, rpc }) {
+export async function documentAction(op, body, { membership, rpc, objectStore }) {
   requireThat(DOCUMENT_OPERATIONS.has(op), 404, "Unknown document action.");
   requireThat(["review", "live"].includes(body.scope) && membership?.scope === body.scope,
     403, "This account has no access to this practice.");
@@ -66,20 +77,35 @@ export async function documentAction(op, body, { membership, rpc }) {
     requireThat(Number.isInteger(body.size) && body.size > 0 && body.size <= DOCUMENT_LIMITS.fileBytes,
       400, "Choose a file up to 25 MiB.");
     requireThat(typeof body.sha256 === "string" && hashPattern.test(body.sha256), 400, "The document checksum is invalid.");
-    return rpc("upload_begin", { s, p: { id, caseId: uuid(body.caseId), name, mime, size: body.size, sha256: body.sha256 } });
+    const started = await rpc("upload_begin", { s, p: { id, caseId: uuid(body.caseId), name, mime, size: body.size, sha256: body.sha256 } });
+    // Upload capabilities and provider locators stay inside the server even if
+    // a future database response contains additional internal metadata.
+    return Object.fromEntries(["id", "state", "size", "chunkSize", "received", "expiresAt", "availability"]
+      .filter(key => started?.[key] !== undefined).map(key => [key, started[key]]));
   }
   if (op === "office.upload.part") {
-    bytes(body.base64);
-    return rpc("upload_part", { s, upload_id: id, part_index: index(body.index), chunk_base64: body.base64 });
+    const content = bytes(body.base64), partIndex = index(body.index);
+    requireThat(objectStore, 503, "Private document uploads are temporarily unavailable.");
+    return objectStore.uploadPart({ rpc, scope: s, id, index: partIndex, bytes: content });
   }
   if (op === "office.upload.complete" || op === "office.upload.cancel") {
-    return rpc(op.endsWith("complete") ? "upload_complete" : "upload_cancel", { s, upload_id: id });
+    if (op.endsWith("complete")) {
+      requireThat(objectStore, 503, "Private document uploads are temporarily unavailable.");
+      return objectStore.complete({ rpc, scope: s, id });
+    }
+    return rpc("upload_cancel", { s, upload_id: id });
   }
   const partIndex = index(body.index);
-  const result = await rpc(op === "document.part" ? "document_part" : "file_part", {
+  const name = op === "document.part" ? "document_part" : "file_part";
+  const args = {
     s, [op === "document.part" ? "release" : "target"]: id, part_index: partIndex,
-  });
+  };
+  let result = await rpc(name, args);
   requireThat(result, 404, "The document is unavailable or has been revoked.");
+  if (result.storage === "object") {
+    requireThat(objectStore, 503, "The private document service is temporarily unavailable.");
+    result = await objectStore.downloadPart({ rpc, name, args, descriptor: result });
+  }
   let content;
   try { content = bytes(result.base64); }
   catch { throw new Problem(503, "The document part could not be verified. Try again."); }

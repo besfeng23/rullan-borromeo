@@ -5,17 +5,20 @@ import {
   timingSafeEqual,
   verify,
 } from "node:crypto";
+import { inspectSheetLedger } from "./sheet-ledger.mjs";
 import { seal, unseal } from "./common.mjs";
 import { googleReference } from "../preview/ui/google-links.js";
-import { extraReadScopes, extraReadViews } from "./google-workspace-extra.mjs";
+import { extraReadViews } from "./google-workspace-extra.mjs";
 
-export const workspaceScopes = [
-  "openid",
-  "email",
-  "https://www.googleapis.com/auth/drive.metadata.readonly",
-  "https://www.googleapis.com/auth/calendar.events.readonly",
-  "https://www.googleapis.com/auth/gmail.metadata",
-];
+export const workspaceScopes = Object.freeze(["openid", "email"]);
+const googleScope = (name) => "https://www.googleapis.com/auth/" + name;
+const readScopes = {
+  drive: googleScope("drive.metadata.readonly"),
+  calendar: googleScope("calendar.events.readonly"),
+  inbox: googleScope("gmail.metadata"),
+  contacts: googleScope("contacts.readonly"),
+  tasks: googleScope("tasks.readonly"),
+};
 const writeScopes = {
   document: "https://www.googleapis.com/auth/drive.file",
   event: "https://www.googleapis.com/auth/calendar.events",
@@ -28,12 +31,20 @@ function enabledWrites(c) {
     c.drafts ? "draft" : "",
   ].filter(Boolean);
 }
+function availableGrants(c) {
+  const actions = { drive: readScopes.drive, calendar: readScopes.calendar, inbox: readScopes.inbox };
+  if (c.contacts) actions.contacts = readScopes.contacts;
+  if (c.tasks) actions.tasks = readScopes.tasks;
+  for (const kind of enabledWrites(c)) actions[kind] = writeScopes[kind];
+  return actions;
+}
 const b64 = (n = 32) => randomBytes(n).toString("base64url");
 const nowSec = () => Math.floor(Date.now() / 1000);
 const base = "/api/google-workspace";
 const callbackPath = "/api/google-workspace-callback";
 const stateCookie = "__Host-cali_workspace_state";
 const sessionCookie = "__Host-cali_workspace_session";
+const seenCookie = "__Host-cali_workspace_seen";
 const googleId = (s) =>
   typeof s === "string" && /^[A-Za-z0-9_-]{1,250}$/.test(s);
 const bounded = (v, n = 200) => (typeof v === "string" ? v.slice(0, n) : "");
@@ -167,7 +178,19 @@ function redirect(res, to) {
   res.setHeader("Location", to);
   res.end();
 }
-function authorize(c) {
+function authorize(c, query, user) {
+  const purpose = query.get("purpose") || "identity";
+  const surface = query.get("surface") || "default";
+  const grants = availableGrants(c);
+  if (!["portal", "reference", "default"].includes(surface)) return null;
+  if (purpose !== "identity" && (surface === "portal" || !Object.hasOwn(grants, purpose))) return null;
+  // Re-consent never imports provider-side grants from other uses of the OAuth client.
+  const existing = user?.scoped === true && allowed(c, user) ? user : null;
+  const scopes = new Set(workspaceScopes);
+  if (surface !== "portal" && existing) {
+    for (const scope of existing.scopes) if (Object.values(grants).includes(scope)) scopes.add(scope);
+  }
+  if (purpose !== "identity") scopes.add(grants[purpose]);
   const state = b64(),
     verifier = b64(),
     nonce = b64(),
@@ -176,11 +199,7 @@ function authorize(c) {
     client_id: c.clientId,
     redirect_uri: c.redirect,
     response_type: "code",
-    scope: [
-      ...workspaceScopes,
-      ...extraReadScopes(c),
-      ...enabledWrites(c).map((k) => writeScopes[k]),
-    ].join(" "),
+    scope: [...scopes].join(" "),
     state,
     nonce,
     hd: c.domain,
@@ -193,7 +212,7 @@ function authorize(c) {
     location: "https://accounts.google.com/o/oauth2/v2/auth?" + params,
     cookie: cookie(
       stateCookie,
-      seal(c.key, { state, verifier, nonce, expires }, stateCookie),
+      seal(c.key, { state, verifier, nonce, expires, scopes: [...scopes], purpose, surface, email: existing?.email }, stateCookie),
       600,
     ),
   };
@@ -270,27 +289,24 @@ async function complete(fetcher, c, query, pending) {
   )
     throw Error("Missing token");
   const claims = await googleClaims(fetcher, t.id_token);
-  if (!workspaceIdentity(c, claims, pending.nonce))
+  if (!workspaceIdentity(c, claims, pending.nonce) || (pending.email && pending.email.toLowerCase() !== claims.email.toLowerCase()))
     throw Error("Account not authorized");
   const ttl = Math.min(3000, Math.floor(Number(t.expires_in)) - 60);
   if (!Number.isFinite(ttl) || ttl < 60) throw Error("Expired token");
-  const scopes = String(t.scope || "")
-    .split(" ")
-    .filter(
-      (x) =>
-        workspaceScopes.includes(x) ||
-        extraReadScopes(c).includes(x) ||
-        enabledWrites(c).some((k) => writeScopes[k] === x),
-    );
+  if (!Array.isArray(pending.scopes)) throw Error("Restart sign-in");
+  const granted = new Set(String(t.scope || "").split(/\s+/));
+  const scopes = pending.scopes.filter(scope => granted.has(scope));
   return cookie(
     sessionCookie,
     seal(
       c.key,
       {
+        sub: claims.sub,
         email: claims.email,
         hd: claims.hd,
         email_verified: true,
         token: t.access_token,
+        scoped: true,
         scopes,
         expires: nowSec() + ttl,
       },
@@ -434,6 +450,8 @@ export async function workspaceOverview(fetcher, user, c = {}) {
   return {
     state: "connected",
     email: user.email,
+    expiresAt: user.expires,
+    availableActions: enabledWrites(c),
     actions: enabledWrites(c).filter((k) =>
       user.scopes.includes(writeScopes[k]),
     ),
@@ -606,7 +624,7 @@ export async function workspaceWrite(fetcher, c, user, kind, b) {
 export async function googleWorkspaceRequest(
   req,
   res,
-  { env = process.env, fetcher = fetch } = {},
+  { env = process.env, fetcher = fetch, ledgerAdapter, priorLedgerLinks } = {},
 ) {
   headers(res);
   const c = workspaceConfig(env);
@@ -619,18 +637,17 @@ export async function googleWorkspaceRequest(
   if (req.method === "POST" && op === "disconnect") {
     if (req.headers.origin !== c.origin)
       return json(res, 403, { state: "blocked" });
-    res.setHeader("Set-Cookie", cookie(sessionCookie, "", 0));
+    res.setHeader("Set-Cookie", [cookie(sessionCookie, "", 0), cookie(seenCookie, "", 0), cookie(stateCookie, "", 0)]);
     return json(res, 200, { state: "signed_out" });
   }
+  const user = openCookie(req, c, sessionCookie);
+  const connected = user?.scoped === true && allowed(c, user) &&
+    /^[A-Za-z0-9._~-]{20,1800}$/.test(user.token || "");
+  const disconnected = readCookie(req, seenCookie) || user ? "session_expired" : "signed_out";
   if (req.method === "POST" && op === "write") {
     if (req.headers.origin !== c.origin)
       return json(res, 403, { state: "blocked" });
-    const user = openCookie(req, c, sessionCookie);
-    if (
-      !allowed(c, user) ||
-      !/^[A-Za-z0-9._~-]{20,1800}$/.test(user?.token || "")
-    )
-      return json(res, 403, { state: "signed_out" });
+    if (!connected) return json(res, 401, { state: disconnected });
     const b = req.body;
     try {
       const { status, ...result } = await workspaceWrite(
@@ -641,39 +658,67 @@ export async function googleWorkspaceRequest(
         b,
       );
       return json(res, status, result);
-    } catch {
+    } catch (error) {
+      if (error.status === 401) {
+        res.setHeader("Set-Cookie", cookie(sessionCookie, "", 0));
+        return json(res, 401, { state: "session_expired" });
+      }
       return json(res, 502, { state: "result_not_verified" });
     }
   }
   if (req.method !== "GET")
     return json(res, 405, { state: "method_not_allowed" });
   if (op === "connect") {
-    const a = authorize(c);
+    const a = authorize(c, url.searchParams, connected ? user : null);
+    if (!a) return json(res, 400, { state: "invalid_permission_request" });
     res.setHeader("Set-Cookie", a.cookie);
     return redirect(res, a.location);
   }
   if (op === "callback") {
     const clear = cookie(stateCookie, "", 0);
+    const pending = openCookie(req, c, stateCookie);
+    const target = new URL(pending?.surface === "portal" ? "/portal.html" : "/", c.origin);
+    if (pending?.surface === "reference") {
+      target.searchParams.set("workspace", "reference");
+      if (pending.purpose !== "identity" && Object.hasOwn(availableGrants(c), pending.purpose))
+        target.searchParams.set("googleService", pending.purpose);
+    }
+    target.hash = "workspace";
     try {
-      const s = await complete(
-        fetcher,
-        c,
-        url.searchParams,
-        openCookie(req, c, stateCookie),
-      );
-      res.setHeader("Set-Cookie", [clear, s]);
-      return redirect(res, c.origin + "/#workspace");
+      const next = await complete(fetcher, c, url.searchParams, pending);
+      res.setHeader("Set-Cookie", [clear, next, cookie(seenCookie, "1", 86400)]);
     } catch {
-      res.setHeader("Set-Cookie", [clear, cookie(sessionCookie, "", 0)]);
-      return redirect(res, c.origin + "/?workspace=not-connected#workspace");
+      // Cancelling an additional permission must preserve an existing valid session.
+      res.setHeader("Set-Cookie", clear);
+      target.searchParams.set("google", "not-connected");
+    }
+    return redirect(res, target.href);
+  }
+  if (!["overview", "status", "ledger"].includes(op)) return json(res, 404, { state: "unknown_action" });
+  if (!connected) return json(res, 200, { state: disconnected });
+  if (op === "ledger") {
+    try { return json(res, 200, await inspectSheetLedger(ledgerAdapter, priorLedgerLinks)); }
+    catch { return json(res, 503, { state: "ledger_unavailable" }); }
+  }
+  if (op === "status") {
+    try {
+      const identity = await getJson(fetcher, "https://openidconnect.googleapis.com/v1/userinfo", {
+        headers: { Authorization: "Bearer " + user.token },
+      });
+      if (!same(identity.sub, user.sub)) throw Object.assign(Error("Identity changed"), {status:401});
+      return json(res, 200, { state: "connected", expiresAt: user.expires });
+    } catch (error) {
+      if (error.status === 401 || error.status === 403) {
+        res.setHeader("Set-Cookie", cookie(sessionCookie, "", 0));
+        return json(res, 200, { state: "session_expired" });
+      }
+      return json(res, 503, {state:"unavailable"});
     }
   }
-  if (op !== "overview") return json(res, 404, { state: "unknown_action" });
-  const user = openCookie(req, c, sessionCookie);
-  if (
-    !allowed(c, user) ||
-    !/^[A-Za-z0-9._~-]{20,1800}$/.test(user?.token || "")
-  )
-    return json(res, 200, { state: "signed_out" });
-  return json(res, 200, await workspaceOverview(fetcher, user, c));
+  const overview = await workspaceOverview(fetcher, user, c);
+  if (Object.values(overview).some(value => value?.status === "session_expired")) {
+    res.setHeader("Set-Cookie", cookie(sessionCookie, "", 0));
+    return json(res, 200, { state: "session_expired" });
+  }
+  return json(res, 200, overview);
 }

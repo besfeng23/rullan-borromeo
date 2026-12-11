@@ -1,7 +1,7 @@
 name: Private preview checks
 on:
   push:
-    branches: ["calibugan/private-chambers", "calibugan/workday-google"]
+    branches: ["calibugan/private-chambers", "calibugan/workday-google", "calibugan/stage1-implementation-20261211"]
   pull_request:
     branches: [main, "calibugan/private-chambers"]
 permissions:
@@ -14,12 +14,16 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
       - run: npm ci
       - run: npm run check
       - run: npm test
+      - name: Rehearse Stage 1 on an isolated PostgreSQL 17
+        run: python3 scripts/stage1/rehearse.py
       - run: npm run build
       - name: Install pinned browser QA tooling
         run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.58.2 && npx playwright install --with-deps chromium webkit
@@ -46,6 +50,8 @@ jobs:
           CALIBUGAN_QA_BROWSER=webkit node scripts/discovery-resilience-browser.mjs || status=1
           CALIBUGAN_QA_BROWSER=chromium node scripts/discovery-plan-browser.mjs || status=1
           CALIBUGAN_QA_BROWSER=webkit node scripts/discovery-plan-browser.mjs || status=1
+          CALIBUGAN_QA_BROWSER=chromium python3 scripts/stage1/rehearse.py --browser || status=1
+          CALIBUGAN_QA_BROWSER=webkit python3 scripts/stage1/rehearse.py --browser || status=1
           exit "$status"
       - name: Archive private screenshots and built preview
         if: always()

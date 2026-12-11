@@ -1,5 +1,7 @@
 import { createPortalService } from "../app/portal-service.mjs";
 import { providerJson, Problem } from "../app/common.mjs";
+import { documentStorageConfiguration } from "../app/private-document-store.mjs";
+import { hostedProof } from "../app/hosted-binding.mjs";
 import { portalHosts } from "../app/portal-host.mjs";
 
 function configuration(req,env=process.env){
@@ -9,7 +11,7 @@ function configuration(req,env=process.env){
   const encryption=Buffer.from(env.CALIBUGAN_SESSION_KEY||"","base64");
   if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(authUrl||"")||!authKey||encryption.length!==32)
     throw new Problem(503,"Portal configuration is unavailable.");
-  return {origin:"https://"+host,authUrl,authKey,encryption,emailReady:env.CALIBUGAN_EMAIL_READY==="true"};
+  return {origin:"https://"+host,authUrl,authKey,encryption,documentGateway:documentStorageConfiguration(env),emailReady:env.CALIBUGAN_EMAIL_READY==="true"};
 }
 function reply(res,status,data,cookie){
   res.statusCode=status;
@@ -27,7 +29,9 @@ export default async function handler(req,res){
       const r=await providerJson(cfg.authUrl+"/rest/v1/rpc/calibugan_portal_enrolled",{
         method:"POST",headers:{apikey:cfg.authKey,"Content-Type":"application/json"},body:"{}"
       });
-      if(![401,403].includes(r.status))throw new Problem(503,"Portal authorization health check failed.");
+      if(![401,403].includes(r.status)||r.data?.code!=="42501")throw new Problem(503,"Portal authorization health check failed.");
+      const proof=hostedProof(req.headers["x-calibugan-check"],cfg);
+      if(proof)res.setHeader("X-Calibugan-Binding",proof);
       return reply(res,200,{status:"ready",anonymousAccess:"denied"});
     }
     if(req.method!=="POST")throw new Problem(405,"Method not allowed.");

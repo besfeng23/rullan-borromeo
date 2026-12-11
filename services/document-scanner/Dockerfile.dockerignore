@@ -1,0 +1,10 @@
+**
+!app/
+!app/common.mjs
+!app/document-machine-auth.mjs
+!services/
+!services/document-scanner/
+!services/document-scanner/src/
+!services/document-scanner/src/**
+!services/document-scanner/Dockerfile
+!services/document-scanner/Dockerfile.dockerignore

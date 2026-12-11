@@ -450,6 +450,7 @@ try {
        if(["office","office.detail"].includes(b.op))data={result:{cases:b.op==="office.detail"?liveCaseRows.filter(c=>c.id===b.id):liveCaseRows,work:[],entries:[],files:[],links:[],activity:[],recipients:[{id:reviewId,name:member.name}]}};
        else if(b.op==="client")data={result:liveReleaseRows};
        else if(b.op==="author")data={result:{recipients:[{id:reviewId,name:member.name}],releases:liveReleaseRows}};
+       else if(b.op==="office.workflow"&&b.action==="read")data={result:{current:null,versions:[],history:[],canApprove:true,canDefine:true}};
        else if(b.op==="invitation.list")data={result:[]};
        else{
          await route.fulfill({status:400,contentType:"application/json",body:JSON.stringify({error:"Unexpected live-scope operation in this read-only UI fixture."})});
@@ -481,7 +482,8 @@ try {
      if(b.action==="google.remove")linkRows=linkRows.filter(x=>x.id!==p.id);
      data={result:{id:p.id}};
    }
-   else if(b.op==="invitation.list")data={result:[]};
+   else if(b.op==="office.workflow"&&b.action==="read")data={result:{current:null,versions:[],history:[],canApprove:true,canDefine:true}};
+       else if(b.op==="invitation.list")data={result:[]};
    else if(b.op==="office.upload.begin"){
      if(!uploadRows.has(b.id))uploadRows.set(b.id,{...b,parts:new Map()});
      const upload=uploadRows.get(b.id);
