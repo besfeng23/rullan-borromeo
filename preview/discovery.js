@@ -221,8 +221,11 @@ async function showSubmitted(unsent=false){
     await protectDraft();
     await showUnsentMedia();
   }else{
+    // Never clear every tab's encrypted cache on submission. Another tab may
+    // have locally protected text or audio that has not reached the server.
+    // The respondent can explicitly clear device data later, but successful
+    // submission must not erase unrelated unconfirmed work.
     dirty=false;
-    await cache?.clearAll().catch(()=>{});
   }
 }
 function showConflict(){
