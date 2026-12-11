@@ -236,7 +236,8 @@ async function reconcileRemote(remote){
   if(remote.submitted){
     const differs=dirty&&(name!==(remote.name||"")||
       Object.entries(shallowAnswers(answers)).some(([k,v])=>shallowAnswers(remote.answers)[k]!==v));
-    await showSubmitted(differs);
+    const pendingFiles=await cache?.pendingMedia().catch(()=>[])||[];
+    await showSubmitted(differs||pendingFiles.length>0);
     return;
   }
   const newest={name:remote.name||"",answers:shallowAnswers(remote.answers),revision:Number(remote.revision)||0};
@@ -458,8 +459,9 @@ async function initialize(){
       dirty=true;revision=Number(unsent.baseRevision)||0;
       editSequence=1;protectedSequence=1;
     }
+    const pendingFiles=await cache?.pendingMedia().catch(()=>[])||[];
     $("loading").hidden=true;
-    await showSubmitted(Boolean(unsent));return;
+    await showSubmitted(Boolean(unsent)||pendingFiles.length>0);return;
   }
   if(remote){
     const remoteRevision=Number(remote.revision)||0;
