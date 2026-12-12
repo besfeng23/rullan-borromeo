@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import test from "node:test";
+import { readFile } from "node:fs/promises";
 import { clientPage, publicPage } from "../preview/ui/pages.js";
 
 test("landing links to real intake while preserving practice claims and reference isolation", () => {
@@ -25,6 +26,19 @@ test("landing links to real intake while preserving practice claims and referenc
     credentialsOptIn:true, credentials:[{label:"Credential",value:"Approved credential"}]}, {reference:true});
   assert.match(verified,/Approved Practice Name/);
   assert.match(verified,/Approved credential/);
+});
+
+test("public and portal pages carry the firm identity through the original intake entry point", async () => {
+  for (const name of ["product", "portal", "discovery", "discovery-review", "consultation"]) {
+    const html = await readFile(new URL(`../preview/${name}.html`, import.meta.url), "utf8");
+    const header = html.match(/<header[^>]*>([\s\S]*?)<\/header>/i)?.[1] || "";
+    assert.match(html, /<title>[^<]*Rullan-Borromeo Law[^<]*<\/title>/i, name);
+    assert.match(header.replace(/<[^>]+>/g, ""), /Rullan-Borromeo/i, name);
+    if (name === "consultation") {
+      assert.match(html, /<form id="consultation-form">/);
+      assert.match(html, /src="\/consultation\.js\?v=1"/);
+    }
+  }
 });
 
 test("client page prioritizes the nearest shared date and keeps an ordered, escaped history", () => {

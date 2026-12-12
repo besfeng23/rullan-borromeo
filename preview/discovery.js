@@ -184,7 +184,7 @@ function downloadBytes(bytes,mime,filename){
 }
 function downloadAnswers(){
   if(!submitted)capture();
-  const content=["Practice workspace — personal copy of questionnaire answers","Name: "+(name||"(not supplied)"),""];
+  const content=["Rullan-Borromeo Law — personal copy of questionnaire answers","Name: "+(name||"(not supplied)"),""];
   for(let i=0;i<questions.length;i++){
     content.push(String(i+1)+". "+questions[i].title,answers[String(i+1)]||"(no written answer)","");
   }
