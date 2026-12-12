@@ -2276,6 +2276,9 @@ h1 em {
   }
 }
 @media (max-width: 370px) {
+  .header-inner .wordmark {
+    font-size: 24px;
+  }
   .wrap {
     width: calc(100% - 32px);
   }
