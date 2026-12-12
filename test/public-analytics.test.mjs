@@ -54,7 +54,7 @@ test("the clean production profile queues privacy settings before a single Googl
     assert.equal(settings[1].ads_data_redaction, true);
     assert.equal(settings[1].page_location, homepage);
     assert.equal(settings[1].page_referrer, "");
-    assert.match(settings[1].page_title, /Calibugan/);
+    assert.equal(settings[1].page_title, "Rullan-Borromeo Law · Legal Practice");
     assert.ok(Number.isFinite(Number(initializer[1])));
   }
 });

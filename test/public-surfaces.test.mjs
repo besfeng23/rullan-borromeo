@@ -17,10 +17,12 @@ test("landing links to real intake while preserving practice claims and referenc
   assert.match(publicPage({}, {reference:true}),/<a href="\/#client"[^>]*data-id="client"/);
   assert.match(publicPage({}, {reference:true}),/<a href="\/#today"[^>]*data-id="today"/);
   assert.match(page,/counsel-home/);
+  assert.match(page,/Rullan-Borromeo <span>Law/);
+  assert.doesNotMatch(page,/Calibugan|Sheena|Tagbilaran|Bohol/i);
   assert.doesNotMatch(page,/landing-emblem|landing-mast/);
   assert.doesNotMatch(page,/Do not display|Practice focus|Firm name pending approval/);
   const verified = publicPage({mode:"firm",displayName:"Approved Practice Name",
-    credentialsOptIn:true, credentials:[{label:"Credential",value:"Approved credential"}]});
+    credentialsOptIn:true, credentials:[{label:"Credential",value:"Approved credential"}]}, {reference:true});
   assert.match(verified,/Approved Practice Name/);
   assert.match(verified,/Approved credential/);
 });

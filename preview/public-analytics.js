@@ -33,7 +33,7 @@
     ads_data_redaction: true,
     page_location: homepage,
     page_referrer: "",
-    page_title: "Atty. Rudeza Sheena A. Calibugan · Legal Practice",
+    page_title: "Rullan-Borromeo Law · Legal Practice",
   });
   // The container configures its linked GA4 stream and sends the page view.
   gtag("js", new Date());

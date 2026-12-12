@@ -249,7 +249,7 @@ function render() {
         label.textContent = model.practice.firmName || "Partnership preview";
     }
   }
-  document.title = titleFor(s.route) + " · Calibugan Legal Practice";
+  document.title = surface === "public" && !referencePortal() ? "Rullan-Borromeo Law · Legal Practice" : titleFor(s.route) + " · Practice workspace";
 }
 async function load({ retry = false } = {}) {
   const token = ++routeToken,
@@ -263,7 +263,7 @@ async function load({ retry = false } = {}) {
     if (!localHost()) {
       surface = "blocked";
       el("app").innerHTML =
-        '<main id="content" class="loading" tabindex="-1"><strong>Private preview only</strong><p>Open the protected Calibugan review link.</p></main>';
+        '<main id="content" class="loading" tabindex="-1"><strong>Private preview only</strong><p>Open the protected practice review link.</p></main>';
       return;
     }
     if (route === "site") {
