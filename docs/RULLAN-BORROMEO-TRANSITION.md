@@ -6,5 +6,11 @@ The branded consultation form submits online to the Rullan-Borromeo intake route
 
 This presentation uses the original styles, fonts and assets. Private accounts, access permissions and Stage 1 stay on the serving baseline. The previous practice's analytics destination stays detached.
 
+## Phase 1 completion & hardening (17 December 2026)
+
+- Applied `supabase/rullan_borromeo_public_inquiries.sql` to `upvrrdllwmcrpugwwibi` and bound the live Rullan-Borromeo consultation destination to the distinct verified attorney account while keeping legacy Calibugan intake and history isolated.
+- Removed the remaining legacy practice labels from `preview/portal-mfa.js`, aligned `preview/portal.html` to Rullan-Borromeo Law, and added narrow-viewport wordmark rules to `preview/product.css`.
+- Promoted all 16 paralegal discovery plan impacts (MJ submission rev 56) into `calibugan_portal.discovery_plan_updates` with audit events covering BIR/LGU conveyancing, SEC registrations/amendments, paralegal-led workflows with attorney sign-off gates, physical cabinet/tabbed folder parity, and read-only Google Sheets integration.
+
 Source: https://drive.google.com/drive/folders/1vR6Zqw8-ScoPqyZY9NweQBOuuvIaVdx8
 Baseline: af31653155e5d5782515e79bea7d692c2e623ac7.
