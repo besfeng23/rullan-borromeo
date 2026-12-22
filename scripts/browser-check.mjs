@@ -15,7 +15,7 @@ const surfaces = [
   ["tasks", /docket/i], ["clients", /clients/i], ["intake", /clients|inquiries/i],
   ["releases", /client updates|matters/i], ["notes", /notes|matters/i],
   ["billing", /billing/i], ["research", /research/i], ["settings", /settings/i],
-  ["site", /Atty\. Rudeza Sheena A\. Nomothea/i], ["client", /your.*matter|client portal|case updates/i],
+  ["site", /Rullan-Borromeo Law/i], ["client", /your.*matter|client portal|case updates/i],
 ];
 const exact = (s) => typeof s === "string";
 const visible = (l) => l.filter({visible:true}).first();
@@ -91,7 +91,7 @@ try {
   }
   stage=device+" public homepage default";
   await p.goto(origin + "/");
-  await pageHeading(p,/Atty\. Rudeza Sheena A\. Nomothea/i).waitFor();
+  await pageHeading(p,/Rullan-Borromeo Law/i).waitFor();
   assert.equal(await p.locator('[data-surface="office"]').count(),0);
   await widthCheck(p,"public homepage",device);
   await capture(p,device+"-homepage");
@@ -214,7 +214,7 @@ try {
  }
  const p=await openPage(1440,900); current=p;
  stage="public consultation";
- await openPrimary(p,"site",/Atty\. Rudeza Sheena A\. Nomothea/i);
+ await openPrimary(p,"site",/Rullan-Borromeo Law/i);
  const start=visible(p.locator('[data-act="inquiry"]'));
  await start.click(); await opened(p);
  const enquiry=dialog(p);
@@ -336,11 +336,11 @@ try {
  await readyText(p,"Partnership preview");
  await visible(p.locator('[data-act="pleading"]')).click();await opened(p);
  const pleading=await dialog(p).locator("#pleading-text").innerText();
- assert.match(pleading,/Atty\. Rudeza Sheena A\. Nomothea/);
+ assert.match(pleading,/Rullan-Borromeo Law/);
  await btn(p,"Copy exact text",dialog(p)).click();
  assert.equal(await p.evaluate(()=>navigator.clipboard.readText()),pleading);
  await p.keyboard.press("Escape");await dialog(p).waitFor({state:"hidden"});
- await openPrimary(p,"site",/Atty\. Rudeza Sheena A\. Nomothea/i);
+ await openPrimary(p,"site",/Rullan-Borromeo Law/i);
  await heading(p,"Attorney credentials").waitFor();
  assert.doesNotMatch(await p.locator("body").innerText(),/Fictional Browser Partnership/,"Unconfirmed partner name should not become a public claim");
  stage="workspace reset";
@@ -351,7 +351,7 @@ try {
  await finish(p,/reset sample workspace|reset workspace|reset sample data|^reset$/i);
  await openPrimary(p,"intake",/clients|inquiries/i);
  assert.equal(await p.getByText("Synthetic Browser Reviewer",{exact:true}).count(),0,"Reset must remove user-created fixtures");
- await openPrimary(p,"site",/Atty\. Rudeza Sheena A\. Nomothea/i);
+ await openPrimary(p,"site",/Rullan-Borromeo Law/i);
  assert.equal(await heading(p,"Attorney credentials").count(),0,"Reset must restore explicit credential opt-in to OFF");
  stage="mobile startup recovery";
  const recoveryContext = await browser.newContext({ viewport:{width:390,height:844}, isMobile:true, hasTouch:true });
@@ -392,7 +392,7 @@ try {
  const clientPage = await clientContext.newPage();
  await clientPage.route("**/assets/demo/worker.js*", route => route.fulfill({contentType:"application/javascript",body:"self.onmessage=()=>{};"}));
  await clientPage.goto(origin + "/");
- await pageHeading(clientPage,/Atty\. Rudeza Sheena A\. Nomothea/i).waitFor();
+ await pageHeading(clientPage,/Rullan-Borromeo Law/i).waitFor();
  await clientPage.locator('[data-act="surface"][data-id="client"]:visible').first().click();
  await pageHeading(clientPage,"Your matter updates").waitFor({timeout:5000});
  await clientPage.locator('html[data-client-connection="connecting"]').waitFor({timeout:5000});
@@ -401,7 +401,7 @@ try {
  await widthCheck(clientPage,"client connecting","mobile");
  await capture(clientPage,"mobile-client-connecting");
  await visible(clientPage.getByRole("link",{name:"Attorney profile",exact:true})).click({timeout:5000});
- await pageHeading(clientPage,/Atty\. Rudeza Sheena A\. Nomothea/i).waitFor({timeout:5000});
+ await pageHeading(clientPage,/Rullan-Borromeo Law/i).waitFor({timeout:5000});
  await clientPage.goto(origin + "/#client");
  await pageHeading(clientPage,"Your matter updates").waitFor({timeout:5000});
  await btn(clientPage,"Use temporary workspace").click({timeout:5000});
