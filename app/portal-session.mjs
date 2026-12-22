@@ -23,7 +23,7 @@ export function mfaState(user) {
   const factors = verifiedTotp(user);
   return { state: "mfa_required", account: { email: user.email }, mfa: {
     stage: factors.length ? "challenge" : "enroll",
-    factors: factors.map(f => ({ id: f.id, friendlyName: f.friendly_name?.startsWith("Nomothea authenticator ")
+    factors: factors.map(f => ({ id: f.id, friendlyName: (f.friendly_name?.startsWith("Nomothea authenticator ") || f.friendly_name?.startsWith("Calibugan authenticator "))
       ? "Nomothea authenticator" : f.friendly_name || "Authenticator" })),
     ...(!factors.length && user.pendingFactorId ? { pendingFactorId: user.pendingFactorId } : {}),
   } };
@@ -76,11 +76,13 @@ export function authService(cfg, provider = providerJson) {
       "calibugan-totp-setup-v1", cfg.origin, user.actor, user.sessionId,
     ])).digest("hex").slice(0, 24) + "." : null;
   const pendingFactors = user => {
-    const prefix = enrollmentPrefix(user);
-    if (!prefix) return [];
+    const current = enrollmentPrefix(user);
+    if (!current) return [];
+    const legacy = current.replace("Nomothea authenticator ", "Calibugan authenticator ");
+    const prefix = current;
     return user.factors.filter(f => f.factor_type === "totp" && f.status === "unverified" &&
-      f.friendly_name.startsWith(prefix) && /^[1-9]\d{0,5}$/.test(f.friendly_name.slice(prefix.length)))
-      .sort((a, b) => Number(a.friendly_name.slice(prefix.length)) - Number(b.friendly_name.slice(prefix.length)));
+      (f.friendly_name.startsWith(prefix) || f.friendly_name.startsWith(legacy)) && /^[1-9]\d{0,5}$/.test(f.friendly_name.slice(f.friendly_name.startsWith(prefix) ? prefix.length : legacy.length)))
+      .sort((a, b) => Number(a.friendly_name.split(".").at(-1)) - Number(b.friendly_name.split(".").at(-1)));
   };
   async function identify(req) {
     requireThat(
@@ -176,7 +178,7 @@ export function authService(cfg, provider = providerJson) {
     } else if (latest) {
       throw publicProblem(409, "MFA_SETUP_RESTART_REQUIRED", "Setup was already started. Choose Start again if you no longer have its QR code.");
     }
-    const prefix = enrollmentPrefix(user), sequence = latest ? Number(latest.friendly_name.slice(prefix.length)) + 1 : 1;
+    const prefix = enrollmentPrefix(user), sequence = latest ? Number(latest.friendly_name.split(".").at(-1)) + 1 : 1;
     const friendlyName = prefix + sequence;
     let result;
     try { result = await call("factors", { factor_type: "totp", friendly_name: friendlyName, issuer: "Nomothea" }, user.access); }

@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
-const { chromium, webkit } = await import(process.env.NOMOTHEA_PLAYWRIGHT_MODULE || "playwright");
-const engine = process.env.NOMOTHEA_QA_BROWSER || "chromium";
+const { chromium, webkit } = await import(process.env.CALIBUGAN_PLAYWRIGHT_MODULE || "playwright");
+const engine = process.env.CALIBUGAN_QA_BROWSER || "chromium";
 assert.ok(["chromium", "webkit"].includes(engine), "Select chromium or webkit for session QA");
-const root = resolve("preview"), output = process.env.NOMOTHEA_QA_OUTPUT || "screenshots";
+const root = resolve("preview"), output = process.env.CALIBUGAN_QA_OUTPUT || "screenshots";
 const server = createServer(async (request, response) => {
   try {
     const path = resolve(root, "." + new URL(request.url, "http://localhost").pathname);
@@ -21,7 +21,7 @@ await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
 const browser = await ({ chromium, webkit }[engine]).launch({ headless: true,
   ...(engine === "chromium" ? { args: ["--no-sandbox"],
-    ...(process.env.NOMOTHEA_CHROMIUM ? { executablePath: process.env.NOMOTHEA_CHROMIUM } : {}) } : {}) });
+    ...(process.env.CALIBUGAN_CHROMIUM ? { executablePath: process.env.CALIBUGAN_CHROMIUM } : {}) } : {}) });
 const receipts = [], errors = [];
 const matterId = "90000000-0000-4000-8000-000000000002", privateText = "SYNTHETIC PRIVATE MATTER — cross-tab sentinel", privateDraft = "SYNTHETIC PRIVATE DRAFT — dialog sentinel";
 const ownerEmail = "synthetic-owner@privacy.invalid", password = "Synthetic password only 2026";

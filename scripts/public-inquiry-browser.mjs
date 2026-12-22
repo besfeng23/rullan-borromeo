@@ -2,10 +2,10 @@
 import assert from "node:assert/strict";
 import {mkdir,writeFile} from "node:fs/promises";
 import {chromium,webkit} from "playwright";
-const engine=process.env.NOMOTHEA_QA_BROWSER||"chromium",origin=new URL(process.env.NOMOTHEA_QA_ORIGIN||"http://127.0.0.1:4173").origin;
+const engine=process.env.CALIBUGAN_QA_BROWSER||"chromium",origin=new URL(process.env.CALIBUGAN_QA_ORIGIN||"http://127.0.0.1:4173").origin;
 assert.ok(["chromium","webkit"].includes(engine));
-const browser=await({chromium,webkit}[engine]).launch({headless:true,...(engine==="chromium"&&process.env.NOMOTHEA_CHROMIUM?{executablePath:process.env.NOMOTHEA_CHROMIUM}:{})});
-const output=process.env.NOMOTHEA_QA_OUTPUT||"screenshots",receipts=[],errors=[];await mkdir(output,{recursive:true});
+const browser=await({chromium,webkit}[engine]).launch({headless:true,...(engine==="chromium"&&process.env.CALIBUGAN_CHROMIUM?{executablePath:process.env.CALIBUGAN_CHROMIUM}:{})});
+const output=process.env.CALIBUGAN_QA_OUTPUT||"screenshots",receipts=[],errors=[];await mkdir(output,{recursive:true});
 try{
  for(const [width,height]of[[320,740],[390,844],[1440,1000]]){
   const context=await browser.newContext({viewport:{width,height}}),page=await context.newPage(),sent=[];let failNext=true,prepareCount=0;
