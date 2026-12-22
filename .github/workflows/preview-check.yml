@@ -1,9 +1,9 @@
 name: Private preview checks
 on:
   push:
-    branches: ["calibugan/private-chambers", "calibugan/workday-google"]
+    branches: ["main", "branding/rullan-borromeo-law"]
   pull_request:
-    branches: [main, "calibugan/private-chambers"]
+    branches: [main]
 permissions:
   contents: read
 jobs:
@@ -25,27 +25,27 @@ jobs:
         run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.58.2 && npx playwright install --with-deps chromium webkit
       - name: Browser acceptance
         run: |
-          node scripts/serve.mjs > /tmp/calibugan-server.log 2>&1 &
+          node scripts/serve.mjs > /tmp/rullan-borromeo-server.log 2>&1 &
           trap 'kill $! 2>/dev/null || true' EXIT
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
           status=0
           node scripts/browser-check.mjs || status=1
-          CALIBUGAN_QA_BROWSER=chromium node scripts/portal-completion-browser.mjs || status=1
-          CALIBUGAN_QA_BROWSER=webkit node scripts/portal-completion-browser.mjs || status=1
-          CALIBUGAN_QA_BROWSER=chromium node scripts/portal-session-browser.mjs || status=1
-          CALIBUGAN_QA_BROWSER=webkit node scripts/portal-session-browser.mjs || status=1
-          CALIBUGAN_QA_BROWSER=chromium node scripts/portal-mfa-browser.mjs || status=1
-          CALIBUGAN_QA_BROWSER=webkit node scripts/portal-mfa-browser.mjs || status=1
-          CALIBUGAN_QA_BROWSER=chromium node scripts/public-inquiry-browser.mjs || status=1
-          CALIBUGAN_QA_BROWSER=webkit node scripts/public-inquiry-browser.mjs || status=1
-          CALIBUGAN_QA_BROWSER=chromium node scripts/product-browser.mjs || status=1
-          CALIBUGAN_QA_BROWSER=webkit node scripts/product-browser.mjs || status=1
+          RULLAN_BORROMEO_QA_BROWSER=chromium node scripts/portal-completion-browser.mjs || status=1
+          RULLAN_BORROMEO_QA_BROWSER=webkit node scripts/portal-completion-browser.mjs || status=1
+          RULLAN_BORROMEO_QA_BROWSER=chromium node scripts/portal-session-browser.mjs || status=1
+          RULLAN_BORROMEO_QA_BROWSER=webkit node scripts/portal-session-browser.mjs || status=1
+          RULLAN_BORROMEO_QA_BROWSER=chromium node scripts/portal-mfa-browser.mjs || status=1
+          RULLAN_BORROMEO_QA_BROWSER=webkit node scripts/portal-mfa-browser.mjs || status=1
+          RULLAN_BORROMEO_QA_BROWSER=chromium node scripts/public-inquiry-browser.mjs || status=1
+          RULLAN_BORROMEO_QA_BROWSER=webkit node scripts/public-inquiry-browser.mjs || status=1
+          RULLAN_BORROMEO_QA_BROWSER=chromium node scripts/product-browser.mjs || status=1
+          RULLAN_BORROMEO_QA_BROWSER=webkit node scripts/product-browser.mjs || status=1
           exit "$status"
       - name: Archive private screenshots and built preview
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: calibugan-private-preview
+          name: rullan-borromeo-private-preview
           path: |
             screenshots/
             dist/
