@@ -10,7 +10,7 @@ const cfg = { origin: "https://rullan-borromeo.vercel.app", authUrl: "https://ex
 const actor = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa", otherActor = "bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
 const factorId = "cccccccc-cccc-4ccc-cccc-cccccccccccc", unrelatedId = "dddddddd-dddd-4ddd-dddd-dddddddddddd";
 const secret = "JBSWY3DPEHPK3PXP", qrCode = '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0h1v1H0z"/></svg>';
-const uri = "otpauth://totp/Rullan-Borromeo%20Law:synthetic%40example.test?secret=" + secret + "&issuer=Rullan-Borromeo Law";
+const uri = "otpauth://totp/Rullan-Borromeo%20Law:synthetic%40example.test?secret=" + secret + "&issuer=Rullan-Borromeo%20Law";
 const ok = data => ({ ok: true, status: 200, data });
 const failed = (status, error_code) => ({ ok: false, status, data: { error_code, message: "synthetic provider diagnostic" } });
 const existing = () => ({ id: factorId, factor_type: "totp", status: "verified", friendly_name: "Existing phone authenticator" });
