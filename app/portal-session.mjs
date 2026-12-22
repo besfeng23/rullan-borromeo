@@ -78,11 +78,16 @@ export function authService(cfg, provider = providerJson) {
   const pendingFactors = user => {
     const current = enrollmentPrefix(user);
     if (!current) return [];
-    const legacy = current.replace("Nomothea authenticator ", "Calibugan authenticator ");
-    const prefix = current;
-    return user.factors.filter(f => f.factor_type === "totp" && f.status === "unverified" &&
-      (f.friendly_name.startsWith(prefix) || f.friendly_name.startsWith(legacy)) && /^[1-9]\d{0,5}$/.test(f.friendly_name.slice(f.friendly_name.startsWith(prefix) ? prefix.length : legacy.length)))
-      .sort((a, b) => Number(a.friendly_name.split(".").at(-1)) - Number(b.friendly_name.split(".").at(-1)));
+    const prefixes = [
+      current,
+      current.replace("Rullan-Borromeo Law authenticator ", "Nomothea authenticator "),
+      current.replace("Rullan-Borromeo Law authenticator ", "Calibugan authenticator "),
+    ];
+    return user.factors.filter(f => {
+      const prefix = prefixes.find(value => f.friendly_name.startsWith(value));
+      return f.factor_type === "totp" && f.status === "unverified" && prefix &&
+        /^[1-9]\\d{0,5}$/.test(f.friendly_name.slice(prefix.length));
+    }).sort((a, b) => Number(a.friendly_name.split(".").at(-1)) - Number(b.friendly_name.split(".").at(-1)));
   };
   async function identify(req) {
     requireThat(
