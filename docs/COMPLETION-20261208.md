@@ -1,10 +1,10 @@
-# Calibugan operational completion — 8 December 2026
+# Nomothea operational completion — 8 December 2026
 
 ## Authorized outcome and baseline
 
 The owner asked to implement the remaining work after the private portal finishing release: usable document capacity, client onboarding and password recovery, remaining real workflow verification and recovery evidence, clearer account names, and an approved public contact route.
 
-Canonical source is `besfeng23/Calibugan`, production branch `calibugan/private-chambers`. The verified production baseline is `9de68d5849f3cf937386daece63a90e900e7a752`, tree `9db5dab523ac75692e1f01326b741ea5f49e58b6`. The local baseline `d1bac16229dcc901d45d7b8a336f7c8ffb1b1d40` has the same tree. Build on isolated branch `calibugan/completion-20261208`.
+Canonical source is `besfeng23/Nomothea`, production branch `calibugan/private-chambers`. The verified production baseline is `9de68d5849f3cf937386daece63a90e900e7a752`, tree `9db5dab523ac75692e1f01326b741ea5f49e58b6`. The local baseline `d1bac16229dcc901d45d7b8a336f7c8ffb1b1d40` has the same tree. Build on isolated branch `calibugan/completion-20261208`.
 
 Production remains the existing Mbanatao Vercel project `prj_FuL2JChR4yzwUj8Rafi0oRUys20q`, canonical origin `https://calibugan.vercel.app`, and dedicated Supabase project `upvrrdllwmcrpugwwibi`. No new paid service, provider migration, bulk permission grant, or deletion is in scope.
 

@@ -1,4 +1,4 @@
-// These are the exact aliases verified on the Calibugan Vercel project.
+// These are the exact aliases verified on the Nomothea Vercel project.
 // Deployment metadata replaces the fallback when a domain or team changes.
 const currentProductionHosts = [
   "calibugan-barangayoss-projects.vercel.app",

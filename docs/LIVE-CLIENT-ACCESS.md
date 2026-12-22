@@ -2,7 +2,7 @@
 
 ## Delivery envelope
 
-This change completes the approved dual-portal workflow for explicitly enrolled accounts on the dedicated Calibugan Supabase project `upvrrdllwmcrpugwwibi`. The current application source is `besfeng23/Calibugan`; the Mbanatao Vercel project owns `calibugan.vercel.app`. The old shared-project description in earlier release notes is historical.
+This change completes the approved dual-portal workflow for explicitly enrolled accounts on the dedicated Nomothea Supabase project `upvrrdllwmcrpugwwibi`. The current application source is `besfeng23/Nomothea`; the Mbanatao Vercel project owns `calibugan.vercel.app`. The old shared-project description in earlier release notes is historical.
 
 The source change adds an optional recipient capability to a live attorney membership. The migration creates no users or memberships and enables no existing account. Applying the migration, granting the three approved existing accounts, and releasing the application are separate recorded operations. Review memberships and fictional review records remain separate from live work.
 

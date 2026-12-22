@@ -293,7 +293,7 @@ export const peso = (n) =>
   new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" }).format(
     Number(n || 0) / 100,
   );
-export const fullName = "Atty. Rudeza Sheena A. Calibugan";
+export const fullName = "Rullan-Borromeo Law";
 export const primaryNav = [
   ["today", "Desk", "panel"],
   ["matters", "Matters", "folder"],
@@ -312,7 +312,7 @@ export const sampleNav = () =>
   icon("chevron") +
   "</button>";
 export const brand = (sub = "LEGAL PRACTICE") =>
-  '<div class="brand"><span class="monogram" aria-hidden="true">C<span>.</span></span><span><strong>Calibugan</strong><small>' +
+  '<div class="brand"><span class="monogram" aria-hidden="true">C<span>.</span></span><span><strong>Nomothea</strong><small>' +
   esc(sub) +
   "</small></span></div>";
 export const sortWork = (arr) =>

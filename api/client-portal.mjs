@@ -5,11 +5,11 @@ import { portalHosts } from "../app/portal-host.mjs";
 function configuration(req,env=process.env){
   const host=String(req.headers.host||"").toLowerCase();
   if(!portalHosts(env).includes(host))throw new Problem(404,"Unknown portal host.");
-  const authUrl=env.CALIBUGAN_AUTH_URL,authKey=env.CALIBUGAN_AUTH_KEY;
-  const encryption=Buffer.from(env.CALIBUGAN_SESSION_KEY||"","base64");
+  const authUrl=env.NOMOTHEA_AUTH_URL,authKey=env.NOMOTHEA_AUTH_KEY;
+  const encryption=Buffer.from(env.NOMOTHEA_SESSION_KEY||"","base64");
   if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(authUrl||"")||!authKey||encryption.length!==32)
     throw new Problem(503,"Portal configuration is unavailable.");
-  return {origin:"https://"+host,authUrl,authKey,encryption,emailReady:env.CALIBUGAN_EMAIL_READY==="true"};
+  return {origin:"https://"+host,authUrl,authKey,encryption,emailReady:env.NOMOTHEA_EMAIL_READY==="true"};
 }
 function reply(res,status,data,cookie){
   res.statusCode=status;

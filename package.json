@@ -7,7 +7,7 @@
     "node": "24.x"
   },
   "scripts": {
-    "build": "node scripts/build-calibugan.mjs",
+    "build": "node scripts/build-nomothea.mjs",
     "dev": "npm run build && node scripts/serve.mjs",
     "test": "node --test",
     "check": "node scripts/check.mjs"

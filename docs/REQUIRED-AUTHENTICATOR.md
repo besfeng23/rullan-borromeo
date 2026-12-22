@@ -2,7 +2,7 @@
 
 ## Policy and scope
 
-The owner requested an authenticator for every Calibugan user on their next login. The policy applies to clients, Live attorneys, and Review operators in the dedicated Calibugan project. A password or email recovery proof alone must not authorize private workspace data.
+The owner requested an authenticator for every Nomothea user on their next login. The policy applies to clients, Live attorneys, and Review operators in the dedicated Nomothea project. A password or email recovery proof alone must not authorize private workspace data.
 
 `supabase/calibugan_required_authenticator.sql` makes the database requirement explicit:
 
@@ -23,7 +23,7 @@ The only authenticated application bootstrap paths that remain available before 
 
 | Path | Minimum proof | Permitted result or change | Boundary retained |
 |---|---|---|---|
-| `calibugan_portal_enrolled()` → `is_member()` | Verified own account | One boolean stating whether this account has an active Calibugan membership | No membership rows, display names, role/scope list, other-user lookup, or data access |
+| `calibugan_portal_enrolled()` → `is_member()` | Verified own account | One boolean stating whether this account has an active Nomothea membership | No membership rows, display names, role/scope list, other-user lookup, or data access |
 | Provider authenticator enrollment/challenge/verification | Provider-authenticated own account | The caller's own authenticator ceremony | Server and provider validate ownership; no private workspace payload is returned |
 | `auth.proof.mfa.verify` | Valid sealed email proof and an already verified own TOTP | Elevate only that same provider proof session; return a sealed proof cookie and password-form state | No enrollment, factor replacement, ordinary portal cookie, private data, proof-lifetime extension, or finish-ticket consumption |
 | `finish_begin()` | Verified own account plus fresh, correct email authentication method | Short-lived finish verifier bound to this identity and recovery or invitation | Existing fresh-email window, approved membership/invitation, quota and expiry checks |
@@ -97,7 +97,7 @@ The same inspection found no Storage buckets, no private views, no views or outs
 
 The checkout follows flat named SQL files; the Supabase CLI was unavailable during preparation. The additive filename is `supabase/calibugan_required_authenticator.sql`. Apply through the migration mechanism using the stable name `calibugan_required_authenticator`; let that mechanism assign the actual ledger version. Do not invent a timestamp or rewrite a historical migration.
 
-Dependencies are the cumulative Calibugan schema through `calibugan_public_inquiries`, including the password-only account gate, explicit Live client access, client onboarding, chunked documents and matter-recovery export. The hosted inventory matched these dependencies before preparation.
+Dependencies are the cumulative Nomothea schema through `calibugan_public_inquiries`, including the password-only account gate, explicit Live client access, client onboarding, chunked documents and matter-recovery export. The hosted inventory matched these dependencies before preparation.
 
 1. Verify the exact source revision and passing source/database/browser checks. Confirm provider TOTP enrollment and verification configuration and that the new server/portal handles both enrollment and challenge without returning private data at AAL1.
 2. Deploy the MFA-capable application first. Its own gate must enforce MFA even while the former database helper is present, so users can reach setup without a UI deadlock.

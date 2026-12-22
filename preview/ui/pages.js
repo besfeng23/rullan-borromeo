@@ -100,7 +100,7 @@ export function officeShell(body, s) {
     '<a class="rail-item" href="/portal.html#manage">' + icon("lock") + '<span>Manage client releases</span></a>' +
     '</nav><div class="rail-bottom">' +
     sampleNav() +
-    '<div class="identity"><span class="initials">RC</span><span><strong>Atty. Calibugan</strong><small>Individual counsel</small></span></div></div></aside><div class="office-body"><header class="shell-bar"><div class="trail"><span class="tiny-monogram" aria-hidden="true">C.</span><span class="trail-prefix">Legal practice</span><span class="slash">/</span><strong class="desktop-crumb">' +
+    '<div class="identity"><span class="initials">RB</span><span><strong>Rullan-Borromeo Law</strong><small>Legal practice</small></span></div></div></aside><div class="office-body"><header class="shell-bar"><div class="trail"><span class="tiny-monogram" aria-hidden="true">N.</span><span class="trail-prefix">Legal practice</span><span class="slash">/</span><strong class="desktop-crumb">' +
     esc(routeTitle) +
     '</strong><div class="phone-switch"><button type="button" id="phone-nav-trigger" data-testid="phone-nav-trigger" data-act="phone-nav" aria-haspopup="dialog" aria-controls="phone-nav" aria-expanded="false">' +
     icon("menu") +
@@ -1098,7 +1098,7 @@ export function publicPage(profile = {}, {reference = false} = {}) {
   return `
     <div data-surface="public" class="public-site counsel-home">
       <header class="counsel-header"><div class="counsel-wrap counsel-nav">
-        <a class="counsel-wordmark" href="/#site" aria-label="Calibugan legal practice home"><strong>CALIBUGAN<span>.</span></strong><small>LEGAL PRACTICE · BOHOL</small></a>
+        <a class="counsel-wordmark" href="/#site" aria-label="Rullan-Borromeo legal practice home"><strong>RULLAN-BORROMEO<span>.</span></strong><small>LEGAL PRACTICE</small></a>
         <nav class="counsel-nav-main" aria-label="Public navigation">
           ${jump("Consultations", "intake-process")}
           ${jump("Preparation", "intake-preparation")}
@@ -1112,7 +1112,7 @@ export function publicPage(profile = {}, {reference = false} = {}) {
         <section class="counsel-hero counsel-wrap" aria-labelledby="landing-title">
           <div class="counsel-intro">
             <p class="counsel-eyebrow"><span></span> INDEPENDENT COUNSEL / TAGBILARAN CITY</p>
-            <h1 id="landing-title">Atty. Rudeza Sheena A. <span>Calibugan</span></h1>
+            <h1 id="landing-title">Rullan-Borromeo <span>Law</span></h1>
             <p class="counsel-profession">Member of the Philippine Bar${approvedFirm ? " · " + esc(approvedFirm) : ""}</p>
             <div class="counsel-intro-rule"></div>
             <p class="counsel-lede">Every legal matter begins with understanding the circumstances, the people involved, and the next steps available.</p>
@@ -1120,7 +1120,7 @@ export function publicPage(profile = {}, {reference = false} = {}) {
             <p class="counsel-disclaimer">${icon("lock")} <span>${reference ? "Not accepting live inquiries. Please do not enter confidential information." : "Send only a brief outline. An appointment or engagement requires separate confirmation."}</span></p>
           </div>
           <aside class="counsel-entry" aria-label="Legal practice access">
-            <p class="counsel-entry-kicker">CALIBUGAN / LEGAL DESK <span>01</span></p>
+            <p class="counsel-entry-kicker">NOMOTHEA / LEGAL DESK <span>01</span></p>
             <h2>A clear point<br>of contact.</h2>
             <div class="counsel-entry-links">
               ${reference ? '<button type="button" data-act="public-jump" data-id="intake-preparation">' : '<a href="/consultation.html">'}<span class="counsel-entry-number">01</span><span><strong>New to the practice</strong><small>Request a first consultation</small></span>${icon("chevron")}${reference?"</button>":"</a>"}
@@ -1142,7 +1142,7 @@ export function publicPage(profile = {}, {reference = false} = {}) {
         </section>
         ${credentials.length ? `<div class="counsel-wrap counsel-credentials">${group("Attorney credentials", '<dl class="facts">' + credentials.map(x => "<div><dt>"+esc(x.label)+"</dt><dd>"+esc(x.value)+"</dd></div>").join("") + "</dl>")}</div>` : ""}
       </main>
-      <footer class="counsel-footer"><div class="counsel-wrap"><div><strong>CALIBUGAN.</strong><p>Tagbilaran City, Bohol, Philippines</p></div><div class="counsel-footer-access">${accessLink("Client portal", "client")} ${accessLink("Attorney workspace", "today")}</div></div></footer>
+      <footer class="counsel-footer"><div class="counsel-wrap"><div><strong>NOMOTHEA.</strong><p>Tagbilaran City, Bohol, Philippines</p></div><div class="counsel-footer-access">${accessLink("Client portal", "client")} ${accessLink("Attorney workspace", "today")}</div></div></footer>
     </div>`;
 }
 

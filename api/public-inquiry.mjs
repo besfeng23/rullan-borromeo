@@ -15,7 +15,7 @@ export function createInquiryHandler({env=process.env,service=createPublicInquir
     try {
       const host=String(req.headers.host||"").toLowerCase();
       if(!portalHosts(env).includes(host))throw new Problem(404,"Unknown practice host.");
-      const origin="https://"+host,authUrl=env.CALIBUGAN_AUTH_URL,authKey=env.CALIBUGAN_AUTH_KEY,inquiryKey=env.CALIBUGAN_INQUIRY_KEY;
+      const origin="https://"+host,authUrl=env.NOMOTHEA_AUTH_URL,authKey=env.NOMOTHEA_AUTH_KEY,inquiryKey=env.NOMOTHEA_INQUIRY_KEY;
       if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(authUrl||"")||!authKey)throw new Problem(503,"The consultation service is temporarily unavailable.");
       if(!["GET","POST"].includes(req.method))throw new Problem(405,"Method not allowed.");
       if(req.method==="POST"&&req.headers.origin!==origin)throw new Problem(403,"Request origin rejected.");
