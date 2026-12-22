@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { createPortalOnboarding, onboardingOperations } from "../app/portal-onboarding.mjs";
 import { Problem, digest, unseal } from "../app/common.mjs";
 
-const cfg = { origin: "https://calibugan.vercel.app", authUrl: "https://example.supabase.co",
+const cfg = { origin: "https://rullan-borromeo.vercel.app", authUrl: "https://example.supabase.co",
   authKey: "synthetic-publishable-key", encryption: Buffer.alloc(32, 7), emailReady: true };
 const flowName = "__Host-calibugan-auth-flow", proofName = "__Host-calibugan-auth-proof";
 const id = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa", caseId = "bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
