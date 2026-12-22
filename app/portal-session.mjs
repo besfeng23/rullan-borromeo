@@ -86,7 +86,7 @@ export function authService(cfg, provider = providerJson) {
     return user.factors.filter(f => {
       const prefix = prefixes.find(value => f.friendly_name.startsWith(value));
       return f.factor_type === "totp" && f.status === "unverified" && prefix &&
-        /^[1-9]\\d{0,5}$/.test(f.friendly_name.slice(prefix.length));
+        /^[1-9]\d{0,5}$/.test(f.friendly_name.slice(prefix.length));
     }).sort((a, b) => Number(a.friendly_name.split(".").at(-1)) - Number(b.friendly_name.split(".").at(-1)));
   };
   async function identify(req) {
