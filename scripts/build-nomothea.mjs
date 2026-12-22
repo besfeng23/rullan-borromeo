@@ -33,12 +33,12 @@ await copyFile(
   "node_modules/@noble/hashes/LICENSE",
   "dist/notices/noble-hashes-MIT.txt",
 );
-console.log("Calibugan built in dist/.");
+console.log("Nomothea built in dist/.");
 
 // Permit only the protected production domain or the exact generated preview.
 if (hosted) {
   const path = "dist/app.js", marker = 'const protectedPreviewHost = "";';
   const js = await readFile(path, "utf8");
-  if (!js.includes(marker)) throw new Error("Missing Calibugan host marker.");
+  if (!js.includes(marker)) throw new Error("Missing Nomothea host marker.");
   await writeFile(path, js.replace(marker, 'const protectedPreviewHost = ' + JSON.stringify(protectedHost) + ';'));
 }
