@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import { authService, readSession } from "../app/portal-session.mjs";
 import { createPortalService } from "../app/portal-service.mjs";
 import { seal, unseal } from "../app/common.mjs";
@@ -106,6 +107,9 @@ test("password, one-time enrollment, provider challenge and verified AAL2 comple
   assert.deepEqual(signed.mfa, { stage: "enroll", factors: [] });
   const pendingCookie = f.cookie();
   const setup = await f.send("auth.mfa.enroll");
+  const enrollment = f.calls.find(x => x.path.endsWith("/factors"));
+  assert.equal(enrollment.body.issuer, "Rullan-Borromeo Law");
+  assert.match(enrollment.body.friendly_name, /^Rullan-Borromeo Law authenticator /);
   assert.equal(setup.state, "mfa_required");
   assert.equal(setup.secret, secret);
   assert.equal(setup.qrCode, qrCode);
@@ -151,6 +155,19 @@ test("provider-sized SVG enrollment is accepted while QR responses remain bounde
   await bounded.signIn();
   await assert.rejects(bounded.send("auth.mfa.enroll"), e => e.status === 503);
   assert.equal((await bounded.send("state")).state, "mfa_required");
+});
+
+test("legacy pending authenticator names remain reconcilable after the firm rebrand", async () => {
+  const sessionId = "eeeeeeee-eeee-4eee-aeee-000000000001";
+  const digest = createHmac("sha256", cfg.encryption).update(JSON.stringify([
+    "calibugan-totp-setup-v1", cfg.origin, actor, sessionId,
+  ])).digest("hex").slice(0, 24);
+  for (const legacy of ["Nomothea authenticator ", "Calibugan authenticator "]) {
+    const pending = { id: factorId, factor_type: "totp", status: "unverified", friendly_name: legacy + digest + ".1" };
+    const f = fixture({ factors: [pending] });
+    await f.signIn();
+    assert.equal((await f.send("state")).mfa.pendingFactorId, factorId);
+  }
 });
 
 test("existing verified authenticators are challenged and cannot be replaced by a password-only session", async () => {
