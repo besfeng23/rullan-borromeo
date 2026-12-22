@@ -52,7 +52,7 @@ test("only trusted edge IP, allowed host, same origin and bounded JSON reach int
  assert.equal(inquiryNetwork({headers:{"x-vercel-forwarded-for":ip,"x-forwarded-for":"spoof"}}),ip);
  assert.throws(()=>inquiryNetwork({headers:{"x-forwarded-for":"192.0.2.1, 192.0.2.2"}}),e=>e.status===503);
  assert.throws(()=>inquiryNetwork({headers:{},body:{ip}}),e=>e.status===503);
- const calls=[];const handler=createInquiryHandler({env:{RULLAN_BORROMEO_PORTAL_HOST:"rullan-borromeo.vercel.app",NOMOTHEA_AUTH_URL:cfg.authUrl,NOMOTHEA_AUTH_KEY:cfg.authKey,CALIBUGAN_INQUIRY_KEY:key},service:()=>({prepare:async()=>({state:"ready"}),submit:async body=>{calls.push(body);return {received:true,reference:"QI-ABCDEF123456"};}})});
+ const calls=[];const handler=createInquiryHandler({env:{RULLAN_BORROMEO_PORTAL_HOST:"rullan-borromeo.vercel.app",NOMOTHEA_AUTH_URL:cfg.authUrl,NOMOTHEA_AUTH_KEY:cfg.authKey,NOMOTHEA_INQUIRY_KEY:key},service:()=>({prepare:async()=>({state:"ready"}),submit:async body=>{calls.push(body);return {received:true,reference:"QI-ABCDEF123456"};}})});
  const base={method:"POST",headers:{host:"rullan-borromeo.vercel.app",origin:"https://rullan-borromeo.vercel.app","content-type":"application/json","x-vercel-forwarded-for":ip,"sec-fetch-site":"same-origin"},body:payload};
  const run=async req=>{let body;const res={setHeader(){},end(value){body=JSON.parse(value);}};await handler(req,res);return {status:res.statusCode,body};};
  assert.equal((await run(base)).status,200);
