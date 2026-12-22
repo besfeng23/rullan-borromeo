@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import handler from "../api/client-portal.mjs";
 import { portalHosts } from "../app/portal-host.mjs";
 
-const production = "calibugan-barangayoss-projects.vercel.app";
-const branch = "calibugan-git-calibugan-private-chambers-barangayoss-projects.vercel.app";
-const deployment = "calibugan-hzt9qgkxr-barangayoss-projects.vercel.app";
+const production = "rullan-borromeo.vercel.app";
+const branch = "rullan-borromeo-git-branding-rullan-borromeo-law.vercel.app";
+const deployment = "rullan-borromeo-preview-hzt9qgkxr.vercel.app";
 const envNames = [
   "VERCEL_ENV", "VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL",
-  "CALIBUGAN_PORTAL_HOST", "CALIBUGAN_AUTH_URL", "CALIBUGAN_AUTH_KEY", "CALIBUGAN_SESSION_KEY",
+  "RULLAN_BORROMEO_PORTAL_HOST", "NOMOTHEA_AUTH_URL", "NOMOTHEA_AUTH_KEY", "NOMOTHEA_SESSION_KEY",
 ];
 
 async function withEnvironment(values, fn) {
@@ -16,9 +16,9 @@ async function withEnvironment(values, fn) {
   for (const name of envNames) delete process.env[name];
   Object.assign(process.env, {
     VERCEL_ENV: "production",
-    CALIBUGAN_AUTH_URL: "https://example.supabase.co",
-    CALIBUGAN_AUTH_KEY: "test-only-key",
-    CALIBUGAN_SESSION_KEY: Buffer.alloc(32, 7).toString("base64"),
+    NOMOTHEA_AUTH_URL: "https://example.supabase.co",
+    NOMOTHEA_AUTH_KEY: "test-only-key",
+    NOMOTHEA_SESSION_KEY: Buffer.alloc(32, 7).toString("base64"),
     ...values,
   });
   try { return await fn(); }
@@ -37,7 +37,7 @@ async function request(host, { origin = "https://" + host, body = { op: "state" 
 }
 
 test("current verified production aliases and exact Vercel deployment URLs are usable", async () => {
-  assert.deepEqual(portalHosts({ VERCEL_ENV: "production" }), [production, branch]);
+  assert.deepEqual(portalHosts({ VERCEL_ENV: "production" }), [production]);
   await withEnvironment({ VERCEL_URL: deployment, VERCEL_BRANCH_URL: branch }, async () => {
     for (const host of [production, branch, deployment]) {
       const response = await request(host);
@@ -55,13 +55,13 @@ test("production host changes use exact deployment configuration without retaini
   });
   assert.deepEqual(hosts, ["practice.example.test", "deployment.example.test", "branch.example.test"]);
   assert.ok(!hosts.includes(production));
-  assert.equal(portalHosts({ CALIBUGAN_PORTAL_HOST: "portal.example.test", VERCEL_PROJECT_PRODUCTION_URL: production })[0], "portal.example.test");
+  assert.equal(portalHosts({ RULLAN_BORROMEO_PORTAL_HOST: "portal.example.test", VERCEL_PROJECT_PRODUCTION_URL: production })[0], "portal.example.test");
 });
 
 test("preview uses only its deployment and branch host, never the production host", async () => {
   const env = {
     VERCEL_ENV: "preview", VERCEL_URL: deployment, VERCEL_BRANCH_URL: "preview-branch.example.test",
-    VERCEL_PROJECT_PRODUCTION_URL: production, CALIBUGAN_PORTAL_HOST: production,
+    VERCEL_PROJECT_PRODUCTION_URL: production, RULLAN_BORROMEO_PORTAL_HOST: production,
   };
   assert.deepEqual(portalHosts(env), [deployment, "preview-branch.example.test"]);
   assert.throws(() => portalHosts({ VERCEL_ENV: "preview", VERCEL_PROJECT_PRODUCTION_URL: production }));
@@ -85,7 +85,7 @@ test("unknown hosts, forwarded-host spoofing and cross-origin requests are rejec
 
 test("malformed configured hosts fail closed instead of creating wildcard or URL allowlists", () => {
   for (const host of ["*.vercel.app", "https://example.test", "example.test/path", "example.test:443", "example.test.", "example.test,other.test", " example.test", "example.test\n", "user@example.test"]) {
-    assert.throws(() => portalHosts({ CALIBUGAN_PORTAL_HOST: host }), host);
+    assert.throws(() => portalHosts({ RULLAN_BORROMEO_PORTAL_HOST: host }), host);
     assert.throws(() => portalHosts({ VERCEL_ENV: "preview", VERCEL_URL: host }), host);
   }
 });
