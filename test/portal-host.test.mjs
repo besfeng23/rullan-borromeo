@@ -107,7 +107,7 @@ test("password sessions remain bound to the exact alias and use secure host-only
     return Response.json(data);
   };
   try {
-    await withEnvironment({}, async () => {
+    await withEnvironment({ VERCEL_URL: deployment, VERCEL_BRANCH_URL: branch }, async () => {
       const signed = await request(production, { body: { op: "auth.password", email: "approved@example.test", password: "synthetic-test-only" } });
       assert.equal(signed.statusCode, 200);
       const cookies = signed.headers["Set-Cookie"];
