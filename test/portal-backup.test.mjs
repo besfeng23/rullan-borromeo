@@ -42,7 +42,7 @@ test("owner-only recovery service forwards only exact scoped matter identity", a
 
 test("encrypted copy round trips complete metadata and exact original; passphrase stays local", async () => {
   const f = fixture(), progress = [], first = await f.create({ onProgress: p => progress.push(p) }), second = await f.create();
-  assert.match(first.name, /^rullan-borromeo-live-SYNTHETIC-1-2026-12-08\.calibugan-backup$/);
+  assert.match(first.name, /^rullan-borromeo-live-SYNTHETIC-1-2026-12-08\.rullan-borromeo-backup$/);
   assert.deepEqual(first.counts, f.snapshot.counts);
   const raw = Buffer.from(await first.blob.arrayBuffer());
   for (const privateText of [passphrase, owner, caseId, "Private synthetic title", "Private synthetic narrative", "Synthetic confidential original"])
