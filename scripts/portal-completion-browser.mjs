@@ -444,7 +444,7 @@ async function ownerScenarios(width, height) {
     await field(p, "passphrase").fill(recoveryPassphrase); await field(p, "confirmation").fill(recoveryPassphrase);
     await capture(p, width, "encrypted-recovery-form"); const backupEvent = p.waitForEvent("download");
     await button(p, "Download encrypted copy").click(); const backup = await backupEvent, encrypted = await downloadBytes(backup);
-    assert.match(backup.suggestedFilename(), /^rullan-borromeo-review-SYNTHETIC-QA-1-2026-12-08\.calibugan-backup$/);
+    assert.match(backup.suggestedFilename(), /^rullan-borromeo-review-SYNTHETIC-QA-1-2026-12-08\.rullan-borromeo-backup$/);
     for (const privateValue of [recoveryPassphrase, password, ownerId, caseId, h.m.matter.title, h.m.matter.summary, "%PDF-1.7"])
       assert.equal(encrypted.includes(Buffer.from(privateValue)), false, "Downloaded archive contains no plaintext private records or credentials");
     const opened = await openRecoveryCopy({ blob: new Blob([encrypted]), passphrase: recoveryPassphrase });
