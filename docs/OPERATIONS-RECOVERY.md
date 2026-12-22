@@ -1,14 +1,14 @@
-# Calibugan operations and recovery
+# Nomothea operations and recovery
 
 ## Verified provider baseline — 8 December 2026
 
 This document distinguishes observed project state, provider entitlements, proposed application recovery, and evidence still required. It is not a claim that a new backup system or email sender is already active.
 
-The current production source is `besfeng23/Calibugan`, branch `calibugan/private-chambers`, commit `9de68d5849f3cf937386daece63a90e900e7a752`, content tree `9db5dab523ac75692e1f01326b741ea5f49e58b6`. The completion work is isolated on `calibugan/completion-20261208`. The previous release and real authenticated journey are recorded in [PR #3](https://github.com/besfeng23/Calibugan/pull/3).
+The current production source is `besfeng23/Nomothea`, branch `calibugan/private-chambers`, commit `9de68d5849f3cf937386daece63a90e900e7a752`, content tree `9db5dab523ac75692e1f01326b741ea5f49e58b6`. The completion work is isolated on `calibugan/completion-20261208`. The previous release and real authenticated journey are recorded in [PR #3](https://github.com/besfeng23/Nomothea/pull/3).
 
 | Observed item | Provider readback |
 | --- | --- |
-| Supabase project | `upvrrdllwmcrpugwwibi`, Calibugan, ACTIVE_HEALTHY |
+| Supabase project | `upvrrdllwmcrpugwwibi`, Nomothea, ACTIVE_HEALTHY |
 | Organization | `vercel_icfg_BhzOGEdaZnl6uPCzCaIMPBw0`, mbanatao |
 | Subscription | `free` / `tier_free` |
 | Database | Postgres 17.12.0.002; 12,408,499 bytes at 17:10:40 Manila |
@@ -20,13 +20,13 @@ The current production source is `besfeng23/Calibugan`, branch `calibugan/privat
 | Application environment | Only the existing production-sensitive Auth URL, publishable key and session-key entries; metadata unchanged |
 | Existing protection | SSO protection and Git fork protection unchanged |
 | Connected Resend account | Domain listing succeeded and returned no domains |
-| Named sender configuration | No SMTP/Resend/Mailgun/SendGrid/Postmark/SES/sender/email references matched in the established project Vault or the dedicated Calibugan Vault |
+| Named sender configuration | No SMTP/Resend/Mailgun/SendGrid/Postmark/SES/sender/email references matched in the established project Vault or the dedicated Nomothea Vault |
 
 The Vault check inspected names and timestamps only. It did not retrieve a sender credential. The Vercel check projected environment metadata only; the sensitive existing Auth key was not readable, so the proposed public Auth-settings read did not execute.
 
 ### Capacity and backup entitlement
 
-Current official documentation lists a 500 MB database quota per Free project, 1 GB Storage allowance, and a 50 MB maximum configurable Storage upload size. The actual Storage global upload setting was not read; there is no existing Calibugan bucket. See [billing quotas](https://supabase.com/docs/guides/platform/billing-on-supabase) and [Storage upload limits](https://supabase.com/docs/guides/storage/uploads/file-limits).
+Current official documentation lists a 500 MB database quota per Free project, 1 GB Storage allowance, and a 50 MB maximum configurable Storage upload size. The actual Storage global upload setting was not read; there is no existing Nomothea bucket. See [billing quotas](https://supabase.com/docs/guides/platform/billing-on-supabase) and [Storage upload limits](https://supabase.com/docs/guides/storage/uploads/file-limits).
 
 Database quota is distinct from physical disk. The current [database-size guide](https://supabase.com/docs/guides/platform/database-size) documents a fixed 2 GB Free disk, a best-effort read-only safeguard at 95% disk usage, and WAL usage in addition to application data. Raw file length therefore cannot be treated as the entire disk footprint. Aggregate application limits must include reservations and leave space for metadata, indexes, TOAST, WAL and cleanup. A per-owner limit alone is insufficient when three owners share one database.
 
@@ -40,7 +40,7 @@ No paid plan, backup add-on, Storage bucket or external backup destination was c
 
 The connected Resend account has no verified sending domain. No relevant named sender credential was found in either checked Vault. These observations do **not** prove that Supabase's current custom SMTP configuration is absent: its actual Auth configuration has not been read.
 
-The built-in Supabase connector does not expose Auth configuration or backup inventory. The separate management gateway only allowlists its existing Pandora projects, not Calibugan; that boundary was preserved. The Supabase dashboard opened at the project's Auth settings and redirected to an ordinary sign-in page. No credential prompt, sign-in attempt or secret-field inspection was performed.
+The built-in Supabase connector does not expose Auth configuration or backup inventory. The separate management gateway only allowlists its existing Pandora projects, not Nomothea; that boundary was preserved. The Supabase dashboard opened at the project's Auth settings and redirected to an ordinary sign-in page. No credential prompt, sign-in attempt or secret-field inspection was performed.
 
 Consequently, the following target settings remain unknown:
 
@@ -99,7 +99,7 @@ node scripts/verify-portal-backup.mjs /secure/path/matter.calibugan-backup
 
 The program prompts for the passphrase with terminal echo disabled. Do not place a passphrase in command arguments, shell history, reports or source files. A non-interactive caller may provide one line through a protected standard-input pipe. There is no database URL or provider credential argument.
 
-After authenticating and validating the entire archive, the verifier creates an in-memory PGlite database and applies the actual committed Calibugan migrations. It inserts private matter/work/entry/event/Google-reference rows through fixed identifiers and parameterized values, compares their database-normalized semantic content, and restores inline or chunked originals with a fresh database SHA-256 comparison. Local chunk transport containers are reconstructed only to hold those exact bytes; they are not presented as recovered historical upload metadata.
+After authenticating and validating the entire archive, the verifier creates an in-memory PGlite database and applies the actual committed Nomothea migrations. It inserts private matter/work/entry/event/Google-reference rows through fixed identifiers and parameterized values, compares their database-normalized semantic content, and restores inline or chunked originals with a fresh database SHA-256 comparison. Local chunk transport containers are reconstructed only to hold those exact bytes; they are not presented as recovered historical upload metadata.
 
 Original releases and their approval/revocation history are stored in an inaccessible `recovery_evidence` schema. The application release table remains empty. The only local identity rows are unverified structural foreign-key placeholders with inactive memberships and no client capability; no password, real Auth session or authority is restored. The verifier proves that client projection is empty and author access is denied for those placeholders. Original scope labels are retained, including Live when that is the source scope. The database is closed after success or failure and no plaintext export file is written.
 
@@ -111,5 +111,5 @@ This proof establishes the archive/schema transformation that was actually teste
 
 Keep schema changes additive and reviewed, preserve the prior deployment, and use the normal candidate PR/CI/review path. Add actual export/restore and mail-delivery results here or in the release PR once executed. Do not replace unknown provider state with a successful mock.
 
-Pandora's Calibugan writeback grant remains unresolved. Source documentation and the exact release PR are the durable evidence record until an authorized Memory write and readback succeeds.
+Pandora's Nomothea writeback grant remains unresolved. Source documentation and the exact release PR are the durable evidence record until an authorized Memory write and readback succeeds.
 

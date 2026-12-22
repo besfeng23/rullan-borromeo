@@ -1,14 +1,14 @@
-# Calibugan portal refinement — 8 December 2026
+# Nomothea portal refinement — 8 December 2026
 
 ## Authorized outcome
 
-Improve the existing attorney and client portals against the supplied mobile screenshots. Keep real operations, identity, stored records and recipient-specific release boundaries intact. Use the existing Calibugan identity, local Newsreader/Inter fonts and ivory/olive palette. Acceptance is an actionable daily desk, reachable navigation on a narrow phone, an intelligible client view, and a working deployment address.
+Improve the existing attorney and client portals against the supplied mobile screenshots. Keep real operations, identity, stored records and recipient-specific release boundaries intact. Use the existing Nomothea identity, local Newsreader/Inter fonts and ivory/olive palette. Acceptance is an actionable daily desk, reachable navigation on a narrow phone, an intelligible client view, and a working deployment address.
 
 ## Source and rollback
 
-Verified source: `besfeng23/Calibugan`, branch `calibugan/private-chambers`, commit `59047ce1767d0adddb8bd6786b157fbf837fdf09`. Provider production matched that commit at intake. The preceding production deployment is `dpl_3JhjRVoJdkvBpXok4bggwj3nkwn9` on the existing Calibugan project. The isolated candidate branch is `calibugan/redesign-20261208`.
+Verified source: `besfeng23/Nomothea`, branch `calibugan/private-chambers`, commit `59047ce1767d0adddb8bd6786b157fbf837fdf09`. Provider production matched that commit at intake. The preceding production deployment is `dpl_3JhjRVoJdkvBpXok4bggwj3nkwn9` on the existing Nomothea project. The isolated candidate branch is `calibugan/redesign-20261208`.
 
-Pandora retrieval was stale and returned no current Calibugan canonical record. Current repository and provider readback supply this change's resource binding. This record does not designate a new canonical source or claim a completed Vercel team transfer.
+Pandora retrieval was stale and returned no current Nomothea canonical record. Current repository and provider readback supply this change's resource binding. This record does not designate a new canonical source or claim a completed Vercel team transfer.
 
 ## Changes and boundaries
 

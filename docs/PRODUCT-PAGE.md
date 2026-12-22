@@ -1,10 +1,10 @@
-# Calibugan public product page
+# Nomothea public product page
 
 ## Authorized outcome
 
-The owner requested a sophisticated, understandable page that explains what Calibugan solves and offers to law firms, and expressly requested publication at `https://calibugan.vercel.app/product` on 9 December 2026. This is the publication authority for this page. It does not authorize other announcements, outreach, new commercial promises, or changes to account access.
+The owner requested a sophisticated, understandable page that explains what Nomothea solves and offers to law firms, and expressly requested publication at `https://calibugan.vercel.app/product` on 9 December 2026. This is the publication authority for this page. It does not authorize other announcements, outreach, new commercial promises, or changes to account access.
 
-The page is built from verified production commit `df6f40ef541768935a04d0749473a07711f229a6`, tree `4dfeba07000e356ceb9914e97fca7517d324f56c`, in private repository `besfeng23/Calibugan` (ID 1487397833). Baseline deployment: `dpl_EN2QMF4B2kKHFN1q7SLuZxaMEK8Z`, Vercel project `prj_FuL2JChR4yzwUj8Rafi0oRUys20q`. The current production branch is `calibugan/private-chambers`.
+The page is built from verified production commit `df6f40ef541768935a04d0749473a07711f229a6`, tree `4dfeba07000e356ceb9914e97fca7517d324f56c`, in private repository `besfeng23/Nomothea` (ID 1487397833). Baseline deployment: `dpl_EN2QMF4B2kKHFN1q7SLuZxaMEK8Z`, Vercel project `prj_FuL2JChR4yzwUj8Rafi0oRUys20q`. The current production branch is `calibugan/private-chambers`.
 
 Pandora retrieval for project `calibugan` returned `403 project_not_allowed`. No alternate project was used and no successful Memory writeback is claimed. GitHub source, provider identity, existing verification evidence, and this source record supply the scoped delivery evidence.
 

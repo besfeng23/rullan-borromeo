@@ -1,4 +1,4 @@
-# Calibugan cumulative private source checkpoint
+# Nomothea cumulative private source checkpoint
 
 Baseline: `5559d14d01eecb848badb14f171e3213502797c5`, plus the previously delivered responsive drawer checkpoint. This source-only review artifact has not been deployed or accepted as a release.
 

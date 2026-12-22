@@ -1,4 +1,4 @@
-# Calibugan completion: independent code review
+# Nomothea completion: independent code review
 
 ## Scope and provenance
 
@@ -86,7 +86,7 @@ No blockers demonstrating total authorization bypass were found. The per-user/pe
 HTTP 200; `MAX_TOKENS`. This was not accepted as a complete review.
 
 ```text
-The following actionable findings identify defects in the supplied Calibugan completion candidate.
+The following actionable findings identify defects in the supplied Nomothea completion candidate.
 
 ### 1. Storage Leak of Completed Document Parts
 **Severity:** Medium

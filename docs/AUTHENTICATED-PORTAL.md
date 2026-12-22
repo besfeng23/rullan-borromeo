@@ -1,8 +1,8 @@
-# Calibugan authenticated practice and client records
+# Nomothea authenticated practice and client records
 
 ## Current installation and routes
 
-Calibugan uses the dedicated Supabase project `upvrrdllwmcrpugwwibi` and the Mbanatao Vercel project serving `calibugan.vercel.app`. Earlier shared-project installation notes describe historical checkpoints, not this deployment binding. Current migration, account-grant and production verification receipts belong to the reviewed release PR.
+Nomothea uses the dedicated Supabase project `upvrrdllwmcrpugwwibi` and the Mbanatao Vercel project serving `calibugan.vercel.app`. Earlier shared-project installation notes describe historical checkpoints, not this deployment binding. Current migration, account-grant and production verification receipts belong to the reviewed release PR.
 
 The authenticated attorney desk is `/portal.html#office`; client records are `/portal.html#client`; release management is `/portal.html#manage`. Legacy hosted office hashes redirect into the authenticated portal. Both portal modes use the same authenticated server and persisted private database. They do not use a browser-local database or a synthetic fallback.
 
