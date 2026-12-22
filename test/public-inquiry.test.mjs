@@ -6,7 +6,7 @@ import { createInquiryHandler } from "../api/public-inquiry.mjs";
 import { renderOffice, formFor, normalizeOffice } from "../preview/portal-office.js";
 
 const key=randomBytes(32).toString("base64url"),ip="192.0.2.10";
-const cfg={origin:"https://calibugan.vercel.app",authUrl:"https://example.supabase.co",authKey:"synthetic-public-key",inquiryKey:key};
+const cfg={origin:"https://rullan-borromeo.vercel.app",authUrl:"https://example.supabase.co",authKey:"synthetic-public-key",inquiryKey:key};
 const payload={name:"Fictional consultation requester",email:" Person@Example.TEST ",phone:"+63 900 000 0000",category:"Property",parties:"Fictional parties",summary:"A synthetic property inquiry for verification.",consent:true,website:""};
 function fixture({ready=true,result={received:true,reference:"QI-ABCDEF123456"},error}={}){
  let clock=1796796000000;const calls=[];
@@ -52,8 +52,8 @@ test("only trusted edge IP, allowed host, same origin and bounded JSON reach int
  assert.equal(inquiryNetwork({headers:{"x-vercel-forwarded-for":ip,"x-forwarded-for":"spoof"}}),ip);
  assert.throws(()=>inquiryNetwork({headers:{"x-forwarded-for":"192.0.2.1, 192.0.2.2"}}),e=>e.status===503);
  assert.throws(()=>inquiryNetwork({headers:{},body:{ip}}),e=>e.status===503);
- const calls=[];const handler=createInquiryHandler({env:{CALIBUGAN_PORTAL_HOST:"calibugan.vercel.app",CALIBUGAN_AUTH_URL:cfg.authUrl,CALIBUGAN_AUTH_KEY:cfg.authKey,CALIBUGAN_INQUIRY_KEY:key},service:()=>({prepare:async()=>({state:"ready"}),submit:async body=>{calls.push(body);return {received:true,reference:"QI-ABCDEF123456"};}})});
- const base={method:"POST",headers:{host:"calibugan.vercel.app",origin:"https://calibugan.vercel.app","content-type":"application/json","x-vercel-forwarded-for":ip,"sec-fetch-site":"same-origin"},body:payload};
+ const calls=[];const handler=createInquiryHandler({env:{RULLAN_BORROMEO_PORTAL_HOST:"rullan-borromeo.vercel.app",NOMOTHEA_AUTH_URL:cfg.authUrl,NOMOTHEA_AUTH_KEY:cfg.authKey,CALIBUGAN_INQUIRY_KEY:key},service:()=>({prepare:async()=>({state:"ready"}),submit:async body=>{calls.push(body);return {received:true,reference:"QI-ABCDEF123456"};}})});
+ const base={method:"POST",headers:{host:"rullan-borromeo.vercel.app",origin:"https://rullan-borromeo.vercel.app","content-type":"application/json","x-vercel-forwarded-for":ip,"sec-fetch-site":"same-origin"},body:payload};
  const run=async req=>{let body;const res={setHeader(){},end(value){body=JSON.parse(value);}};await handler(req,res);return {status:res.statusCode,body};};
  assert.equal((await run(base)).status,200);
  for(const [change,expected]of[[{headers:{...base.headers,origin:"https://evil.test"}},403],[{headers:{...base.headers,host:"evil.test"}},404],[{headers:{...base.headers,"sec-fetch-site":"cross-site"}},403],[{method:"PUT"},405],[{body:"x".repeat(9000)},413],[{body:"invalid"},400]])assert.equal((await run({...base,...change})).status,expected);
