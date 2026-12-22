@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { choice, email, requireThat, uuid, value } from "./common.mjs";
 import { audit, many, one } from "./queries.mjs";
 
-export const COUNSEL = "Atty. Rudeza Sheena A. Calibugan";
+export const COUNSEL = "Rullan-Borromeo Law";
 const SOURCES = [
   {
     label: "Bar examination",
