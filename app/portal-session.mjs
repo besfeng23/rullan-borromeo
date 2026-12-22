@@ -23,8 +23,8 @@ export function mfaState(user) {
   const factors = verifiedTotp(user);
   return { state: "mfa_required", account: { email: user.email }, mfa: {
     stage: factors.length ? "challenge" : "enroll",
-    factors: factors.map(f => ({ id: f.id, friendlyName: (f.friendly_name?.startsWith("Nomothea authenticator ") || f.friendly_name?.startsWith("Calibugan authenticator "))
-      ? "Nomothea authenticator" : f.friendly_name || "Authenticator" })),
+    factors: factors.map(f => ({ id: f.id, friendlyName: (f.friendly_name?.startsWith("Rullan-Borromeo Law authenticator ") || f.friendly_name?.startsWith("Nomothea authenticator ") || f.friendly_name?.startsWith("Calibugan authenticator "))
+      ? "Rullan-Borromeo Law authenticator" : f.friendly_name || "Authenticator" })),
     ...(!factors.length && user.pendingFactorId ? { pendingFactorId: user.pendingFactorId } : {}),
   } };
 }
@@ -71,18 +71,23 @@ export function authService(cfg, provider = providerJson) {
   // The name is a non-secret reconciliation marker, never an authenticator
   // secret. Concurrent/retried requests choose the same next name. A lost QR
   // requires explicit fresh setup; no factor is deleted by this application.
-  const enrollmentPrefix = user => user.sessionId ? "Nomothea authenticator " +
+  const enrollmentPrefix = user => user.sessionId ? "Rullan-Borromeo Law authenticator " +
     createHmac("sha256", cfg.encryption).update(JSON.stringify([
       "calibugan-totp-setup-v1", cfg.origin, user.actor, user.sessionId,
     ])).digest("hex").slice(0, 24) + "." : null;
   const pendingFactors = user => {
     const current = enrollmentPrefix(user);
     if (!current) return [];
-    const legacy = current.replace("Nomothea authenticator ", "Calibugan authenticator ");
-    const prefix = current;
-    return user.factors.filter(f => f.factor_type === "totp" && f.status === "unverified" &&
-      (f.friendly_name.startsWith(prefix) || f.friendly_name.startsWith(legacy)) && /^[1-9]\d{0,5}$/.test(f.friendly_name.slice(f.friendly_name.startsWith(prefix) ? prefix.length : legacy.length)))
-      .sort((a, b) => Number(a.friendly_name.split(".").at(-1)) - Number(b.friendly_name.split(".").at(-1)));
+    const prefixes = [
+      current,
+      current.replace("Rullan-Borromeo Law authenticator ", "Nomothea authenticator "),
+      current.replace("Rullan-Borromeo Law authenticator ", "Calibugan authenticator "),
+    ];
+    return user.factors.filter(f => {
+      const prefix = prefixes.find(value => f.friendly_name.startsWith(value));
+      return f.factor_type === "totp" && f.status === "unverified" && prefix &&
+        /^[1-9]\d{0,5}$/.test(f.friendly_name.slice(prefix.length));
+    }).sort((a, b) => Number(a.friendly_name.split(".").at(-1)) - Number(b.friendly_name.split(".").at(-1)));
   };
   async function identify(req) {
     requireThat(
@@ -181,7 +186,7 @@ export function authService(cfg, provider = providerJson) {
     const prefix = enrollmentPrefix(user), sequence = latest ? Number(latest.friendly_name.split(".").at(-1)) + 1 : 1;
     const friendlyName = prefix + sequence;
     let result;
-    try { result = await call("factors", { factor_type: "totp", friendly_name: friendlyName, issuer: "Nomothea" }, user.access); }
+    try { result = await call("factors", { factor_type: "totp", friendly_name: friendlyName, issuer: "Rullan-Borromeo Law" }, user.access); }
     catch {
       // Do not repeat an uncertain creation. A current provider read can show
       // the pending factor, but can never recover its one-time secret.

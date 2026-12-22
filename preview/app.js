@@ -249,7 +249,7 @@ function render() {
         label.textContent = model.practice.firmName || "Partnership preview";
     }
   }
-  document.title = titleFor(s.route) + " · Nomothea Legal Practice";
+  document.title = titleFor(s.route) + " · Rullan-Borromeo Law";
 }
 async function load({ retry = false } = {}) {
   const token = ++routeToken,
@@ -263,7 +263,7 @@ async function load({ retry = false } = {}) {
     if (!localHost()) {
       surface = "blocked";
       el("app").innerHTML =
-        '<main id="content" class="loading" tabindex="-1"><strong>Private preview only</strong><p>Open the protected Nomothea review link.</p></main>';
+        '<main id="content" class="loading" tabindex="-1"><strong>Private preview only</strong><p>Open the protected Rullan-Borromeo Law review link.</p></main>';
       return;
     }
     if (route === "site") {
@@ -1808,7 +1808,7 @@ async function dispatch(act, id) {
   if (act === "export") {
     const result = await demoCall("export");
     download(
-      "calibugan-workspace-export.json",
+      "rullan-borromeo-workspace-export.json",
       "application/json",
       JSON.stringify(result, null, 2),
     );

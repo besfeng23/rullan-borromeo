@@ -1,6 +1,6 @@
-# Nomothea · Private practice workspace
+# Rullan-Borromeo Law · Private practice workspace
 
-Nomothea provides a public attorney profile and an authenticated attorney and client portal. The private portal requires a verified Supabase Auth account and authenticator verification before opening server-backed records. On their next sign-in, accounts without a verified authenticator must set one up; accounts with an authenticator enter its current code. Every private record operation also requires the account's current approved membership and the relevant scope, role and record permissions. A Vercel deployment login does not grant practice access.
+Rullan-Borromeo Law provides a public attorney profile and an authenticated attorney and client portal. The private portal requires a verified Supabase Auth account and authenticator verification before opening server-backed records. On their next sign-in, accounts without a verified authenticator must set one up; accounts with an authenticator enter its current code. Every private record operation also requires the account's current approved membership and the relevant scope, role and record permissions. A Vercel deployment login does not grant practice access.
 
 A separate **fictional browser reference** retains the original sample workflows. Its local records are not uploaded to the private portal. Use fictional details only in that reference and in the authenticated Review workspace.
 
@@ -35,7 +35,7 @@ npm run build
 node scripts/serve.mjs
 ```
 
-Open **http://127.0.0.1:4173/** in a current browser. The development server listens only on the loopback interface. If npm cannot write to its default cache, choose a writable one, e.g. `npm ci --cache /tmp/calibugan-npm-cache --no-audit --no-fund`. For the separately bundled built review copy, dependencies and installation are unnecessary: run `node scripts/serve.mjs` directly from the unzipped folder. Opening the HTML as a file will not start the PGlite worker. Authenticated operation additionally requires a configured API runtime and identity/data provider; the portal browser acceptance tests use an intercepted transport.
+Open **http://127.0.0.1:4173/** in a current browser. The development server listens only on the loopback interface. If npm cannot write to its default cache, choose a writable one, e.g. `npm ci --cache /tmp/rullan-borromeo-npm-cache --no-audit --no-fund`. For the separately bundled built review copy, dependencies and installation are unnecessary: run `node scripts/serve.mjs` directly from the unzipped folder. Opening the HTML as a file will not start the PGlite worker. Authenticated operation additionally requires a configured API runtime and identity/data provider; the portal browser acceptance tests use an intercepted transport.
 
 ## Fictional browser reference
 
@@ -56,13 +56,13 @@ Localhost also opens the reference workflows directly through `#today`, `#site` 
 
 ### Browser reference persistence and privacy
 
-The existing `lp-demo-browser-v1` and optional `lp-calibugan-reference-v1` session keys, `lp-exp-<key>` expiry records and PGlite IndexedDB namespace are preserved. Existing version-3 databases and the prior ChatGPT cumulative version-4 databases upgrade in place to version 5 without reseeding; their approved text releases continue to read as updates. Only freshly created or explicitly reset samples receive the new Bohol fixtures. Sessions retain the existing 30-minute expiry. No cross-browser sync, backups, production authentication or confidential retention are claimed.
+Existing browser session keys, expiry records and the PGlite IndexedDB namespace are preserved. Existing version-3 databases and the prior ChatGPT cumulative version-4 databases upgrade in place to version 5 without reseeding; their approved text releases continue to read as updates. Only freshly created or explicitly reset samples receive the new Bohol fixtures. Sessions retain the existing 30-minute expiry. No cross-browser sync, backups, production authentication or confidential retention are claimed.
 
 SQL row policies and worker operations restrict practice settings, assigned matters and research, ledger proofs, recipient-specific documents and date releases. The client returns an allowlisted projection of active approved updates, snapshot text documents, confirmed milestones and separately approved fee summaries. It does not fetch case notes, conflict decisions, working drafts, raw billing or private evidence. This protects the **sample's behavior**; a client-side, role-switchable demonstration is not an authentication or confidentiality boundary against someone controlling that browser.
 
 ## Engineering and verification
 
-Source lineage: private `besfeng23/Nomothea`, base commit `5559d14d01eecb848badb14f171e3213502797c5` on `calibugan/private-chambers`, continuing both the saved responsive drawer checkpoint and the later phase-2/3 cumulative review archive. The latter's original migration 004 is retained verbatim; additive migration 005 upgrades its browser reference records and snapshots. The PGlite and work item/decision engine is retained for that reference. Earlier shared core provenance is `besfeng23/legal-platform@2cd26d88f20887c89767752bcbc1a2ca4a334480`.
+Source lineage: the private practice workspace continues the saved responsive drawer checkpoint and the later phase-2/3 cumulative review archive. The original migration 004 is retained verbatim; additive migration 005 upgrades its browser reference records and snapshots. The PGlite and work item/decision engine is retained for that reference. Earlier shared core provenance is `besfeng23/legal-platform@2cd26d88f20887c89767752bcbc1a2ca4a334480`.
 
 - `npm run check`: syntax checks every first-party JS/MJS file in the app, preview, worker, scripts and tests. There is no TypeScript project here.
 - `npm test`: Node test suite including the authenticated portal's service/session boundaries and rendering, plus PGlite, v3 compatibility, release decisions, approvals, typed snapshots, revocation, role isolation, private evidence and reference exports.

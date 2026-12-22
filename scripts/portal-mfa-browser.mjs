@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
-const { chromium, webkit } = await import(process.env.CALIBUGAN_PLAYWRIGHT_MODULE || "playwright");
-const engine = process.env.CALIBUGAN_QA_BROWSER || "chromium";
+const { chromium, webkit } = await import(process.env.RULLAN_BORROMEO_PLAYWRIGHT_MODULE || "playwright");
+const engine = process.env.RULLAN_BORROMEO_QA_BROWSER || "chromium";
 assert.ok(["chromium", "webkit"].includes(engine));
-const root = resolve("preview"), output = process.env.CALIBUGAN_QA_OUTPUT || "screenshots";
+const root = resolve("preview"), output = process.env.RULLAN_BORROMEO_QA_OUTPUT || "screenshots";
 const server = createServer(async (request, response) => {
   try {
     const path = resolve(root, "." + new URL(request.url, "http://localhost").pathname);
@@ -21,7 +21,7 @@ const server = createServer(async (request, response) => {
 await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
 const browser = await ({ chromium, webkit }[engine]).launch({ headless: true,
-  ...(engine === "chromium" ? { args: ["--no-sandbox"], ...(process.env.CALIBUGAN_CHROMIUM ? { executablePath: process.env.CALIBUGAN_CHROMIUM } : {}) } : {}) });
+  ...(engine === "chromium" ? { args: ["--no-sandbox"], ...(process.env.RULLAN_BORROMEO_CHROMIUM ? { executablePath: process.env.RULLAN_BORROMEO_CHROMIUM } : {}) } : {}) });
 const receipts = [], errors = [];
 const email = "synthetic-mfa@example.test", password = "Synthetic password only 2026", secret = "JBSWY3DPEHPK3PXP";
 const privateText = "SYNTHETIC PRIVATE RECORD — MFA must complete first";

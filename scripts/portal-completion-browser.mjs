@@ -6,12 +6,12 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { chromium, webkit } from "playwright";
 import { openRecoveryCopy, validateRecoverySnapshot } from "../preview/portal-backup.js";
 
-const engine = process.env.CALIBUGAN_QA_BROWSER || "chromium";
+const engine = process.env.RULLAN_BORROMEO_QA_BROWSER || "chromium";
 assert.ok(["chromium", "webkit"].includes(engine), "Select chromium or webkit for completion QA");
-const origin = new URL(process.env.CALIBUGAN_QA_ORIGIN || "http://127.0.0.1:4173").origin;
-const output = process.env.CALIBUGAN_QA_OUTPUT || "screenshots";
+const origin = new URL(process.env.RULLAN_BORROMEO_QA_ORIGIN || "http://127.0.0.1:4173").origin;
+const output = process.env.RULLAN_BORROMEO_QA_OUTPUT || "screenshots";
 const browser = await ({ chromium, webkit }[engine]).launch({ headless: true,
-  ...(engine === "chromium" && process.env.CALIBUGAN_CHROMIUM ? { executablePath: process.env.CALIBUGAN_CHROMIUM } : {}) });
+  ...(engine === "chromium" && process.env.RULLAN_BORROMEO_CHROMIUM ? { executablePath: process.env.RULLAN_BORROMEO_CHROMIUM } : {}) });
 const evidence = "Mocked network and synthetic review records; no live account, email, database or deployment proof.";
 const receipts = [], browserErrors = [], fixtureErrors = [];
 const widths = [[320, 740], [390, 844], [1440, 1000]];
@@ -444,7 +444,7 @@ async function ownerScenarios(width, height) {
     await field(p, "passphrase").fill(recoveryPassphrase); await field(p, "confirmation").fill(recoveryPassphrase);
     await capture(p, width, "encrypted-recovery-form"); const backupEvent = p.waitForEvent("download");
     await button(p, "Download encrypted copy").click(); const backup = await backupEvent, encrypted = await downloadBytes(backup);
-    assert.match(backup.suggestedFilename(), /^calibugan-review-SYNTHETIC-QA-1-2026-12-08\.calibugan-backup$/);
+    assert.match(backup.suggestedFilename(), /^rullan-borromeo-review-SYNTHETIC-QA-1-2026-12-08\.rullan-borromeo-backup$/);
     for (const privateValue of [recoveryPassphrase, password, ownerId, caseId, h.m.matter.title, h.m.matter.summary, "%PDF-1.7"])
       assert.equal(encrypted.includes(Buffer.from(privateValue)), false, "Downloaded archive contains no plaintext private records or credentials");
     const opened = await openRecoveryCopy({ blob: new Blob([encrypted]), passphrase: recoveryPassphrase });

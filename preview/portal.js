@@ -138,7 +138,7 @@ function nav(){
   const route=view(),ready=state?.state==="ready"&&!accessRoutes.has(route),isAuthor=ready&&author(),clientView=route==="client"||route==="account"&&!isAuthor;
   document.documentElement.dataset.portalAccess=ready?"private":"public";
   document.documentElement.dataset.portalView=clientView?"client":"office";
-  document.title=(ready?(route==="account"?"Account details":clientView?"Your matter updates":route==="manage"?"Client releases":officeTitles[route]||"Private practice"):"Private practice")+" · Nomothea";
+  document.title=(ready?(route==="account"?"Account details":clientView?"Your matter updates":route==="manage"?"Client releases":officeTitles[route]||"Private practice"):"Private practice")+" · Rullan-Borromeo Law";
   el("logout").hidden=!ready;
   navTrigger.hidden=!ready;
   el("mobile-practice-nav").hidden=!isAuthor||clientView;

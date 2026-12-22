@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { createPortalService } from "../app/portal-service.mjs";
 import { Problem } from "../app/common.mjs";
 import { DOCUMENT_OPERATIONS } from "../app/portal-documents.mjs";
-const req = new Request("https://calibugan.vercel.app/api/client-portal");
-const cfg={origin:"https://calibugan.vercel.app",authUrl:"https://example.supabase.co",authKey:"test"};
+const req = new Request("https://rullan-borromeo.vercel.app/api/client-portal");
+const cfg={origin:"https://rullan-borromeo.vercel.app",authUrl:"https://example.supabase.co",authKey:"test"};
 const user={actor:"aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",email:"signed-in@example.test",access:"test-access",aal:"aal2",factors:[{id:"bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb",factor_type:"totp",status:"verified",friendly_name:"Personal authenticator"}]};
 const id="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
 function fixture({identity=user,enrolled=true,role="review_operator",name="Test",scope="review",clientAccess}={}){

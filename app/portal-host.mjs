@@ -1,9 +1,6 @@
-// These are the exact aliases verified on the Nomothea Vercel project.
-// Deployment metadata replaces the fallback when a domain or team changes.
-const currentProductionHosts = [
-  "calibugan-barangayoss-projects.vercel.app",
-  "calibugan-git-calibugan-private-chambers-barangayoss-projects.vercel.app",
-];
+// The Rullan-Borromeo production hostname is the sole static fallback.
+// Vercel deployment metadata supplies exact preview and branch hostnames.
+const currentProductionHosts = ["rullan-borromeo.vercel.app"];
 
 function hostname(value) {
   if (typeof value !== "string" || value.length > 253)
@@ -31,7 +28,7 @@ export function portalHosts(env = process.env) {
     return [...new Set(optional("VERCEL_URL", "VERCEL_BRANCH_URL"))];
   }
 
-  const primary = env.CALIBUGAN_PORTAL_HOST || env.VERCEL_PROJECT_PRODUCTION_URL;
+  const primary = env.RULLAN_BORROMEO_PORTAL_HOST || env.VERCEL_PROJECT_PRODUCTION_URL;
   return [...new Set([
     ...(primary ? [hostname(primary)] : currentProductionHosts),
     ...optional("VERCEL_URL", "VERCEL_BRANCH_URL"),

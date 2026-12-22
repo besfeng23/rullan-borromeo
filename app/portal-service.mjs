@@ -45,7 +45,7 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
     return result.data;
   }
   async function enrolled(user) {
-    requireThat(await rpc(user,"enrolled")===true,403,"This account has not been approved for Nomothea.");
+    requireThat(await rpc(user,"enrolled")===true,403,"This account has not been approved for Rullan-Borromeo Law.");
     return user;
   }
   async function identity(req) { return enrolled(await auth.identify(req)); }
