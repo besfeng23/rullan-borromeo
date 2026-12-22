@@ -5,10 +5,10 @@ import { createServer } from "node:http";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 
-const { chromium, webkit } = await import(process.env.CALIBUGAN_PLAYWRIGHT_MODULE || "playwright");
-const engine = process.env.CALIBUGAN_QA_BROWSER || "chromium";
+const { chromium, webkit } = await import(process.env.NOMOTHEA_PLAYWRIGHT_MODULE || "playwright");
+const engine = process.env.NOMOTHEA_QA_BROWSER || "chromium";
 assert.ok(["chromium", "webkit"].includes(engine));
-const root = resolve("dist"), output = process.env.CALIBUGAN_QA_OUTPUT || "screenshots";
+const root = resolve("dist"), output = process.env.NOMOTHEA_QA_OUTPUT || "screenshots";
 const config = JSON.parse(await readFile("vercel.json", "utf8"));
 const aliases = new Set(["/product", "/product/", "/product.html"]);
 const globalHeaders = Object.fromEntries(config.headers.find(rule => rule.source === "/(.*)").headers.map(({ key, value }) => [key, value]));
@@ -34,7 +34,7 @@ await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
 const browser = await ({ chromium, webkit }[engine]).launch({
   headless: true,
-  ...(engine === "chromium" ? { args: ["--no-sandbox"], ...(process.env.CALIBUGAN_CHROMIUM ? { executablePath: process.env.CALIBUGAN_CHROMIUM } : {}) } : {}),
+  ...(engine === "chromium" ? { args: ["--no-sandbox"], ...(process.env.NOMOTHEA_CHROMIUM ? { executablePath: process.env.NOMOTHEA_CHROMIUM } : {}) } : {}),
 });
 const receipts = [], errors = [], forbiddenRequests = [], failedResponses = [];
 await mkdir(output, { recursive: true });
@@ -307,7 +307,7 @@ try {
     }
     await context.close();
   }
-  const proof = { engine, browserVersion: browser.version(), chromiumExecutable: engine === "chromium" ? process.env.CALIBUGAN_CHROMIUM || "Playwright pinned browser" : undefined, evidence: "Real desktop browser engine with emulated viewports, built public page and fictional examples only. No physical-device, hosted account, provider or production claim.", screenshots: "Separate visual capture sessions after functional/CSP proof; known Playwright WebKit screenshot stylesheet injection is excluded from application policy diagnostics.", scenarios: receipts.length, receipts, errors, forbiddenRequests, failedResponses };
+  const proof = { engine, browserVersion: browser.version(), chromiumExecutable: engine === "chromium" ? process.env.NOMOTHEA_CHROMIUM || "Playwright pinned browser" : undefined, evidence: "Real desktop browser engine with emulated viewports, built public page and fictional examples only. No physical-device, hosted account, provider or production claim.", screenshots: "Separate visual capture sessions after functional/CSP proof; known Playwright WebKit screenshot stylesheet injection is excluded from application policy diagnostics.", scenarios: receipts.length, receipts, errors, forbiddenRequests, failedResponses };
   await writeFile(`${output}/product-${engine}-acceptance.json`, JSON.stringify(proof, null, 2) + "\n");
   console.log(`${receipts.length} public product scenarios passed (${engine} ${browser.version()}); no API, third-party, storage or CSP effects.`);
 } finally {

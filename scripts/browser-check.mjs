@@ -3,10 +3,10 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { chromium } from "playwright";
 
-const origin = process.env.CALIBUGAN_QA_ORIGIN || "http://127.0.0.1:4173";
-const executablePath = process.env.CALIBUGAN_CHROMIUM || undefined;
+const origin = process.env.NOMOTHEA_QA_ORIGIN || "http://127.0.0.1:4173";
+const executablePath = process.env.NOMOTHEA_CHROMIUM || undefined;
 const browser = await chromium.launch({ headless: true, executablePath });
-const output = process.env.CALIBUGAN_QA_OUTPUT || "screenshots";
+const output = process.env.NOMOTHEA_QA_OUTPUT || "screenshots";
 const errors = [];
 const receipts = [];
 const dimensions = [[1440,900,"mac"], [1024,768,"ipad"], [390,844,"iphone"]];
@@ -15,7 +15,7 @@ const surfaces = [
   ["tasks", /docket/i], ["clients", /clients/i], ["intake", /clients|inquiries/i],
   ["releases", /client updates|matters/i], ["notes", /notes|matters/i],
   ["billing", /billing/i], ["research", /research/i], ["settings", /settings/i],
-  ["site", /Atty\. Rudeza Sheena A\. Calibugan/i], ["client", /your.*matter|client portal|case updates/i],
+  ["site", /Atty\. Rudeza Sheena A\. Nomothea/i], ["client", /your.*matter|client portal|case updates/i],
 ];
 const exact = (s) => typeof s === "string";
 const visible = (l) => l.filter({visible:true}).first();
@@ -72,7 +72,7 @@ try {
    }
    if(route==="site") {
     const title=await heading(p,expected).innerText();
-    assert.equal(title.replace(/\s+/g," ").trim(),"Atty. Rudeza Sheena A. Calibugan");
+    assert.equal(title.replace(/\s+/g," ").trim(),"Rullan-Borromeo Law");
     assert.doesNotMatch(await p.locator("body").innerText(),/82564|notarial services|lufrance/i);
     assert.equal(await p.locator(".h-sidebar:visible,.h-mobile-nav:visible").count(),0);
     const inquiry=btn(p,"Open inquiry form");
@@ -91,7 +91,7 @@ try {
   }
   stage=device+" public homepage default";
   await p.goto(origin + "/");
-  await pageHeading(p,/Atty\. Rudeza Sheena A\. Calibugan/i).waitFor();
+  await pageHeading(p,/Atty\. Rudeza Sheena A\. Nomothea/i).waitFor();
   assert.equal(await p.locator('[data-surface="office"]').count(),0);
   await widthCheck(p,"public homepage",device);
   await capture(p,device+"-homepage");
@@ -214,7 +214,7 @@ try {
  }
  const p=await openPage(1440,900); current=p;
  stage="public consultation";
- await openPrimary(p,"site",/Atty\. Rudeza Sheena A\. Calibugan/i);
+ await openPrimary(p,"site",/Atty\. Rudeza Sheena A\. Nomothea/i);
  const start=visible(p.locator('[data-act="inquiry"]'));
  await start.click(); await opened(p);
  const enquiry=dialog(p);
@@ -336,11 +336,11 @@ try {
  await readyText(p,"Partnership preview");
  await visible(p.locator('[data-act="pleading"]')).click();await opened(p);
  const pleading=await dialog(p).locator("#pleading-text").innerText();
- assert.match(pleading,/Atty\. Rudeza Sheena A\. Calibugan/);
+ assert.match(pleading,/Atty\. Rudeza Sheena A\. Nomothea/);
  await btn(p,"Copy exact text",dialog(p)).click();
  assert.equal(await p.evaluate(()=>navigator.clipboard.readText()),pleading);
  await p.keyboard.press("Escape");await dialog(p).waitFor({state:"hidden"});
- await openPrimary(p,"site",/Atty\. Rudeza Sheena A\. Calibugan/i);
+ await openPrimary(p,"site",/Atty\. Rudeza Sheena A\. Nomothea/i);
  await heading(p,"Attorney credentials").waitFor();
  assert.doesNotMatch(await p.locator("body").innerText(),/Fictional Browser Partnership/,"Unconfirmed partner name should not become a public claim");
  stage="workspace reset";
@@ -351,7 +351,7 @@ try {
  await finish(p,/reset sample workspace|reset workspace|reset sample data|^reset$/i);
  await openPrimary(p,"intake",/clients|inquiries/i);
  assert.equal(await p.getByText("Synthetic Browser Reviewer",{exact:true}).count(),0,"Reset must remove user-created fixtures");
- await openPrimary(p,"site",/Atty\. Rudeza Sheena A\. Calibugan/i);
+ await openPrimary(p,"site",/Atty\. Rudeza Sheena A\. Nomothea/i);
  assert.equal(await heading(p,"Attorney credentials").count(),0,"Reset must restore explicit credential opt-in to OFF");
  stage="mobile startup recovery";
  const recoveryContext = await browser.newContext({ viewport:{width:390,height:844}, isMobile:true, hasTouch:true });
@@ -392,7 +392,7 @@ try {
  const clientPage = await clientContext.newPage();
  await clientPage.route("**/assets/demo/worker.js*", route => route.fulfill({contentType:"application/javascript",body:"self.onmessage=()=>{};"}));
  await clientPage.goto(origin + "/");
- await pageHeading(clientPage,/Atty\. Rudeza Sheena A\. Calibugan/i).waitFor();
+ await pageHeading(clientPage,/Atty\. Rudeza Sheena A\. Nomothea/i).waitFor();
  await clientPage.locator('[data-act="surface"][data-id="client"]:visible').first().click();
  await pageHeading(clientPage,"Your matter updates").waitFor({timeout:5000});
  await clientPage.locator('html[data-client-connection="connecting"]').waitFor({timeout:5000});
@@ -401,7 +401,7 @@ try {
  await widthCheck(clientPage,"client connecting","mobile");
  await capture(clientPage,"mobile-client-connecting");
  await visible(clientPage.getByRole("link",{name:"Attorney profile",exact:true})).click({timeout:5000});
- await pageHeading(clientPage,/Atty\. Rudeza Sheena A\. Calibugan/i).waitFor({timeout:5000});
+ await pageHeading(clientPage,/Atty\. Rudeza Sheena A\. Nomothea/i).waitFor({timeout:5000});
  await clientPage.goto(origin + "/#client");
  await pageHeading(clientPage,"Your matter updates").waitFor({timeout:5000});
  await btn(clientPage,"Use temporary workspace").click({timeout:5000});
@@ -901,10 +901,10 @@ try {
  receipts.push({flow:"authenticated portal password-only sign-in, compact empty desk at 390px/320px, More focus restoration, empty routes, failed-load recovery, release, reload, revoke (mock transport); zero browser database worker requests",passed:true});
  receipts.push({flow:"mobile silent-worker and blocked-storage recovery",passed:true});
  assert.deepEqual(errors,[],"No browser console or page errors");
- console.log("Calibugan browser acceptance passed on desktop, iPad, and iPhone sizes, including the sample legal release workflow.");
+ console.log("Nomothea browser acceptance passed on desktop, iPad, and iPhone sizes, including the sample legal release workflow.");
 } catch(e) {
  await current?.screenshot({path:output+"/failure.png",animations:"disabled"}).catch(()=>{});
- console.error("Calibugan browser acceptance stage:",stage);
+ console.error("Nomothea browser acceptance stage:",stage);
  if(current)console.error("Visible state:",await current.evaluate(()=>({hash:location.hash,h1:[...document.querySelectorAll("h1")].filter(e=>e.getClientRects().length).map(e=>e.textContent),dialog:document.querySelector("dialog[open] h2")?.textContent,formStatus:document.querySelector("dialog[open] output")?.textContent})).catch(()=>null));
  throw e;
 } finally {
