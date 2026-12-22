@@ -3,7 +3,7 @@ import test from "node:test";
 import { clientPage, publicPage } from "../preview/ui/pages.js";
 
 test("landing links to real intake while preserving practice claims and reference isolation", () => {
-  const page = publicPage({mode:"firm", displayName:"Atty. Rudeza Sheena A. Calibugan",
+  const page = publicPage({mode:"firm", displayName:"Rullan-Borromeo Law",
     credentials:[{label:"Private number",value:"Do not display"}]});
   assert.match(page,/href="\/consultation\.html"/);
   assert.match(page,/An appointment or engagement requires separate confirmation/);
