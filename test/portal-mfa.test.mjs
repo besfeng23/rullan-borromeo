@@ -4,7 +4,7 @@ import { authService, readSession } from "../app/portal-session.mjs";
 import { createPortalService } from "../app/portal-service.mjs";
 import { seal, unseal } from "../app/common.mjs";
 
-const cfg = { origin: "https://calibugan.vercel.app", authUrl: "https://example.supabase.co",
+const cfg = { origin: "https://rullan-borromeo.vercel.app", authUrl: "https://example.supabase.co",
   authKey: "synthetic-publishable-key", encryption: Buffer.alloc(32, 3) };
 const actor = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa", otherActor = "bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
 const factorId = "cccccccc-cccc-4ccc-cccc-cccccccccccc", unrelatedId = "dddddddd-dddd-4ddd-dddd-dddddddddddd";
