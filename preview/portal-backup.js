@@ -152,7 +152,7 @@ export async function createRecoveryCopy({ scope, id: matterId, passphrase, requ
   const blob = new Blob(pieces, { type: "application/octet-stream" }); need(blob.size <= ARCHIVE_LIMIT);
   const reference = snapshot.case.file_ref.replace(/[^a-zA-Z0-9_-]/g, "_") || "matter";
   onProgress({ phase: "Recovery copy ready", done: snapshot.counts.fileBytes, total: snapshot.counts.fileBytes });
-  return { blob, name: `calibugan-${scope}-${reference}-${new Date(snapshot.exportedAt).toISOString().slice(0, 10)}.calibugan-backup`, counts: snapshot.counts };
+  return { blob, name: `rullan-borromeo-${scope}-${reference}-${new Date(snapshot.exportedAt).toISOString().slice(0, 10)}.rullan-borromeo-backup`, counts: snapshot.counts };
 }
 
 // Used by the isolated local verifier, never as a hosted import capability.
