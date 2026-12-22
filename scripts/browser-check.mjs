@@ -3,10 +3,10 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { chromium } from "playwright";
 
-const origin = process.env.CALIBUGAN_QA_ORIGIN || "http://127.0.0.1:4173";
-const executablePath = process.env.CALIBUGAN_CHROMIUM || undefined;
+const origin = process.env.RULLAN_BORROMEO_QA_ORIGIN || "http://127.0.0.1:4173";
+const executablePath = process.env.RULLAN_BORROMEO_CHROMIUM || undefined;
 const browser = await chromium.launch({ headless: true, executablePath });
-const output = process.env.CALIBUGAN_QA_OUTPUT || "screenshots";
+const output = process.env.RULLAN_BORROMEO_QA_OUTPUT || "screenshots";
 const errors = [];
 const receipts = [];
 const dimensions = [[1440,900,"mac"], [1024,768,"ipad"], [390,844,"iphone"]];
