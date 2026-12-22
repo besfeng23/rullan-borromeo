@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {authService,hasMfa,readSession} from "../app/portal-session.mjs";
 import {seal,unseal} from "../app/common.mjs";
-const cfg={origin:"https://calibugan.vercel.app",authUrl:"https://example.supabase.co",authKey:"test",encryption:Buffer.alloc(32,7)};
+const cfg={origin:"https://rullan-borromeo.vercel.app",authUrl:"https://example.supabase.co",authKey:"test",encryption:Buffer.alloc(32,7)};
 const uid="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
 const claims={iss:cfg.authUrl+"/auth/v1",sub:uid,aud:"authenticated",role:"authenticated",aal:"aal1",is_anonymous:false,exp:Math.floor(Date.now()/1000)+300};
 const bearer=c=>"test."+Buffer.from(JSON.stringify(c)).toString("base64url")+".test";
