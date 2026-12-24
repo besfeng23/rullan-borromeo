@@ -92,7 +92,7 @@ function snapshot(m) {
     { id: "1", release_id: releaseId, actor_id: ownerId, event: "release.approved", happened_at: at },
     { id: "2", release_id: releaseId, actor_id: ownerId, event: "release.revoked", happened_at: at },
   ] : [];
-  return validateRecoverySnapshot({ schemaVersion: 1, kind: "calibugan-matter-recovery", exportedAt: at, scope, ownerId,
+  return validateRecoverySnapshot({ schemaVersion: 1, kind: "nomothea-matter-recovery", exportedAt: at, scope, ownerId,
     case: clone(m.matter), work: [], entries: [], events: [], files, googleRefs: [], releases, releaseAudit,
     exclusions: ["authentication_and_permissions", "unfinished_uploads", "external_google_file_contents"],
     counts: { cases: 1, work: 0, entries: 0, events: 0, files: files.length, googleRefs: 0, releases: releases.length,
