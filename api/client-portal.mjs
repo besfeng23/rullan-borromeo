@@ -24,7 +24,7 @@ export default async function handler(req,res){
     const cfg=configuration(req);
     if(req.method==="GET"){
       // Verify that the deployed identity/data endpoint is reachable and refuses anonymous access.
-      const r=await providerJson(cfg.authUrl+"/rest/v1/rpc/calibugan_portal_enrolled",{
+      const r=await providerJson(cfg.authUrl+"/rest/v1/rpc/nomothea_portal_enrolled",{
         method:"POST",headers:{apikey:cfg.authKey,"Content-Type":"application/json"},body:"{}"
       });
       if(![401,403].includes(r.status))throw new Problem(503,"Portal authorization health check failed.");

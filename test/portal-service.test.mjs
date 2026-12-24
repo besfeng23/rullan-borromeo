@@ -10,7 +10,7 @@ const id="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
 function fixture({identity=user,enrolled=true,role="review_operator",name="Test",scope="review",clientAccess}={}){
  const calls=[];
  const auth={identify:async()=>{if(identity instanceof Error)throw identity;return identity;},action:async(_req,op)=>({cookie:"test=1; Secure",op})};
- const provider=async(url,opts)=>{const op=url.split("calibugan_portal_").at(-1);const args=JSON.parse(opts.body||"{}");calls.push({op,args});return {ok:true,status:200,data:op==="enrolled"?enrolled:op==="access"?[{scope,role,name,...(clientAccess===undefined?{}:{client_access:clientAccess})}]:op==="client"?[{kind:"update",body:"Approved"}]:["publish","publish_case","publish_file"].includes(op)?id:op==="revoke"?true:op==="document"?{name:"record.txt",mime:"text/plain",text:"Approved"}:op==="file"?{name:"record.pdf",mime:"application/pdf",base64:"JVBERi0xLjQKJUVPRgo="}:{recipients:[],releases:[]}};};
+ const provider=async(url,opts)=>{const op=url.split("nomothea_portal_").at(-1);const args=JSON.parse(opts.body||"{}");calls.push({op,args});return {ok:true,status:200,data:op==="enrolled"?enrolled:op==="access"?[{scope,role,name,...(clientAccess===undefined?{}:{client_access:clientAccess})}]:op==="client"?[{kind:"update",body:"Approved"}]:["publish","publish_case","publish_file"].includes(op)?id:op==="revoke"?true:op==="document"?{name:"record.txt",mime:"text/plain",text:"Approved"}:op==="file"?{name:"record.pdf",mime:"application/pdf",base64:"JVBERi0xLjQKJUVPRgo="}:{recipients:[],releases:[]}};};
  return {api:createPortalService(cfg,{auth,provider}).api,calls};
 }
 test("anonymous clients cannot access persistent records",async()=>{

@@ -3,7 +3,7 @@ export function createDemoTransport(env = globalThis, { startupMs = 45000, reque
   let worker = null, counter = 0, temporary = false, memoryKey = null, memoryExpiry = 0;
   const queue = new Map();
   const sessionName = new URLSearchParams(env.location?.search || "").get("workspace") === "reference"
-    ? "lp-calibugan-reference-v1" : "lp-demo-browser-v1";
+    ? "lp-nomothea-reference-v1" : "lp-demo-browser-v1";
   const failure = (message, code, status = 503) => Object.assign(new Error(message), { code, status });
   const now = () => Date.now();
 

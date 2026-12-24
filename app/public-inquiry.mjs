@@ -30,7 +30,7 @@ export function createPublicInquiry(cfg, {provider = providerJson, now = () => D
   requireThat(typeof cfg.inquiryKey === "string" && /^[A-Za-z0-9_-]{43}$/.test(cfg.inquiryKey),503,"The consultation service is temporarily unavailable.");
   const networkHash = ip => tag(cfg.inquiryKey, "network", ip);
   async function rpc(name,args) {
-    const response = await provider(cfg.authUrl + "/rest/v1/rpc/calibugan_public_inquiry_" + name, {
+    const response = await provider(cfg.authUrl + "/rest/v1/rpc/rullan_borromeo_public_inquiry_" + name, {
       method:"POST",headers:{apikey:cfg.authKey,"Content-Type":"application/json"},
       body:JSON.stringify({server_key:cfg.inquiryKey,...args}),
     });

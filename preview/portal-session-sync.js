@@ -1,6 +1,6 @@
 // Session notices contain no identity, credentials, records or account links.
 // BroadcastChannel reaches open tabs; storage events cover older browsers.
-const key = "calibugan:session-change:v1";
+const key = "nomothea:session-change:v1";
 export function createSessionSync({ invalidate, suspend, revalidate }, target = window) {
   const seen = new Set();
   let channel;

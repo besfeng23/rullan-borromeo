@@ -6,7 +6,7 @@ import { Problem, digest, unseal } from "../app/common.mjs";
 
 const cfg = { origin: "https://rullan-borromeo.vercel.app", authUrl: "https://example.supabase.co",
   authKey: "synthetic-publishable-key", encryption: Buffer.alloc(32, 7), emailReady: true };
-const flowName = "__Host-calibugan-auth-flow", proofName = "__Host-calibugan-auth-proof";
+const flowName = "__Host-nomothea-auth-flow", proofName = "__Host-nomothea-auth-proof";
 const id = "aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa", caseId = "bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
 const requestId = "cccccccc-cccc-4ccc-cccc-cccccccccccc", code = "dddddddd-dddd-4ddd-dddd-dddddddddddd";
 const token = "A".repeat(43), address = "recipient@example.test", secret = "Synthetic-pass-42!";
@@ -27,7 +27,7 @@ function fixture(options = {}) {
   const auth = {
     async identify(request) {
       calls.push({ type: "identify" });
-      if (!request.headers.get("cookie")?.includes("__Host-calibugan-portal=")) throw new Problem(401, "Sign in.");
+      if (!request.headers.get("cookie")?.includes("__Host-nomothea-portal=")) throw new Problem(401, "Sign in.");
       return identity("password-access");
     },
     async verifyAccess(access) {
@@ -43,12 +43,12 @@ function fixture(options = {}) {
     async action(request, op, b) {
       calls.push({ type: "signIn", op, email: b.email });
       if (options.signInFails || !b.password) throw new Problem(401, "Sign in failed.");
-      return { cookie: "__Host-calibugan-portal=normal-password-session; Path=/; HttpOnly; Secure; SameSite=Lax" };
+      return { cookie: "__Host-nomothea-portal=normal-password-session; Path=/; HttpOnly; Secure; SameSite=Lax" };
     },
   };
   const provider = async (url, init) => {
     const body = init.body ? JSON.parse(init.body) : null;
-    const name = url.includes("/rpc/") ? url.split("calibugan_portal_")[1] : null;
+    const name = url.includes("/rpc/") ? url.split("nomothea_portal_")[1] : null;
     calls.push({ type: name || "provider", url, method: init.method, body, headers: init.headers });
     if (name === "enrolled") return ok(options.enrolled !== false);
     if (name === "invitation_check") return options.inviteMissing ? { ok: false, status: 403, data: { code: "42501" } } : ok({ scope: "live", expiresAt: "synthetic-expiry" });
@@ -131,7 +131,7 @@ test("callback issues only a bounded password proof and exchanges each provider 
   assert.equal(proof.state, "set_password");
   assert.equal(proof.flow, "recovery");
   assert.equal(proof.email, address);
-  assert.ok(proof.cookie.filter(x => x.startsWith("__Host-calibugan-portal=")).every(x => x.includes("Max-Age=0")), "Email callback clears ordinary access rather than issuing a portal session");
+  assert.ok(proof.cookie.filter(x => x.startsWith("__Host-nomothea-portal=")).every(x => x.includes("Max-Age=0")), "Email callback clears ordinary access rather than issuing a portal session");
   const protectedProof = opened(proof.cookie, proofName);
   assert.equal(protectedProof.actor, id);
   assert.equal(protectedProof.access, "proof-access");
@@ -161,7 +161,7 @@ test("recovery consumes its proof before password mutation then uses normal pass
   assert.equal(done.state, "mfa_required");
   assert.deepEqual(done.account, { email: address });
   assert.equal(done.mfa.stage, "enroll");
-  assert.ok(done.cookie.some(x => x.startsWith("__Host-calibugan-portal=")));
+  assert.ok(done.cookie.some(x => x.startsWith("__Host-nomothea-portal=")));
   assert.equal(done.cookie.filter(x => x.includes("Max-Age=0")).length, 2);
   const claimAt = f.calls.findIndex(x => x.type === "finish_claim"), updateAt = f.calls.findIndex(x => x.method === "PUT"), signinAt = f.calls.findIndex(x => x.type === "signIn");
   assert.ok(claimAt < updateAt && updateAt < signinAt);
@@ -217,7 +217,7 @@ test("existing invited accounts use ordinary password sign-in even when email se
 });
 
 test("invitation creation is retry-safe, stores only a verifier and ignores caller-selected authority", async () => {
-  const f = fixture(strongIdentity), request = req(["__Host-calibugan-portal=synthetic"]);
+  const f = fixture(strongIdentity), request = req(["__Host-nomothea-portal=synthetic"]);
   const body = { op: "invitation.create", scope: "live", caseId, email: address, requestId, confirmed: true, role: "attorney", issuer: "ignored" };
   const first = (await f.service.api(request, body)).result, second = (await f.service.api(request, body)).result;
   assert.equal(first.url, second.url);
@@ -232,7 +232,7 @@ test("invitation creation is retry-safe, stores only a verifier and ignores call
 });
 
 test("profile save changes only own display metadata with provider readback", async () => {
-  const f = fixture(strongIdentity), request = req(["__Host-calibugan-portal=synthetic"]);
+  const f = fixture(strongIdentity), request = req(["__Host-nomothea-portal=synthetic"]);
   const result = await f.service.api(request, { op: "profile.save", displayName: "  Fictional New Name  ", email: "ignored@example.test", role: "attorney", scope: "live" });
   assert.deepEqual(result, { ok: true, account: { email: address, displayName: "Fictional New Name" } });
   assert.deepEqual(f.calls.find(x => x.method === "PUT").body, { data: { display_name: "Fictional New Name" } });
@@ -243,7 +243,7 @@ test("profile save changes only own display metadata with provider readback", as
 });
 
 test("AAL1 bootstrap cannot manage invitations or change account metadata", async () => {
-  const request = req(["__Host-calibugan-portal=synthetic"]);
+  const request = req(["__Host-nomothea-portal=synthetic"]);
   for (const options of [{}, { aal: "aal1", factors: strongIdentity.factors }, { aal: "aal2", factors: [] }]) {
     const f = fixture(options);
     for (const op of ["profile.save", "invitation.create", "invitation.list", "invitation.revoke"]) await assert.rejects(

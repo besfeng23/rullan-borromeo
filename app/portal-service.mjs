@@ -33,7 +33,7 @@ const centavos = v => {
 export function createPortalService(cfg, { auth = authService(cfg), provider = providerJson } = {}) {
   const onboarding=createPortalOnboarding(cfg,{auth,provider});
   async function rpc(user, name, args = {}) {
-    const result = await provider(cfg.authUrl + "/rest/v1/rpc/calibugan_portal_" + name, {
+    const result = await provider(cfg.authUrl + "/rest/v1/rpc/nomothea_portal_" + name, {
       method:"POST",
       headers:{apikey:cfg.authKey, Authorization:"Bearer "+user.access,"Content-Type":"application/json"},
       body:JSON.stringify(args)
