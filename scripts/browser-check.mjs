@@ -378,7 +378,7 @@ try {
  await blockedPage.addInitScript(() => {
    const get = Storage.prototype.getItem;
    Storage.prototype.getItem = function(k) {
-     if (k === "lp-demo-browser-v1" || k === "lp-calibugan-reference-v1") throw new DOMException("Blocked","SecurityError");
+     if (k === "lp-demo-browser-v1" || k === "lp-nomothea-reference-v1") throw new DOMException("Blocked","SecurityError");
      return get.call(this,k);
    };
  });
