@@ -41,7 +41,7 @@ export function validateRecoveryPassphrase(passphrase) {
 
 export function validateRecoverySnapshot(snapshot) {
   need(keys(snapshot, ["schemaVersion", "kind", "exportedAt", "scope", "ownerId", "case", ...collections, "exclusions", "counts"]));
-  need(snapshot.schemaVersion === 1 && snapshot.kind === "calibugan-matter-recovery" && date(snapshot.exportedAt));
+  need(snapshot.schemaVersion === 1 && snapshot.kind === "nomothea-matter-recovery" && date(snapshot.exportedAt));
   need(["review", "live"].includes(snapshot.scope) && id(snapshot.ownerId));
   need(JSON.stringify(snapshot.exclusions) === JSON.stringify(exclusions));
   need(encoder.encode(JSON.stringify(snapshot)).length <= METADATA_LIMIT);
@@ -125,7 +125,7 @@ export async function createRecoveryCopy({ scope, id: matterId, passphrase, requ
   const snapshot = validateRecoverySnapshot(response?.result);
   need(snapshot.scope === scope && snapshot.case.id === matterId);
   const salt = crypto.getRandomValues(new Uint8Array(16)), prefix = crypto.getRandomValues(new Uint8Array(8));
-  const header = encoder.encode(JSON.stringify({ format: "calibugan-encrypted-recovery", version: 1, kdf: "PBKDF2-SHA256", iterations: ITERATIONS, salt: base64(salt), noncePrefix: base64(prefix), records: recordsFor(snapshot) }));
+  const header = encoder.encode(JSON.stringify({ format: "nomothea-encrypted-recovery", version: 1, kdf: "PBKDF2-SHA256", iterations: ITERATIONS, salt: base64(salt), noncePrefix: base64(prefix), records: recordsFor(snapshot) }));
   onProgress({ phase: "Protecting recovery copy", done: 0, total: snapshot.counts.fileBytes });
   const key = await keyFor(passphrase, salt, "encrypt"); checkCancel(shouldCancel);
   const pieces = [MAGIC, uint32(header.length), header]; let record = 0, done = 0;
@@ -169,7 +169,7 @@ export async function openRecoveryCopy({ blob, passphrase, onProgress = () => {}
   const header = await take(headerLength); let settings;
   try { settings = JSON.parse(decoder.decode(header)); } catch { throw invalid(); }
   need(keys(settings, ["format", "version", "kdf", "iterations", "salt", "noncePrefix", "records"]));
-  need(settings.format === "calibugan-encrypted-recovery" && settings.version === 1 && settings.kdf === "PBKDF2-SHA256" && settings.iterations === ITERATIONS);
+  need(settings.format === "nomothea-encrypted-recovery" && settings.version === 1 && settings.kdf === "PBKDF2-SHA256" && settings.iterations === ITERATIONS);
   need(Number.isSafeInteger(settings.records) && settings.records > 0 && settings.records <= 4096);
   const salt = unbase64(settings.salt, 16), prefix = unbase64(settings.noncePrefix, 8), key = await keyFor(passphrase, salt, "decrypt"); let record = 0;
   async function decrypt(maximum, exact) {

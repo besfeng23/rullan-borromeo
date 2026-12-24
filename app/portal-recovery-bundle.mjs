@@ -17,7 +17,7 @@ export async function recoveryExport(body, { membership, rpc }) {
     403, "Only the matter's attorney can create a recovery copy.");
   const target = uuid(body.id);
   const result = await rpc("export_matter", { s: membership.scope, target });
-  requireThat(result?.schemaVersion === 1 && result.kind === "calibugan-matter-recovery" &&
+  requireThat(result?.schemaVersion === 1 && result.kind === "nomothea-matter-recovery" &&
     result.scope === membership.scope && result.case?.id === target &&
     result.case.owner_id === result.ownerId,
     503, "The complete recovery copy could not be prepared. Please try again.");

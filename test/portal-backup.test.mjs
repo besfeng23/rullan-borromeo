@@ -10,7 +10,7 @@ const bytes = Buffer.from("%PDF-1.7\nSynthetic confidential original\n%%EOF\n");
 const sha256 = createHash("sha256").update(bytes).digest("hex");
 function fixture() {
   const snapshot = {
-    schemaVersion: 1, kind: "calibugan-matter-recovery", exportedAt: at, scope: "live", ownerId: owner,
+    schemaVersion: 1, kind: "nomothea-matter-recovery", exportedAt: at, scope: "live", ownerId: owner,
     case: { id: caseId, scope: "live", owner_id: owner, recipient_id: null, file_ref: "SYNTHETIC-1", title: "Private synthetic title", category: "Synthetic", parties: "Fictional parties", summary: "Private synthetic narrative", stage: "pending_conflict", conflict_reason: null, engagement_reason: null, created_at: at, updated_at: at },
     work: [], entries: [], events: [], googleRefs: [], releases: [], releaseAudit: [],
     files: [{ id: fileId, scope: "live", owner_id: owner, case_id: caseId, name: "synthetic.pdf", mime: "application/pdf", bytes: bytes.length, sha256, storage: "inline", created_at: at }],

@@ -101,8 +101,8 @@ test("password sessions remain bound to the exact alias and use secure host-only
     let data;
     if (url.endsWith("/token?grant_type=password")) data = { access_token: access, expires_in: 3600 };
     else if (url.endsWith("/user")) data = { id: uid, email: "approved@example.test", email_confirmed_at: "2026-01-01", is_anonymous: false };
-    else if (url.endsWith("calibugan_portal_enrolled")) data = true;
-    else if (url.endsWith("calibugan_portal_access")) data = [{ scope: "review", role: "review_operator", name: "Approved" }];
+    else if (url.endsWith("nomothea_portal_enrolled")) data = true;
+    else if (url.endsWith("nomothea_portal_access")) data = [{ scope: "review", role: "review_operator", name: "Approved" }];
     else throw new Error("Unexpected provider call: " + url);
     return Response.json(data);
   };
@@ -113,13 +113,13 @@ test("password sessions remain bound to the exact alias and use secure host-only
       const cookies = signed.headers["Set-Cookie"];
       assert.equal(cookies.length, 3, "Password sign-in replaces the ordinary session and clears both verification cookies");
       const cookie = cookies[0];
-      assert.match(cookie, /^__Host-calibugan-portal=/);
+      assert.match(cookie, /^__Host-nomothea-portal=/);
       for (const value of cookies) {
         assert.match(value, /; Path=\/; HttpOnly; Secure; SameSite=Lax;/);
         assert.doesNotMatch(value, /Domain=/i);
       }
-      assert.match(cookies[1], /^__Host-calibugan-auth-flow=;.*Max-Age=0$/);
-      assert.match(cookies[2], /^__Host-calibugan-auth-proof=;.*Max-Age=0$/);
+      assert.match(cookies[1], /^__Host-nomothea-auth-flow=;.*Max-Age=0$/);
+      assert.match(cookies[2], /^__Host-nomothea-auth-proof=;.*Max-Age=0$/);
       const headers = { cookie: cookie.split(";")[0] };
       const sameHost = await request(production, { headers });
       assert.equal(sameHost.statusCode, 200);

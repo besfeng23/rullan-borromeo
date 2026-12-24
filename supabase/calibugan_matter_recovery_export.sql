@@ -21,7 +21,7 @@ BEGIN
   RAISE EXCEPTION 'Recovery file allowance exceeded' USING ERRCODE='PRB02';
  END IF;
  SELECT jsonb_build_object(
-  'schemaVersion',1,'kind','calibugan-matter-recovery','exportedAt',statement_timestamp(),
+  'schemaVersion',1,'kind','nomothea-matter-recovery','exportedAt',statement_timestamp(),
   'scope',s,'ownerId',actor,
   'case',(SELECT to_jsonb(c) FROM calibugan_portal.office_cases c
     WHERE c.id=target AND c.scope=s AND c.owner_id=actor),

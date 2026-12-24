@@ -6,7 +6,7 @@ const cfg={origin:"https://rullan-borromeo.vercel.app",authUrl:"https://example.
 const uid="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa";
 const claims={iss:cfg.authUrl+"/auth/v1",sub:uid,aud:"authenticated",role:"authenticated",aal:"aal1",is_anonymous:false,exp:Math.floor(Date.now()/1000)+300};
 const bearer=c=>"test."+Buffer.from(JSON.stringify(c)).toString("base64url")+".test";
-const req=c=>new Request(cfg.origin,{headers:{cookie:"__Host-calibugan-portal="+seal(cfg.encryption,{access:bearer(c),exp:Date.now()+300000},cfg.origin)}});
+const req=c=>new Request(cfg.origin,{headers:{cookie:"__Host-nomothea-portal="+seal(cfg.encryption,{access:bearer(c),exp:Date.now()+300000},cfg.origin)}});
 const provider=async()=>({ok:true,data:{id:uid,email:"approved@example.test",email_confirmed_at:"2026-01-01",is_anonymous:false,factors:[{status:"verified",factor_type:"totp",id:"bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb"}]}});
 test("provider-backed password identity is usable only for MFA bootstrap until AAL2",async()=>{
  const a=authService(cfg,provider);

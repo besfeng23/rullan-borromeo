@@ -7,8 +7,8 @@ export const onboardingOperations = new Set([
   "invitation.start", "invitation.finish", "auth.callback", "auth.flow",
   "auth.recovery.request", "auth.recovery.finish", "auth.proof.mfa.verify", "profile.save",
 ]);
-const flowName = "__Host-calibugan-auth-flow";
-const proofName = "__Host-calibugan-auth-proof";
+const flowName = "__Host-nomothea-auth-flow";
+const proofName = "__Host-nomothea-auth-proof";
 const cookie = (name, contents, seconds) => `${name}=${contents}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${seconds}`;
 export const clearOnboardingCookies = () => [cookie(flowName, "", 0), cookie(proofName, "", 0)];
 const read = (req, name) => String(req.headers.get("cookie") || "").split(";").map(x => x.trim()).find(x => x.startsWith(name + "="))?.slice(name.length + 1);
@@ -51,7 +51,7 @@ export function createPortalOnboarding(cfg, { auth = authService(cfg), provider 
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
   async function rpc(name, args, user) {
-    const result = await provider(cfg.authUrl + "/rest/v1/rpc/calibugan_portal_" + name, {
+    const result = await provider(cfg.authUrl + "/rest/v1/rpc/nomothea_portal_" + name, {
       method: "POST", headers: { apikey: cfg.authKey, "Content-Type": "application/json", ...(user ? { Authorization: "Bearer " + user.access } : {}) },
       body: JSON.stringify(args),
     });
@@ -217,7 +217,7 @@ export function createPortalOnboarding(cfg, { auth = authService(cfg), provider 
         requireThat(b.confirmed === true, 400, "Approve this recipient invitation.");
         // Domain-separated HMAC makes an exact create retry return the same
         // invitation without storing its bearer token in the database.
-        const raw = createHmac("sha256", cfg.encryption).update(JSON.stringify(["calibugan-client-invitation-v1", user.actor, workspace, caseId, address, request])).digest("base64url");
+        const raw = createHmac("sha256", cfg.encryption).update(JSON.stringify(["nomothea-client-invitation-v1", user.actor, workspace, caseId, address, request])).digest("base64url");
         const result = await rpc("invitation_create", { s: workspace, matter: caseId, address, v: digest(raw), request, confirmed: true }, user);
         return { result: { ...result, url: cfg.origin + "/portal.html#activate/" + raw } };
       }

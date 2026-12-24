@@ -1387,7 +1387,7 @@
 }
 
 /* Public-facing surfaces, deliberately scoped away from the attorney workspace. */
-.calibugan-landing {
+.nomothea-landing {
   --land-paper: #f7f5ef;
   --land-ink: #172639;
   --land-rule: #d9d4c8;
@@ -1469,7 +1469,7 @@
 }
 .landing-footer span, .client-footer span { font-size: 12px; color: #4e5964; }
 .landing-footer .sample-control, .client-footer .sample-control { min-height: 44px; }
-.calibugan-landing main > .landing-frame > .group:last-child { margin-bottom: 36px; }
+.nomothea-landing main > .landing-frame > .group:last-child { margin-bottom: 36px; }
 @media (max-width: 870px) {
   .landing-top { min-height: 72px; }
   .landing-hero h1 { font-size: clamp(43px, 7vw, 68px); }

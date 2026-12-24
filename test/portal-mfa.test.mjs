@@ -14,7 +14,7 @@ const uri = "otpauth://totp/Rullan-Borromeo%20Law:synthetic%40example.test?secre
 const ok = data => ({ ok: true, status: 200, data });
 const failed = (status, error_code) => ({ ok: false, status, data: { error_code, message: "synthetic provider diagnostic" } });
 const existing = () => ({ id: factorId, factor_type: "totp", status: "verified", friendly_name: "Existing phone authenticator" });
-const proofName = "__Host-calibugan-auth-proof";
+const proofName = "__Host-nomothea-auth-proof";
 const proofFor = f => {
   const saved = unseal(cfg.encryption, readSession(f.cookie()), cfg.origin);
   const data = { kind: "recovery", actor, email: "approved@example.test", access: saved.access,
@@ -49,9 +49,9 @@ function fixture(options = {}) {
       return ok({ id: claims.sub, email: claims.sub === actor ? "approved@example.test" : "other@example.test",
         email_confirmed_at: "2026-01-01", is_anonymous: false, user_metadata: { display_name: "Approved Person" }, factors });
     }
-    if (path.endsWith("calibugan_portal_enrolled")) return ok(options.approved !== false);
-    if (path.endsWith("calibugan_portal_access")) return ok([{ scope: "review", role: "review_operator", name: "Approved Person" }]);
-    if (path.endsWith("calibugan_portal_client")) return ok([{ kind: "update", body: "Synthetic approved update" }]);
+    if (path.endsWith("nomothea_portal_enrolled")) return ok(options.approved !== false);
+    if (path.endsWith("nomothea_portal_access")) return ok([{ scope: "review", role: "review_operator", name: "Approved Person" }]);
+    if (path.endsWith("nomothea_portal_client")) return ok([{ kind: "update", body: "Synthetic approved update" }]);
     if (path.endsWith("/logout")) {
       if (options.logoutFails) throw new Error("synthetic provider diagnostic");
       sessions.delete(claims.session_id);
@@ -90,7 +90,7 @@ function fixture(options = {}) {
   const send = async (op, body = {}) => {
     const response = await service.api(request(), { op, ...body });
     for (const value of Array.isArray(response.cookie) ? response.cookie : response.cookie ? [response.cookie] : [])
-      if (value.startsWith("__Host-calibugan-portal=")) cookie = value.includes("Max-Age=0") ? "" : value.split(";")[0];
+      if (value.startsWith("__Host-nomothea-portal=")) cookie = value.includes("Max-Age=0") ? "" : value.split(";")[0];
     return response;
   };
   return { auth, service, calls, send, request, mint, provider,
@@ -160,9 +160,9 @@ test("provider-sized SVG enrollment is accepted while QR responses remain bounde
 test("legacy pending authenticator names remain reconcilable after the firm rebrand", async () => {
   const sessionId = "eeeeeeee-eeee-4eee-aeee-000000000001";
   const digest = createHmac("sha256", cfg.encryption).update(JSON.stringify([
-    "calibugan-totp-setup-v1", cfg.origin, actor, sessionId,
+    "nomothea-totp-setup-v1", cfg.origin, actor, sessionId,
   ])).digest("hex").slice(0, 24);
-  for (const legacy of ["Nomothea authenticator ", "Calibugan authenticator "]) {
+  for (const legacy of ["Nomothea authenticator "]) {
     const pending = { id: factorId, factor_type: "totp", status: "unverified", friendly_name: legacy + digest + ".1" };
     const f = fixture({ factors: [pending] });
     await f.signIn();
@@ -339,7 +339,7 @@ test("provider proof MFA elevates only its sealed proof and never authorizes pri
   assert.equal(verified.returnTo, "office");
   assert.equal(verified.cookie.length, 1);
   assert.ok(verified.cookie[0].startsWith(proofName + "="));
-  assert.ok(!verified.cookie[0].startsWith("__Host-calibugan-portal="));
+  assert.ok(!verified.cookie[0].startsWith("__Host-nomothea-portal="));
   const raw = verified.cookie[0].split(";")[0].slice(proofName.length + 1);
   const elevated = unseal(cfg.encryption, raw, proofName + ":" + cfg.origin);
   assert.equal(elevated.exp, proof.data.exp);
@@ -351,7 +351,7 @@ test("provider proof MFA elevates only its sealed proof and never authorizes pri
   assert.deepEqual(await f.service.api(proofOnly, { op: "state" }), { state: "signed_out" });
   for (const op of ["client", "office", "document"]) await assert.rejects(
     f.service.api(proofOnly, { op, scope: "review", id: factorId }), e => e.status === 401);
-  assert.equal(f.calls.some(x => x.path.endsWith("calibugan_portal_access")), false);
+  assert.equal(f.calls.some(x => x.path.endsWith("nomothea_portal_access")), false);
   assert.deepEqual(f.factors(), [existing()]);
 });
 

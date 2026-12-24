@@ -1111,7 +1111,7 @@ export function publicPage(profile = {}, {reference = false} = {}) {
       <main id="content" tabindex="-1">
         <section class="counsel-hero counsel-wrap" aria-labelledby="landing-title">
           <div class="counsel-intro">
-            <p class="counsel-eyebrow"><span></span> INDEPENDENT COUNSEL / TAGBILARAN CITY</p>
+            <p class="counsel-eyebrow"><span></span> INDEPENDENT COUNSEL / QUEZON CITY</p>
             <h1 id="landing-title">Rullan-Borromeo <span>Law</span></h1>
             <p class="counsel-profession">Member of the Philippine Bar${approvedFirm ? " · " + esc(approvedFirm) : ""}</p>
             <div class="counsel-intro-rule"></div>
@@ -1127,7 +1127,7 @@ export function publicPage(profile = {}, {reference = false} = {}) {
               <a ${reference ? 'href="/#client" data-act="surface" data-id="client"' : 'href="/portal.html#client"'}><span class="counsel-entry-number">02</span><span><strong>Existing client</strong><small>Review released case updates</small></span>${icon("chevron")}</a>
               <a ${reference ? 'href="/#today" data-act="surface" data-id="today"' : 'href="/portal.html#office"'}><span class="counsel-entry-number">03</span><span><strong>Attorney workspace</strong><small>Matters, docket and office records</small></span>${icon("chevron")}</a>
             </div>
-            <p class="counsel-entry-foot">TAGBILARAN CITY <span></span> BOHOL, PHILIPPINES</p>
+            <p class="counsel-entry-foot">QUEZON CITY <span></span> PHILIPPINES</p>
           </aside>
         </section>
         <section class="counsel-process" id="intake-process" tabindex="-1" aria-labelledby="landing-process-title">
@@ -1142,7 +1142,7 @@ export function publicPage(profile = {}, {reference = false} = {}) {
         </section>
         ${credentials.length ? `<div class="counsel-wrap counsel-credentials">${group("Attorney credentials", '<dl class="facts">' + credentials.map(x => "<div><dt>"+esc(x.label)+"</dt><dd>"+esc(x.value)+"</dd></div>").join("") + "</dl>")}</div>` : ""}
       </main>
-      <footer class="counsel-footer"><div class="counsel-wrap"><div><strong>NOMOTHEA.</strong><p>Tagbilaran City, Bohol, Philippines</p></div><div class="counsel-footer-access">${accessLink("Client portal", "client")} ${accessLink("Attorney workspace", "today")}</div></div></footer>
+      <footer class="counsel-footer"><div class="counsel-wrap"><div><strong>NOMOTHEA.</strong><p>Quezon City, Philippines</p></div><div class="counsel-footer-access">${accessLink("Client portal", "client")} ${accessLink("Attorney workspace", "today")}</div></div></footer>
     </div>`;
 }
 

@@ -8,7 +8,7 @@ import {
   Problem,
   uuid,
 } from "./common.mjs";
-const cookie = "__Host-calibugan-portal";
+const cookie = "__Host-nomothea-portal";
 const reference = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
 const publicProblem = (status, publicCode, message) =>
   Object.assign(new Problem(status, message), { publicCode });
@@ -23,7 +23,7 @@ export function mfaState(user) {
   const factors = verifiedTotp(user);
   return { state: "mfa_required", account: { email: user.email }, mfa: {
     stage: factors.length ? "challenge" : "enroll",
-    factors: factors.map(f => ({ id: f.id, friendlyName: (f.friendly_name?.startsWith("Rullan-Borromeo Law authenticator ") || f.friendly_name?.startsWith("Nomothea authenticator ") || f.friendly_name?.startsWith("Calibugan authenticator "))
+    factors: factors.map(f => ({ id: f.id, friendlyName: (f.friendly_name?.startsWith("Rullan-Borromeo Law authenticator ") || f.friendly_name?.startsWith("Nomothea authenticator "))
       ? "Rullan-Borromeo Law authenticator" : f.friendly_name || "Authenticator" })),
     ...(!factors.length && user.pendingFactorId ? { pendingFactorId: user.pendingFactorId } : {}),
   } };
@@ -73,7 +73,7 @@ export function authService(cfg, provider = providerJson) {
   // requires explicit fresh setup; no factor is deleted by this application.
   const enrollmentPrefix = user => user.sessionId ? "Rullan-Borromeo Law authenticator " +
     createHmac("sha256", cfg.encryption).update(JSON.stringify([
-      "calibugan-totp-setup-v1", cfg.origin, user.actor, user.sessionId,
+      "nomothea-totp-setup-v1", cfg.origin, user.actor, user.sessionId,
     ])).digest("hex").slice(0, 24) + "." : null;
   const pendingFactors = user => {
     const current = enrollmentPrefix(user);
@@ -81,7 +81,6 @@ export function authService(cfg, provider = providerJson) {
     const prefixes = [
       current,
       current.replace("Rullan-Borromeo Law authenticator ", "Nomothea authenticator "),
-      current.replace("Rullan-Borromeo Law authenticator ", "Calibugan authenticator "),
     ];
     return user.factors.filter(f => {
       const prefix = prefixes.find(value => f.friendly_name.startsWith(value));
