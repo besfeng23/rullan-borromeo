@@ -6,6 +6,7 @@ import {accountPage,recoveryRequestPage,invitationPage,emailPendingPage,password
 import {createRecoveryCopy} from "/portal-backup.js?v=24";
 import {createSessionSync} from "/portal-session-sync.js?v=25";
 import {mfaPage,mfaCode,normalizeMfaEnrollment} from "/portal-mfa.js?v=26";
+import {renderOperationsHub,renderClientProgressPanels} from "/portal-ops-hub.js?v=27";
 const el=id=>document.getElementById(id);
 const content=el("portal-content");
 const escape=v=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
@@ -53,7 +54,7 @@ function consumeInvitationLink(){
   url.hash="activate";history.replaceState(null,"",url);
   return true;
 }
-const view=()=>{const v=location.hash.slice(1).split("/")[0];return officeRoutes.has(v)||v==="manage"||v==="account"||accessRoutes.has(v)?v:"client";};
+const view=()=>{const v=location.hash.slice(1).split("/")[0];return officeRoutes.has(v)||v==="manage"||v==="operations"||v==="account"||accessRoutes.has(v)?v:"client";};
 const selected=()=>location.hash.split("/")[1]||"";
 const recoveryReturnTo=()=>{
   const explicit=selected();
@@ -61,13 +62,16 @@ const recoveryReturnTo=()=>{
   if(accessFlow.flow==="recovery"&&accessFlow.returnTo)return accessFlow.returnTo==="office"?"office":"client";
   return explicit==="office"?"office":"client";
 };
-const author=()=>["attorney","review_operator"].includes(role);
+const author=()=>["managing_partner","admin","attorney","review_operator"].includes(role);
+const staff=()=>["managing_partner","admin","attorney","associate","paralegal","coordinator","review_operator"].includes(role);
 const membership=()=>state?.memberships?.find(m=>m.scope===scope);
 const recipient=()=>recipientAccess(membership());
 function normalizeRoute(){
   let dest=view();
-  if((officeRoutes.has(dest)||dest==="manage")&&!author())dest="client";
+  if(dest==="operations"&&!staff())dest="client";
+  if((officeRoutes.has(dest)||dest==="manage")&&!author())dest=staff()?"operations":"client";
   if(dest==="client"&&!recipient()&&author())dest="office";
+  if(dest==="client"&&!recipient()&&!author()&&staff())dest="operations";
   if(dest!==view())history.replaceState(null,"","#"+dest);
 }
 function closeOffice(){
@@ -135,17 +139,17 @@ navDialog.addEventListener("click",e=>{
 });
 desktopNav.addEventListener("change",()=>{closePracticeNav();syncPracticeNav();});
 function nav(){
-  const route=view(),ready=state?.state==="ready"&&!accessRoutes.has(route),isAuthor=ready&&author(),clientView=route==="client"||route==="account"&&!isAuthor;
+  const route=view(),ready=state?.state==="ready"&&!accessRoutes.has(route),isAuthor=ready&&author(),isStaff=ready&&staff(),clientView=route==="client"||(route==="account"&&!isStaff);
   document.documentElement.dataset.portalAccess=ready?"private":"public";
   document.documentElement.dataset.portalView=clientView?"client":"office";
-  document.title=(ready?(route==="account"?"Account details":clientView?"Your matter updates":route==="manage"?"Client releases":officeTitles[route]||"Private practice"):"Private practice")+" · Rullan-Borromeo Law";
+  document.title=(ready?(route==="account"?"Account details":route==="operations"?"Operations hub":clientView?"Your matter updates":route==="manage"?"Client releases":officeTitles[route]||"Private practice"):"Private practice")+" · Rullan-Borromeo Law";
   el("logout").hidden=!ready;
   navTrigger.hidden=!ready;
   el("mobile-practice-nav").hidden=!isAuthor||clientView;
   el("public-profile-link").hidden=ready;
   el("portal-context").hidden=!ready;
   el("portal-context").textContent=clientView?"Client portal":"Attorney workspace";
-  el("practice-office-group").hidden=!isAuthor||clientView;
+  el("practice-office-group").hidden=!isStaff||clientView;
   el("practice-review-group").hidden=true;
   el("practice-client-group").hidden=!ready||!recipient()||clientView;
   el("practice-scope").hidden=!ready||scope!=="review";
@@ -368,7 +372,13 @@ async function records(token=++epoch){
   if(state?.state!=="ready")return;
   const route=view(),managing=route==="manage",isOffice=officeRoutes.has(route);
   nav();
-  if(route==="account"){officeData=null;content.innerHTML=accountPage(state.account,author()?"office":"client");return;}
+  if(route==="account"){officeData=null;content.innerHTML=accountPage(state.account,author()?"office":staff()?"operations":"client");return;}
+  if(route==="operations"){
+    officeData=null;
+    content.innerHTML=intro("OPERATIONS HUB","Paralegal, Workstreams & DMS","Agency workflows, field logs, 9-tab folders, client update drafts, reconciliation, and AI assist.")+notice()+'<div id="ops-hub-mount"></div><output id="portal-message" role="status"></output>';
+    renderOperationsHub(el("ops-hub-mount"),{scope,membership:membership(),apiCall:(op,body={})=>request(op,body),onNotify:msg=>{const out=el("portal-message");if(out)out.textContent=msg;}});
+    return;
+  }
   if(accessRoutes.has(route)){await loadAccessFlow(token);return;}
   content.innerHTML=intro("",isOffice?officeTitles[route]:managing?"Client releases":"Your matter updates","")+notice()+'<div class="records-loading" role="status"><span class="loading-line"></span><span class="loading-line short"></span><p>Retrieving your records…</p></div>';
   if(isOffice){
@@ -402,7 +412,9 @@ function renderClient(){
     (next?'<section class="next-date"><div><p class="eyebrow">NEXT CONFIRMED DATE</p><h2>'+escape(fmtDate(next.date))+'</h2><p class="next-date-matter">'+escape(next.matterLabel)+'</p></div><div><h3>'+escape(next.title)+'</h3><p>'+escape(next.body)+'</p></div></section>':"")+
     '<section class="client-records"><div class="section-head"><div><p class="eyebrow">FROM YOUR COUNSEL</p><h2>Shared with you</h2></div><span class="record-count">'+rows.length+' '+(rows.length===1?'record':'records')+'</span></div>'+
     (rows.length?'<div class="client-filters" aria-label="Filter released records">'+tab("all","All records",rows.filter(x=>x!==next).length)+tab("updates","Updates",updates.length)+tab("documents","Documents",documents.length)+'</div>':"")+
-    '<div class="release-list">'+(list.length?list.map(item).join(""):'<div class="client-empty"><span class="empty-rule" aria-hidden="true"></span><h3>'+(!rows.length?'No updates shared yet.':clientFilter==='all'?'Everything shared is above.':clientFilter==='documents'?'No documents have been released.':'No updates in this view.')+'</h3><p>'+(!rows.length?'Your approved updates, dates, and documents will appear here when counsel shares them.':clientFilter==='all'?'Any further updates and documents will appear here when counsel releases them.':'Choose All records to see the other records shared with you.')+'</p></div>')+'</div></section><p class="client-privacy">Only records approved for your account appear here.</p><output id="portal-message" role="status"></output>';
+    '<div class="release-list">'+(list.length?list.map(item).join(""):'<div class="client-empty"><span class="empty-rule" aria-hidden="true"></span><h3>'+(!rows.length?'No updates shared yet.':clientFilter==='all'?'Everything shared is above.':clientFilter==='documents'?'No documents have been released.':'No updates in this view.')+'</h3><p>'+(!rows.length?'Your approved updates, dates, and documents will appear here when counsel shares them.':clientFilter==='all'?'Any further updates and documents will appear here when counsel releases them.':'Choose All records to see the other records shared with you.')+'</p></div>')+'</div></section><div id="client-progress-panels"></div><p class="client-privacy">Only records approved for your account appear here.</p><output id="portal-message" role="status"></output>';
+  const panelsMount=el("client-progress-panels");
+  if(panelsMount){renderClientProgressPanels(panelsMount,{scope,apiCall:(op,body={})=>request(op,body)}).catch(()=>{});}
 }
 
 function manage(data){

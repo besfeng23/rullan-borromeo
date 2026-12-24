@@ -1,11 +1,15 @@
 import { authService, hasMfa, mfaState, requireMfa, signInState } from "./portal-session.mjs";
-import { DOCUMENT_OPERATIONS,documentAction,documentError,isChunkedDocument } from "./portal-documents.mjs";
-import { onboardingOperations,createPortalOnboarding,clearOnboardingCookies } from "./portal-onboarding.mjs";
-import { recoveryExport,recoveryError } from "./portal-recovery-bundle.mjs";
+import { DOCUMENT_OPERATIONS, documentAction, documentError, isChunkedDocument } from "./portal-documents.mjs";
+import { onboardingOperations, createPortalOnboarding, clearOnboardingCookies } from "./portal-onboarding.mjs";
+import { recoveryExport, recoveryError } from "./portal-recovery-bundle.mjs";
+import { OPERATIONS_ACTIONS, operationsAction } from "./portal-operations.mjs";
+import { DMS_OPERATIONS, dmsAction } from "./portal-dms.mjs";
+import { SHEETS_OPERATIONS, sheetsAction } from "./sheets-reconcile.mjs";
+import { AI_OPERATIONS, aiAssistAction } from "./ai-assist.mjs";
 import { googleReference } from "../preview/ui/google-links.js";
 import { Problem, requireThat, providerJson, value, uuid } from "./common.mjs";
 
-const authorRoles = new Set(["review_operator", "attorney"]);
+const authorRoles = new Set(["review_operator", "managing_partner", "admin", "attorney"]);
 const allowedKinds = ["update","milestone","fee","document"];
 const empty = () => ({ state:"signed_out" });
 const maxFileBytes=2097152;
@@ -32,17 +36,22 @@ const centavos = v => {
 };
 export function createPortalService(cfg, { auth = authService(cfg), provider = providerJson } = {}) {
   const onboarding=createPortalOnboarding(cfg,{auth,provider});
-  async function rpc(user, name, args = {}) {
-    const result = await provider(cfg.authUrl + "/rest/v1/rpc/nomothea_portal_" + name, {
+  async function callRpc(user, fullRpcName, args = {}) {
+    const result = await provider(cfg.authUrl + "/rest/v1/rpc/" + fullRpcName, {
       method:"POST",
       headers:{apikey:cfg.authKey, Authorization:"Bearer "+user.access,"Content-Type":"application/json"},
       body:JSON.stringify(args)
     });
     if(!result.ok){const issue=documentError(result.data?.code)||recoveryError(result.data?.code);if(issue)throw issue;}
     const conflict=["23505","40001"].includes(result.data?.code);
-    requireThat(result.ok,conflict?409:[401,403].includes(result.status)?403:result.status===400?400:503,
-      conflict?"The record changed or already exists. Refresh before continuing.":[401,403].includes(result.status)?"This account is not permitted to access those records.":result.status===400?"The record did not pass validation.":"The records service is unavailable.");
+    const forbidden=[401,403].includes(result.status)||result.data?.code==="42501";
+    const badReq=result.status===400||result.data?.code==="22023";
+    requireThat(result.ok,conflict?409:forbidden?403:badReq?400:503,
+      conflict?"The record changed or already exists. Refresh before continuing.":forbidden?(result.data?.message||"This account is not permitted to access those records."):badReq?(result.data?.message||"The record did not pass validation."):"The records service is unavailable.");
     return result.data;
+  }
+  async function rpc(user, name, args = {}) {
+    return callRpc(user, "nomothea_portal_" + name, args);
   }
   async function enrolled(user) {
     requireThat(await rpc(user,"enrolled")===true,403,"This account has not been approved for Rullan-Borromeo Law.");
@@ -98,14 +107,20 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
       requireMfa(await identity(signed));
       return {state:"signed_in",cookie:[result.cookie,...clearOnboardingCookies()]};
     }
-    requireThat(DOCUMENT_OPERATIONS.has(op)||["client","author","publish","revoke","document","office","office.action","office.detail","office.search","office.file","office.resource","office.export"].includes(op),404,"Unknown portal action.");
+    const isExtendedOp = OPERATIONS_ACTIONS.has(op) || DMS_OPERATIONS.has(op) || SHEETS_OPERATIONS.has(op) || AI_OPERATIONS.has(op);
+    requireThat(isExtendedOp||DOCUMENT_OPERATIONS.has(op)||["client","author","publish","revoke","document","office","office.action","office.detail","office.search","office.file","office.resource","office.export"].includes(op),404,"Unknown portal action.");
     requireThat(["review","live"].includes(b.scope),400,"Select a practice.");
     const {user,membership}=await scoped(req,b.scope);
+    const rawRpc=(fullName,args)=>callRpc(user,fullName,args);
+    if(OPERATIONS_ACTIONS.has(op))return {result:await operationsAction(op,b,{membership,rawRpc})};
+    if(DMS_OPERATIONS.has(op))return {result:await dmsAction(op,b,{membership,rawRpc})};
+    if(SHEETS_OPERATIONS.has(op))return {result:await sheetsAction(op,b,{membership,rawRpc})};
+    if(AI_OPERATIONS.has(op))return {result:await aiAssistAction(op,b,{membership,rawRpc})};
     if(DOCUMENT_OPERATIONS.has(op))return {result:await documentAction(op,b,{membership,rpc:(name,args)=>rpc(user,name,args)})};
     if(op==="office.export")return {result:await recoveryExport(b,{membership,rpc:(name,args)=>rpc(user,name,args)})};
     if(op==="client"||op==="document"){
       const ownClientAccess=["client","review_operator"].includes(membership.role)||
-        (membership.scope==="live"&&membership.role==="attorney"&&membership.client_access===true);
+        (membership.scope==="live"&&authorRoles.has(membership.role)&&membership.client_access===true);
       requireThat(ownClientAccess,403,"This account has no recipient access.");
       const result=await rpc(user,op,{s:b.scope,...(op==="document"?{release:uuid(b.id)}:{})});
       if(op==="document")requireThat(validDocument(result),404,"The document is unavailable or has been revoked.");
