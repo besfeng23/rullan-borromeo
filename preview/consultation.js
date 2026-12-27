@@ -1,7 +1,7 @@
 const form=document.getElementById("consultation-form"),button=document.getElementById("submit-request"),status=document.getElementById("form-status"),retry=document.getElementById("retry-form");
 let challenge="",requestId=crypto.randomUUID(),busy=false,submitted=null;
 const lockFields=locked=>form.querySelectorAll("input,select,textarea").forEach(field=>{field.disabled=locked;});
-const announce=(message,error=false)=>{status.textContent=message;status.dataset.error=String(error);};
+const announce=(message,error=false)=>{status.textContent=message;status.dataset.error=String(error);status.classList.toggle("error",!!(error&&message));if(error&&message){status.setAttribute("role","alert");status.setAttribute("aria-live","assertive");}else{status.setAttribute("role","status");status.setAttribute("aria-live","polite");}};
 async function call(body){
   const response=await fetch("/api/public-inquiry",{method:body?"POST":"GET",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",headers:body?{"Content-Type":"application/json"}:{},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(20000)});
   const result=await response.json().catch(()=>({}));

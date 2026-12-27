@@ -5,13 +5,14 @@ const SUPERVISING_LAWYER_ROLES = new Set(["review_operator", "managing_partner",
 
 export const SHEETS_OPERATIONS = new Set([
   "ops.sheets.list",
+  "ops.sheets.preview",
   "ops.sheets.reconcile",
   "ops.sheets.resolve"
 ]);
 
 /**
  * Deterministic read-only reconciliation between an external Google Sheet export
- * (e.g., MJ's master tracker) and Nomothea's canonical matters/workstreams.
+ * (e.g., master tracker) and the practice's canonical matters/workstreams.
  * STRICTLY READ-ONLY: zero write-back to Google Sheets is permitted.
  */
 export function computeSheetReconciliation(sheetRows, nomotheaCases = []) {
@@ -103,15 +104,28 @@ export async function sheetsAction(op, b, { membership, rawRpc }) {
     return rawRpc("nomothea_sheet_sync_list", { s });
   }
 
-  if (op === "ops.sheets.reconcile") {
+  if (op === "ops.sheets.preview" || op === "ops.sheets.reconcile") {
     // Hard-block any attempt to request write-back
     requireThat(p.writeBack !== true && p.write_back !== true && p.syncMode !== "write_back", 403, "Google Sheets reconciliation is strictly read-only. Write-back is disabled.");
-    const spreadsheetId = value(p.spreadsheetId || p.spreadsheet_id, 160);
-    const sheetName = value(p.sheetName || p.sheet_name, 120);
     requireThat(Array.isArray(p.rows) && p.rows.length <= 2000, 400, "Provide up to 2,000 sheet rows for read-only reconciliation.");
 
-    const existingCases = Array.isArray(p.nomotheaCases) ? p.nomotheaCases : [];
+    let existingCases = Array.isArray(p.nomotheaCases) ? p.nomotheaCases : null;
+    if (!existingCases) {
+      try {
+        const office = await rawRpc("nomothea_portal_office", { s });
+        existingCases = Array.isArray(office?.cases) ? office.cases : [];
+      } catch {
+        existingCases = [];
+      }
+    }
     const computed = computeSheetReconciliation(p.rows, existingCases);
+
+    if (op === "ops.sheets.preview") {
+      return computed;
+    }
+
+    const spreadsheetId = value(p.spreadsheetId || p.spreadsheet_id, 160);
+    const sheetName = value(p.sheetName || p.sheet_name, 120);
 
     const persisted = await rawRpc("nomothea_sheet_sync_ingest", {
       s,

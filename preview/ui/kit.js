@@ -1,5 +1,6 @@
 /** Safe UI primitives shared by the three local surfaces. */
 export const el = (id) => document.getElementById(id);
+import { BRAND } from "../brand.js";
 export const esc = (v) =>
   String(v ?? "").replace(
     /[&<>"']/g,
@@ -293,7 +294,7 @@ export const peso = (n) =>
   new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" }).format(
     Number(n || 0) / 100,
   );
-export const fullName = "Rullan-Borromeo Law";
+export const fullName = BRAND.firmName;
 export const primaryNav = [
   ["today", "Desk", "panel"],
   ["matters", "Matters", "folder"],
@@ -311,8 +312,14 @@ export const sampleNav = () =>
   (globalThis.document?.documentElement?.dataset.workspaceStorage === "temporary" ? "Temporary workspace" : "Workspace status") +
   icon("chevron") +
   "</button>";
-export const brand = (sub = "LEGAL PRACTICE") =>
-  '<div class="brand"><span class="monogram" aria-hidden="true">C<span>.</span></span><span><strong>Nomothea</strong><small>' +
+export const brand = (sub = BRAND.subhead) =>
+  '<div class="brand"><span class="monogram" aria-hidden="true">' +
+  esc(BRAND.monogram) +
+  "<span>" +
+  esc(BRAND.wordmarkPeriod) +
+  "</span></span><span><strong>" +
+  esc(BRAND.firmName) +
+  "</strong><small>" +
   esc(sub) +
   "</small></span></div>";
 export const sortWork = (arr) =>

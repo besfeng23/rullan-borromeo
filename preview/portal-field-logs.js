@@ -1,14 +1,14 @@
 // Field Logs, Unified Activity & Comms Log, and Opt-In PII-Masked Source-First AI Draft UI.
+import {
+  esc,
+  formatMatterOption,
+  renderSearchablePicker,
+  bindSearchablePickers,
+  updateSearchablePicker,
+  renderErrorAlert,
+} from "./portal-pickers.js";
 
-function esc(value) {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-export function renderFieldLogsWorkspace(container, { scope, apiCall, onNotify }) {
+export function renderFieldLogsWorkspace(container, { scope, apiCall, onNotify, matters = [], getMatters }) {
   if (!container) return;
 
   container.innerHTML = `
@@ -20,13 +20,22 @@ export function renderFieldLogsWorkspace(container, { scope, apiCall, onNotify }
         </div>
         <button type="button" class="btn secondary" data-action="refresh-logs">Refresh</button>
       </div>
-      <div class="ops-status" data-role="fl-status" aria-live="polite"></div>
+      <div class="ops-status" data-role="fl-status" role="status" aria-live="polite"></div>
 
       <div class="ops-grid">
         <div class="card">
           <h3>Submit Immutable Field Log</h3>
           <form data-form="fl-submit" class="stack-form">
-            <label>Matter ID (UUID) <input name="case_id" required placeholder="Matter UUID" /></label>
+            ${renderSearchablePicker({
+              pickerId: "fl-submit-matter",
+              name: "case_id",
+              label: "Matter",
+              placeholder: "Choose a matter",
+              searchPlaceholder: "Search by matter ref or client name…",
+              emptyMessage: "No matters available yet. Open a matter in Intake first.",
+              items: matters,
+              formatLabel: formatMatterOption,
+            })}
             <div class="field-row">
               <label>Visit Type
                 <select name="visit_type">
@@ -40,7 +49,7 @@ export function renderFieldLogsWorkspace(container, { scope, apiCall, onNotify }
               <label>Location / Office <input name="location_description" required maxlength="300" placeholder="BIR RDO 39 / Quezon City Hall" /></label>
             </div>
             <label>Purpose <input name="purpose" required maxlength="500" placeholder="File ONETT package and pay CGT" /></label>
-            <label>Outcome / Reference <textarea name="outcome" rows="2" maxlength="1000" placeholder="Received claim stub #..."></textarea></label>
+            <label>Outcome / Reference <textarea name="outcome" rows="2" maxlength="1000" placeholder="Received claim stub #…"></textarea></label>
             <button type="submit" class="btn primary">Record Field Log</button>
           </form>
         </div>
@@ -48,7 +57,16 @@ export function renderFieldLogsWorkspace(container, { scope, apiCall, onNotify }
         <div class="card">
           <h3>Unified Activity &amp; Comms Log</h3>
           <form data-form="act-add" class="stack-form">
-            <label>Matter ID (UUID) <input name="case_id" required placeholder="Matter UUID" /></label>
+            ${renderSearchablePicker({
+              pickerId: "act-add-matter",
+              name: "case_id",
+              label: "Matter",
+              placeholder: "Choose a matter",
+              searchPlaceholder: "Search by matter ref or client name…",
+              emptyMessage: "No matters available yet. Open a matter in Intake first.",
+              items: matters,
+              formatLabel: formatMatterOption,
+            })}
             <div class="field-row">
               <label>Category
                 <select name="entry_category">
@@ -72,36 +90,67 @@ export function renderFieldLogsWorkspace(container, { scope, apiCall, onNotify }
         </div>
       </div>
 
-      <div class="card" style="margin-top:1rem;">
+      <div class="card ops-section-gap">
         <h3>Recent Field Logs</h3>
-        <div data-role="fl-list"><p class="muted">Loading field logs...</p></div>
+        <div data-role="fl-list"><p class="muted">Loading field logs…</p></div>
       </div>
 
-      <div class="card" style="margin-top:1rem;">
+      <div class="card ops-section-gap">
         <h3>Opt-In PII-Masked AI Draft Preview (RA 10173)</h3>
         <p class="muted">Masks Philippine TINs, emails, phone numbers, and government IDs before drafting. Output is always marked <strong>AI-Assisted Draft — Unreviewed</strong> and never has deadline or legal authority.</p>
         <form data-form="ai-mask" class="stack-form">
-          <label>Text to Mask <textarea name="text" rows="2" required placeholder="Paste notes containing TIN 123-456-789 or 0917-555-1234..."></textarea></label>
+          <label>Text to Mask <textarea name="text" rows="2" required placeholder="Paste notes containing TIN 123-456-789 or 0917-555-1234…"></textarea></label>
           <button type="submit" class="btn secondary">Preview RA 10173 PII Masking</button>
         </form>
-        <pre data-role="ai-mask-output" class="muted" style="white-space:pre-wrap;margin-top:0.5rem;"></pre>
+        <pre data-role="ai-mask-output" class="muted ai-mask-output"></pre>
       </div>
     </section>
   `;
+
+  bindSearchablePickers(container);
 
   const statusEl = container.querySelector('[data-role="fl-status"]');
   const listEl = container.querySelector('[data-role="fl-list"]');
   const maskOutEl = container.querySelector('[data-role="ai-mask-output"]');
 
   const setStatus = (msg, isErr = false) => {
-    statusEl.textContent = msg;
-    statusEl.className = isErr ? "ops-status error" : "ops-status";
+    if (!msg) {
+      statusEl.innerHTML = "";
+      statusEl.className = "ops-status";
+      statusEl.setAttribute("role", "status");
+      statusEl.setAttribute("aria-live", "polite");
+      return;
+    }
+    if (isErr) {
+      statusEl.className = "ops-status";
+      statusEl.removeAttribute("role");
+      statusEl.removeAttribute("aria-live");
+      statusEl.innerHTML = renderErrorAlert(msg, { retryAction: "refresh-logs" });
+    } else {
+      statusEl.className = "ops-status";
+      statusEl.setAttribute("role", "status");
+      statusEl.setAttribute("aria-live", "polite");
+      statusEl.textContent = msg;
+    }
     if (onNotify) onNotify(msg, isErr);
   };
 
   async function loadAll() {
+    setStatus("");
     try {
-      const res = await apiCall({ op: "ops.field_log.list", scope });
+      const [res, loadedMatters] = await Promise.all([
+        apiCall({ op: "ops.field_log.list", scope }),
+        typeof getMatters === "function" ? getMatters() : Promise.resolve(matters),
+      ]);
+      if (Array.isArray(loadedMatters)) {
+        for (const id of ["fl-submit-matter", "act-add-matter"]) {
+          updateSearchablePicker(container, id, loadedMatters, {
+            placeholder: "Choose a matter",
+            emptyMessage: "No matters available yet. Open a matter in Intake first.",
+            formatLabel: formatMatterOption,
+          });
+        }
+      }
       const items = Array.isArray(res?.result) ? res.result : [];
       listEl.innerHTML = items.length
         ? items
@@ -109,56 +158,70 @@ export function renderFieldLogsWorkspace(container, { scope, apiCall, onNotify }
               (fl) => `
             <article class="ops-item">
               <strong>${esc(fl.visit_type)} — ${esc(fl.location_description)}</strong>
-              <p class="muted">${esc(fl.file_ref || "")} · Logged by ${esc(fl.submitted_by_name || "Staff")} · ${esc(fl.server_confirmed_at || "")}</p>
+              <p class="muted">${esc(fl.file_ref || "")} · Logged by ${esc(fl.submitted_by_name || "Staff")} · <span class="tabular">${esc(fl.server_confirmed_at || "")}</span></p>
               <p>${esc(fl.purpose)}${fl.outcome ? " — " + esc(fl.outcome) : ""}</p>
             </article>`
             )
             .join("")
         : `<p class="muted">No field logs recorded yet.</p>`;
     } catch (err) {
-      setStatus(err?.message || "Could not load field logs.", true);
+      const msg = err?.message || "We could not load field logs right now. Please try again.";
+      listEl.innerHTML = renderErrorAlert(msg, { retryAction: "refresh-logs" });
+      setStatus(msg, true);
     }
   }
 
   container.querySelector('[data-form="fl-submit"]')?.addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    const fd = new FormData(ev.currentTarget);
+    const form = ev.currentTarget;
+    const fd = new FormData(form);
+    const caseId = String(fd.get("case_id") || "").trim();
+    if (!caseId) {
+      setStatus("Please choose a matter before recording a field log.", true);
+      return;
+    }
     try {
       await apiCall({
         op: "ops.field_log.submit",
         scope,
-        caseId: String(fd.get("case_id") || "").trim(),
+        caseId,
         idempotencyKey: "fl-" + crypto.randomUUID(),
         visitType: String(fd.get("visit_type") || "agency_filing"),
         locationDescription: String(fd.get("location_description") || "").trim(),
         purpose: String(fd.get("purpose") || "").trim(),
-        outcome: String(fd.get("outcome") || "").trim()
+        outcome: String(fd.get("outcome") || "").trim(),
       });
-      ev.currentTarget.reset();
+      form.reset();
       setStatus("Field log recorded with server timestamp.");
       await loadAll();
     } catch (err) {
-      setStatus(err?.message || "Could not record field log.", true);
+      setStatus(err?.message || "Could not record the field log.", true);
     }
   });
 
   container.querySelector('[data-form="act-add"]')?.addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    const fd = new FormData(ev.currentTarget);
+    const form = ev.currentTarget;
+    const fd = new FormData(form);
+    const caseId = String(fd.get("case_id") || "").trim();
+    if (!caseId) {
+      setStatus("Please choose a matter before adding an activity entry.", true);
+      return;
+    }
     try {
       await apiCall({
         op: "ops.activity.add",
         scope,
-        caseId: String(fd.get("case_id") || "").trim(),
+        caseId,
         entryCategory: String(fd.get("entry_category") || "note"),
         visibility: String(fd.get("visibility") || "internal"),
         title: String(fd.get("title") || "").trim(),
-        body: String(fd.get("body") || "").trim()
+        body: String(fd.get("body") || "").trim(),
       });
-      ev.currentTarget.reset();
+      form.reset();
       setStatus("Activity log entry saved.");
     } catch (err) {
-      setStatus(err?.message || "Could not save activity entry.", true);
+      setStatus(err?.message || "Could not save the activity entry.", true);
     }
   });
 
@@ -169,15 +232,19 @@ export function renderFieldLogsWorkspace(container, { scope, apiCall, onNotify }
       const res = await apiCall({
         op: "ops.ai.mask_preview",
         scope,
-        text: String(fd.get("text") || "")
+        text: String(fd.get("text") || ""),
       });
       const r = res?.result || {};
       maskOutEl.textContent = `[${r.badge || "AI-Assisted Draft — Unreviewed"} | Redactions: ${r.redactions ?? 0}]\n${r.maskedText || ""}`;
     } catch (err) {
-      setStatus(err?.message || "PII mask preview failed.", true);
+      setStatus(err?.message || "RA 10173 PII masking preview could not be completed.", true);
     }
   });
 
-  container.querySelector('[data-action="refresh-logs"]')?.addEventListener("click", loadAll);
+  container.addEventListener("click", (ev) => {
+    const btn = ev.target.closest('[data-action="refresh-logs"],[data-retry-action="refresh-logs"]');
+    if (btn) void loadAll();
+  });
+
   loadAll();
 }

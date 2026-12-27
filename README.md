@@ -71,3 +71,10 @@ Source lineage: the private practice workspace continues the saved responsive dr
 - `scripts/portal-completion-browser.mjs`: focused invitation, recovery, account, document-transfer and recovery-copy acceptance using controlled transport. CI executes it in Chromium and WebKit at phone and desktop sizes. This does not constitute actual email delivery or a physical-device test.
 - `scripts/portal-mfa-browser.mjs`: authenticator setup, existing-factor challenges, interrupted setup, failed codes, cancellation, cross-tab clearing and responsive access gating using simulated provider responses. Production enforcement also requires the additive authenticator database migration and current provider settings.
 - Source changes and local or simulated checks do not prove applied memberships, a deployment, actual provider verification or attorney acceptance. Those require separate evidence for the exact account, environment and release. Payment collection and appointment booking are not implemented by these portal routes.
+
+## Public Launch Cutover Checklist
+
+- **Search indexing toggle (`robots`):** `preview/index.html`, `preview/consultation.html`, and `preview/privacy.html` include `<meta name="robots" content="noindex,nofollow,noarchive">` and `vercel.json` sends `X-Robots-Tag: noindex, nofollow, noarchive` globally. At public cutover, remove the `<meta name="robots">` tag from the public pages and scope `X-Robots-Tag` in `vercel.json` to `/portal.html` and `/api/(.*)` so authenticated routes stay non-indexed while the public practice pages can be indexed.
+- **Configurable firm credentials:** Update `preview/brand.js` (`rollNumber`, `ibpNumber`, `streetAddress`) once verified by the firm; empty values stay hidden rather than displaying placeholder data.
+- **Database RPCs:** Ensure all migrations in `supabase/migrations/` (including `20261224035358` through `20261224061024`) are applied to the target Supabase project before cutover so `#operations` and `#client` progress panels resolve against live RPCs.
+

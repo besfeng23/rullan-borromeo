@@ -285,7 +285,7 @@ async function load({ retry = false } = {}) {
           const p = await demoCall("public-profile");
           if (token !== routeToken || surface !== "public") return;
           profile = p;
-          if (p.credentialsOptIn || (p.mode === "firm" && p.displayName && p.displayName !== "Atty. Rudeza Sheena A. Nomothea")) render();
+          if (p.credentialsOptIn || (p.mode === "firm" && p.displayName && p.displayName !== "Rullan-Borromeo Law")) render();
         } catch { /* public identity is already rendered; no private fallback data */ }
       })();
       return;

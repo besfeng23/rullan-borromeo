@@ -17,5 +17,5 @@ export function releaseIdentity(record, typeLabel) {
 export function recipientAccess(membership) {
   return (["review","live"].includes(membership?.scope) && membership.role === "client") ||
     (membership?.scope === "review" && membership.role === "review_operator") ||
-    (membership?.scope === "live" && membership.role === "attorney" && membership.client_access === true);
+    (membership?.scope === "live" && ["attorney","managing_partner","admin"].includes(membership.role) && membership.client_access === true);
 }

@@ -156,6 +156,7 @@ async function openHarness(width, height, signedIn = false) {
           data = { state: "signed_in", scope }; break;
         case "profile.save": assert.equal(m.actor, "owner"); m.name = b.displayName; data = { ok: true, account: { email: ownerEmail, displayName: m.name } }; break;
         case "client": assert.equal(b.scope, scope); data = { result: [] }; break;
+        case "ops.client.overview": assert.equal(b.scope, scope); data = { result: { milestones: [], approved_activity: [], pending_requirements: [], released_documents: [] } }; break;
         case "office": case "office.detail":
           assert.equal(b.scope, scope); assert.equal(m.actor, "owner");
           if (b.op === "office.detail") assert.equal(b.id, caseId); data = { result: officeState(m) }; break;

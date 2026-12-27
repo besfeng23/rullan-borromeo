@@ -1,3 +1,4 @@
+import { BRAND } from "../brand.js";
 import { googleReference, workspaceKind } from "./google-links.js";
 import { renderWorkday } from "./workday.js";
 import { workspaceDeskFeed } from "./workspace.js";
@@ -100,7 +101,7 @@ export function officeShell(body, s) {
     '<a class="rail-item" href="/portal.html#manage">' + icon("lock") + '<span>Manage client releases</span></a>' +
     '</nav><div class="rail-bottom">' +
     sampleNav() +
-    '<div class="identity"><span class="initials">RB</span><span><strong>Rullan-Borromeo Law</strong><small>Legal practice</small></span></div></div></aside><div class="office-body"><header class="shell-bar"><div class="trail"><span class="tiny-monogram" aria-hidden="true">N.</span><span class="trail-prefix">Legal practice</span><span class="slash">/</span><strong class="desktop-crumb">' +
+    '<div class="identity"><span class="initials">' + esc(BRAND.monogram) + '</span><span><strong>' + esc(BRAND.firmName) + '</strong><small>Legal practice</small></span></div></div></aside><div class="office-body"><header class="shell-bar"><div class="trail"><span class="tiny-monogram" aria-hidden="true">' + esc(BRAND.monogram) + '.</span><span class="trail-prefix">Legal practice</span><span class="slash">/</span><strong class="desktop-crumb">' +
     esc(routeTitle) +
     '</strong><div class="phone-switch"><button type="button" id="phone-nav-trigger" data-testid="phone-nav-trigger" data-act="phone-nav" aria-haspopup="dialog" aria-controls="phone-nav" aria-expanded="false">' +
     icon("menu") +
@@ -1095,11 +1096,18 @@ export function publicPage(profile = {}, {reference = false} = {}) {
     ["Should I upload my documents?", "No. Prepare a list of your documents and keep them confidential until an agreed channel is established."],
     ["How do I access case updates?", "Sign in with an approved account. Only records expressly released to that recipient can be opened."],
   ];
+  const configurableCredentials = [
+    ...(BRAND.rollNumber ? [{ label: "Roll of Attorneys No.", value: BRAND.rollNumber }] : []),
+    ...(BRAND.ibpNumber ? [{ label: "IBP Number", value: BRAND.ibpNumber }] : []),
+    ...(BRAND.streetAddress ? [{ label: "Office address", value: BRAND.streetAddress }] : []),
+    ...credentials,
+  ];
   return `
-    <div data-surface="public" class="public-site counsel-home">
+    <div id="site" data-surface="public" class="public-site counsel-home">
       <header class="counsel-header"><div class="counsel-wrap counsel-nav">
-        <a class="counsel-wordmark" href="/#site" aria-label="Rullan-Borromeo legal practice home"><strong>RULLAN-BORROMEO<span>.</span></strong><small>LEGAL PRACTICE</small></a>
+        <a class="counsel-wordmark" href="/#site" aria-label="${esc(BRAND.firmName)} home"><strong>${esc(BRAND.wordmark)}<span>${esc(BRAND.wordmarkPeriod)}</span></strong><small>${esc(BRAND.subhead)}</small></a>
         <nav class="counsel-nav-main" aria-label="Public navigation">
+          ${jump("Practice", "practice-overview")}
           ${jump("Consultations", "intake-process")}
           ${jump("Preparation", "intake-preparation")}
         </nav>
@@ -1111,16 +1119,16 @@ export function publicPage(profile = {}, {reference = false} = {}) {
       <main id="content" tabindex="-1">
         <section class="counsel-hero counsel-wrap" aria-labelledby="landing-title">
           <div class="counsel-intro">
-            <p class="counsel-eyebrow"><span></span> INDEPENDENT COUNSEL / QUEZON CITY</p>
+            <p class="counsel-eyebrow"><span></span> INDEPENDENT COUNSEL · QUEZON CITY · EST. ${esc(BRAND.established)}</p>
             <h1 id="landing-title">Rullan-Borromeo <span>Law</span></h1>
-            <p class="counsel-profession">Member of the Philippine Bar${approvedFirm ? " · " + esc(approvedFirm) : ""}</p>
+            <p class="counsel-profession">Managing Partner: ${esc(BRAND.managingPartner)} · Member of the Philippine Bar${approvedFirm ? " · " + esc(approvedFirm) : ""}</p>
             <div class="counsel-intro-rule"></div>
             <p class="counsel-lede">Every legal matter begins with understanding the circumstances, the people involved, and the next steps available.</p>
             <div class="counsel-actions">${reference ? btn("Open inquiry form", "inquiry", "", true, "arrow") : '<a class="btn primary" href="/consultation.html">Request a consultation'+icon("arrow")+'</a>'} ${jump("How inquiries are reviewed", "intake-process")}</div>
             <p class="counsel-disclaimer">${icon("lock")} <span>${reference ? "Not accepting live inquiries. Please do not enter confidential information." : "Send only a brief outline. An appointment or engagement requires separate confirmation."}</span></p>
           </div>
           <aside class="counsel-entry" aria-label="Legal practice access">
-            <p class="counsel-entry-kicker">NOMOTHEA / LEGAL DESK <span>01</span></p>
+            <p class="counsel-entry-kicker">${esc(BRAND.deskKicker)} <span>01</span></p>
             <h2>A clear point<br>of contact.</h2>
             <div class="counsel-entry-links">
               ${reference ? '<button type="button" data-act="public-jump" data-id="intake-preparation">' : '<a href="/consultation.html">'}<span class="counsel-entry-number">01</span><span><strong>New to the practice</strong><small>Request a first consultation</small></span>${icon("chevron")}${reference?"</button>":"</a>"}
@@ -1129,6 +1137,26 @@ export function publicPage(profile = {}, {reference = false} = {}) {
             </div>
             <p class="counsel-entry-foot">QUEZON CITY <span></span> PHILIPPINES</p>
           </aside>
+        </section>
+        <section class="counsel-trust counsel-wrap" id="practice-overview" tabindex="-1" aria-labelledby="landing-practice-title">
+          <div class="counsel-trust-grid">
+            <div>
+              <p class="counsel-eyebrow"><span></span> THE PRACTICE</p>
+              <h2 id="landing-practice-title">Established ${esc(BRAND.established)}.<br>Grounded in Quezon City.</h2>
+              <dl class="counsel-facts">
+                <div><dt>Managing Partner</dt><dd>${esc(BRAND.managingPartner)}</dd></div>
+                <div><dt>Established</dt><dd>${esc(BRAND.established)}</dd></div>
+                <div><dt>Email</dt><dd><a href="mailto:${esc(BRAND.email)}">${esc(BRAND.email)}</a></dd></div>
+                <div><dt>Telephone</dt><dd><a href="tel:${esc(BRAND.phone.replace(/\s+/g, ""))}">${esc(BRAND.phone)}</a></dd></div>
+                <div><dt>Location</dt><dd>${esc(BRAND.location)}</dd></div>
+              </dl>
+            </div>
+            <div>
+              <p class="counsel-eyebrow"><span></span> PRACTICE AREAS</p>
+              <p class="counsel-section-lede">Select a practice area when submitting a consultation request so counsel can complete an initial conflict review.</p>
+              <ul class="counsel-areas">${BRAND.practiceAreas.map((area) => `<li>${esc(area)}</li>`).join("")}</ul>
+            </div>
+          </div>
         </section>
         <section class="counsel-process" id="intake-process" tabindex="-1" aria-labelledby="landing-process-title">
           <div class="counsel-wrap counsel-process-grid">
@@ -1140,9 +1168,9 @@ export function publicPage(profile = {}, {reference = false} = {}) {
           <div><p class="counsel-eyebrow"><span></span> PREPARATION</p><h2 id="landing-prep-title">Bring the facts.<br>Keep the details private.</h2><ul class="counsel-checklist"><li>Names of the people and organizations involved</li><li>A brief timeline and relevant dates</li><li>A list of supporting records, without attachments</li></ul></div>
           <div class="counsel-faq"><p class="counsel-eyebrow">FREQUENTLY ASKED</p>${questions.map(([title,copy])=>`<details><summary>${title}${icon("plus")}</summary><p>${copy}</p></details>`).join("")}</div>
         </section>
-        ${credentials.length ? `<div class="counsel-wrap counsel-credentials">${group("Attorney credentials", '<dl class="facts">' + credentials.map(x => "<div><dt>"+esc(x.label)+"</dt><dd>"+esc(x.value)+"</dd></div>").join("") + "</dl>")}</div>` : ""}
+        ${configurableCredentials.length ? `<div class="counsel-wrap counsel-credentials">${group("Attorney credentials", '<dl class="facts">' + configurableCredentials.map(x => "<div><dt>"+esc(x.label)+"</dt><dd>"+esc(x.value)+"</dd></div>").join("") + "</dl>")}</div>` : ""}
       </main>
-      <footer class="counsel-footer"><div class="counsel-wrap"><div><strong>NOMOTHEA.</strong><p>Quezon City, Philippines</p></div><div class="counsel-footer-access">${accessLink("Client portal", "client")} ${accessLink("Attorney workspace", "today")}</div></div></footer>
+      <footer class="counsel-footer"><div class="counsel-wrap"><div><strong>${esc(BRAND.wordmark)}${esc(BRAND.wordmarkPeriod)}</strong><p>${esc(BRAND.location)} · <a href="mailto:${esc(BRAND.email)}">${esc(BRAND.email)}</a> · ${esc(BRAND.phone)}</p></div><div class="counsel-footer-access"><a class="link-btn" href="/privacy.html">Privacy notice (RA 10173)${icon("chevron")}</a> ${accessLink("Client portal", "client")} ${accessLink("Attorney workspace", "today")}</div></div></footer>
     </div>`;
 }
 
