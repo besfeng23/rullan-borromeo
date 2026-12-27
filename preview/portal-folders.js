@@ -1,13 +1,14 @@
 // 9-Tab Project Folder DMS, Scan Quarantine Display, and Attorney Review & Signature Handoff
 // (Wet-Ink + SC A.M. 24-10-14-SC ENF).
-
-function esc(value) {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
+import {
+  esc,
+  resolveCapabilities,
+  formatMatterOption,
+  renderSearchablePicker,
+  bindSearchablePickers,
+  updateSearchablePicker,
+  renderErrorAlert,
+} from "./portal-pickers.js";
 
 const DEFAULT_TABS = [
   { key: "01_intake_engagement", label: "01 Intake & Engagement" },
@@ -18,12 +19,16 @@ const DEFAULT_TABS = [
   { key: "06_correspondence", label: "06 Correspondence" },
   { key: "07_field_evidence", label: "07 Field Evidence" },
   { key: "08_working_drafts", label: "08 Working Drafts" },
-  { key: "09_client_releases", label: "09 Client Releases" }
+  { key: "09_client_releases", label: "09 Client Releases" },
 ];
 
-export function renderFoldersWorkspace(container, { scope, membership, apiCall, onNotify }) {
+export function renderFoldersWorkspace(
+  container,
+  { scope, membership, apiCall, onNotify, matters = [], getMatters }
+) {
   if (!container) return;
-  const canSignOrApprove = Boolean(membership?.capabilities?.can_sign_or_approve_docs);
+  const caps = resolveCapabilities(membership);
+  const canSignOrApprove = Boolean(caps.can_sign_or_approve_docs);
   let activeTab = "01_intake_engagement";
   let currentCaseId = "";
 
@@ -35,52 +40,101 @@ export function renderFoldersWorkspace(container, { scope, membership, apiCall, 
           <h2>Project Folders &amp; Signature Handoff</h2>
         </div>
       </div>
-      <div class="ops-status" data-role="dms-status" aria-live="polite"></div>
+      <div class="ops-status" data-role="dms-status" role="status" aria-live="polite"></div>
 
-      <form data-form="dms-load" class="field-row" style="margin-bottom:1rem;">
-        <label>Matter ID (UUID) <input name="case_id" required placeholder="Enter Matter UUID to open 9-tab DMS" /></label>
+      <form data-form="dms-load" class="field-row dms-load-row">
+        ${renderSearchablePicker({
+          pickerId: "dms-matter",
+          name: "case_id",
+          label: "Matter",
+          placeholder: "Choose a matter to open 9-tab folders",
+          searchPlaceholder: "Search by matter ref or client name…",
+          emptyMessage: "No matters available yet. Open a matter in Intake first.",
+          items: matters,
+          formatLabel: formatMatterOption,
+        })}
         <button type="submit" class="btn primary">Load Matter Folders</button>
       </form>
 
       <div class="tab-bar" data-role="tab-bar" role="tablist">
         ${DEFAULT_TABS.map(
           (t) =>
-            `<button type="button" role="tab" class="btn secondary" data-tab="${esc(t.key)}" aria-selected="${t.key === activeTab ? "true" : "false"}">${esc(t.label)}</button>`
+            `<button type="button" role="tab" class="btn ${t.key === activeTab ? "primary" : "secondary"}" data-tab="${esc(t.key)}" aria-selected="${t.key === activeTab ? "true" : "false"}">${esc(t.label)}</button>`
         ).join("")}
       </div>
 
-      <div data-role="folder-files" style="margin-top:1rem;"><p class="muted">Enter a Matter ID above to view its 9-tab folder documents.</p></div>
+      <div data-role="folder-files" class="ops-section-gap"><p class="muted">Select a matter above to view its 9-tab folder documents.</p></div>
     </section>
   `;
+
+  bindSearchablePickers(container);
 
   const statusEl = container.querySelector('[data-role="dms-status"]');
   const filesEl = container.querySelector('[data-role="folder-files"]');
 
   const setStatus = (msg, isErr = false) => {
-    statusEl.textContent = msg;
-    statusEl.className = isErr ? "ops-status error" : "ops-status";
+    if (!msg) {
+      statusEl.innerHTML = "";
+      statusEl.className = "ops-status";
+      statusEl.setAttribute("role", "status");
+      statusEl.setAttribute("aria-live", "polite");
+      return;
+    }
+    if (isErr) {
+      statusEl.className = "ops-status";
+      statusEl.removeAttribute("role");
+      statusEl.removeAttribute("aria-live");
+      statusEl.innerHTML = renderErrorAlert(msg, { retryAction: currentCaseId ? "retry-folder" : "" });
+    } else {
+      statusEl.className = "ops-status";
+      statusEl.setAttribute("role", "status");
+      statusEl.setAttribute("aria-live", "polite");
+      statusEl.textContent = msg;
+    }
     if (onNotify) onNotify(msg, isErr);
   };
 
+  async function initMatters() {
+    if (typeof getMatters !== "function") return;
+    try {
+      const loadedMatters = await getMatters();
+      if (Array.isArray(loadedMatters)) {
+        updateSearchablePicker(container, "dms-matter", loadedMatters, {
+          placeholder: "Choose a matter to open 9-tab folders",
+          emptyMessage: "No matters available yet. Open a matter in Intake first.",
+          formatLabel: formatMatterOption,
+        });
+      }
+    } catch {
+      // Handled gracefully when user loads folders
+    }
+  }
+
   async function loadTab() {
-    if (!currentCaseId) return;
+    if (!currentCaseId) {
+      filesEl.innerHTML = `<p class="muted">Select a matter above to view its 9-tab folder documents.</p>`;
+      return;
+    }
+    setStatus("");
+    filesEl.innerHTML = `<p class="muted">Loading folder documents…</p>`;
     try {
       const res = await apiCall({
         op: "ops.dms.folders",
         scope,
         caseId: currentCaseId,
-        folderTab: activeTab
+        folderTab: activeTab,
       });
       const files = Array.isArray(res?.result?.files) ? res.result.files : [];
+      const tabLabel = DEFAULT_TABS.find((t) => t.key === activeTab)?.label || activeTab;
       filesEl.innerHTML = files.length
         ? files
             .map(
               (f) => `
             <article class="ops-item">
-              <strong>${esc(f.name)} (v${esc(f.version_number || 1)})</strong>
+              <strong>${esc(f.name)} (v<span class="tabular">${esc(f.version_number || 1)}</span>)</strong>
               <span class="badge">${esc(f.scan_status)}</span>
               <span class="badge">${esc(f.review_status)}</span>
-              <p class="muted">SHA-256: <code>${esc((f.content_sha256 || "").slice(0, 16))}…</code> · Bucket: ${esc(f.storage_bucket || "inline")}</p>
+              <p class="muted">SHA-256: <code class="tabular">${esc((f.content_sha256 || "").slice(0, 16))}…</code> · Bucket: ${esc(f.storage_bucket || "inline")}</p>
               <div class="btn-row">
                 ${f.review_status === "draft" ? `<button type="button" class="btn secondary" data-review-id="${esc(f.id)}" data-to="ready_for_review">Submit for Lawyer Review</button>` : ""}
                 ${
@@ -97,24 +151,45 @@ export function renderFoldersWorkspace(container, { scope, membership, apiCall, 
             </article>`
             )
             .join("")
-        : `<p class="muted">No files in ${esc(activeTab)} yet.</p>`;
+        : `<p class="muted">No files in ${esc(tabLabel)} yet.</p>`;
     } catch (err) {
-      setStatus(err?.message || "Could not load folder files.", true);
+      const msg = err?.message || "We could not load folder files right now. Please try again.";
+      filesEl.innerHTML = renderErrorAlert(msg, { retryAction: "retry-folder" });
+      setStatus(msg, true);
     }
   }
 
-  container.querySelector('[data-form="dms-load"]')?.addEventListener("submit", async (ev) => {
+  const dmsForm = container.querySelector('[data-form="dms-load"]');
+  dmsForm?.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const fd = new FormData(ev.currentTarget);
     currentCaseId = String(fd.get("case_id") || "").trim();
+    if (!currentCaseId) {
+      setStatus("Please select a matter to open its 9-tab folders.", true);
+      return;
+    }
     await loadTab();
   });
 
+  dmsForm?.querySelector('[data-picker-select="dms-matter"]')?.addEventListener("change", async (ev) => {
+    currentCaseId = String(ev.target.value || "").trim();
+    if (currentCaseId) await loadTab();
+  });
+
   container.addEventListener("click", async (ev) => {
+    const retryBtn = ev.target.closest('[data-retry-action="retry-folder"]');
+    if (retryBtn) {
+      await loadTab();
+      return;
+    }
     const tabBtn = ev.target.closest("[data-tab]");
     if (tabBtn) {
       activeTab = tabBtn.dataset.tab;
-      container.querySelectorAll("[data-tab]").forEach((b) => b.setAttribute("aria-selected", b === tabBtn ? "true" : "false"));
+      container.querySelectorAll("[data-tab]").forEach((b) => {
+        const active = b === tabBtn;
+        b.setAttribute("aria-selected", active ? "true" : "false");
+        b.className = active ? "btn primary" : "btn secondary";
+      });
       await loadTab();
       return;
     }
@@ -126,7 +201,7 @@ export function renderFoldersWorkspace(container, { scope, membership, apiCall, 
           op: "ops.dms.review_transition",
           scope,
           fileId: revBtn.dataset.reviewId,
-          toStatus
+          toStatus,
         };
         if (toStatus === "signed_enf") {
           const enf = window.prompt("Enter SC A.M. 24-10-14-SC Electronic Notarization Facility (ENF) Reference Number:");
@@ -137,8 +212,10 @@ export function renderFoldersWorkspace(container, { scope, membership, apiCall, 
         setStatus(`Document moved to ${toStatus}.`);
         await loadTab();
       } catch (err) {
-        setStatus(err?.message || "Review transition rejected.", true);
+        setStatus(err?.message || "The document review transition was rejected.", true);
       }
     }
   });
+
+  initMatters();
 }

@@ -177,22 +177,23 @@ main:focus {
   align-items: center;
   gap: 12px;
   font-family: var(--serif);
-  font-size: 30px;
+  font-size: 22px;
   font-weight: 500;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.035em;
   line-height: 1;
-  flex-shrink: 0;
+  min-width: 0;
 }
 .brand-mark {
-  width: 39px;
+  width: 44px;
   height: 45px;
   display: grid;
   place-items: center;
   border: 1px solid #a7b0a5;
-  font-size: 33px;
-  letter-spacing: -0.09em;
-  padding-right: 4px;
+  font-size: 19px;
+  letter-spacing: -0.05em;
+  padding-right: 0;
   line-height: 1;
+  flex-shrink: 0;
 }
 .brand-caption {
   display: block;
@@ -387,8 +388,8 @@ h1 em {
   font-size: 10px;
 }
 .mini-wordmark {
-  font: 500 27px/1 var(--serif);
-  letter-spacing: -0.07em;
+  font: 500 20px/1 var(--serif);
+  letter-spacing: -0.05em;
   margin-right: 2px;
 }
 .workspace-marker {
@@ -1266,7 +1267,7 @@ h1 em {
   padding-block: 36px;
 }
 .footer-wordmark {
-  font-size: 29px;
+  font-size: 22px;
 }
 .footer-wordmark .brand-caption {
   font-size: 7px;
@@ -1434,13 +1435,13 @@ h1 em {
     font-size: 11px;
   }
   .wordmark {
-    font-size: 27px;
+    font-size: 19px;
     gap: 10px;
   }
   .brand-mark {
-    width: 34px;
+    width: 38px;
     height: 39px;
-    font-size: 29px;
+    font-size: 17px;
   }
   .brand-caption {
     font-size: 6px;
@@ -1728,15 +1729,16 @@ h1 em {
   }
   .header-inner {
     min-height: 76px;
-    gap: 16px;
+    gap: 12px;
   }
   .wordmark {
-    font-size: 28px;
+    font-size: 18px;
+    gap: 9px;
   }
   .brand-mark {
-    width: 34px;
-    height: 39px;
-    font-size: 30px;
+    width: 36px;
+    height: 38px;
+    font-size: 16px;
   }
   .brand-caption {
     font-size: 6px;
@@ -2248,7 +2250,7 @@ h1 em {
     padding-block: 30px;
   }
   .footer-wordmark {
-    font-size: 29px;
+    font-size: 21px;
   }
   .footer-wordmark .brand-caption {
     font-size: 6px;
@@ -2274,6 +2276,21 @@ h1 em {
 @media (max-width: 370px) {
   .wrap {
     width: calc(100% - 32px);
+  }
+  .header-inner {
+    gap: 8px;
+  }
+  .wordmark {
+    font-size: 15px;
+    gap: 7px;
+  }
+  .brand-mark {
+    width: 31px;
+    height: 33px;
+    font-size: 13.5px;
+  }
+  .footer-wordmark {
+    font-size: 18px;
   }
   .hero .eyebrow {
     font-size: 7px;

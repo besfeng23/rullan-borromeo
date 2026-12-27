@@ -47,6 +47,7 @@ const centavos = (v) => {
 export const OPERATIONS_ACTIONS = new Set([
   "ops.paralegal.today",
   "ops.lawyer.overview",
+  "ops.matter.list",
   "ops.matter.status",
   "ops.matter.assign",
   "ops.workstream.list",
@@ -124,6 +125,44 @@ export async function operationsAction(op, b, { membership, rawRpc }) {
   if (op === "ops.lawyer.overview") {
     requireThat(LAWYER_ROLES.has(role), 403, "Lawyer access is required for the supervising overview.");
     return rawRpc("nomothea_lawyer_overview", { s });
+  }
+  if (op === "ops.matter.list") {
+    if (SUPERVISING_LAWYER_ROLES.has(role)) {
+      const office = await rawRpc("nomothea_portal_office", { s });
+      const recipients = new Map(
+        (Array.isArray(office?.recipients) ? office.recipients : []).map((r) => [r.id, r.name || ""])
+      );
+      const cases = Array.isArray(office?.cases) ? office.cases : [];
+      return cases.map((c) => ({
+        id: c.id,
+        file_ref: c.file_ref || "",
+        title: c.title || "",
+        stage: c.stage || "",
+        client_name: recipients.get(c.recipient_id) || c.title || ""
+      }));
+    }
+    const today = await rawRpc("nomothea_paralegal_today", { s });
+    const seen = new Map();
+    const collect = (list) => {
+      if (!Array.isArray(list)) return;
+      for (const item of list) {
+        const id = item?.case_id;
+        if (!id || seen.has(id)) continue;
+        seen.set(id, {
+          id,
+          file_ref: item.file_ref || "",
+          title: item.case_title || item.title || "",
+          stage: item.case_stage || "",
+          client_name: item.client_name || item.case_title || item.title || ""
+        });
+      }
+    };
+    collect(today?.my_orders);
+    collect(today?.all_assigned_orders);
+    collect(today?.workstreams);
+    collect(today?.recent_field_logs);
+    collect(today?.deadlines);
+    return [...seen.values()];
   }
   if (op === "ops.matter.status") {
     return rawRpc("nomothea_matter_status", { s, target_case: uuid(p.caseId || p.case_id) });

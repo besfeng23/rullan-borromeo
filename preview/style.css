@@ -1,33 +1,12 @@
-@font-face {
-  font-family: Newsreader;
-  src: url("/fonts/newsreader.woff2") format("woff2");
-  font-weight: 200 800;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: Inter;
-  src: url("/fonts/inter.woff2") format("woff2");
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
-}
 :root {
-  --paper: #faf9f6;
-  --white: #fff;
-  --ink: #14161a;
-  --navy: #182940;
-  --hover: #233b5c;
-  --active: #f0f3f7;
-  --slate: #5e6470;
-  --muted: #8a909c;
-  --line: #e3e3df;
-  --amber: #815220;
-  --warm: #f6eee0;
-  --green: #34594b;
-  --green-bg: #eaf1ed;
-  --serif: Newsreader, Georgia, serif;
-  --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --white: var(--surface);
+  --navy: var(--primary);
+  --hover: var(--primary-hover);
+  --active: var(--nav-active);
+  --slate: var(--muted);
+  --amber: var(--accent);
+  --warm: var(--warn-bg);
+  --green-bg: var(--live-bg);
   --rail: 232px;
   --step: 8px;
   color-scheme: light;
@@ -39,7 +18,7 @@
 }
 html {
   min-height: 100%;
-  background: var(--paper);
+  background: var(--canvas);
   -webkit-text-size-adjust: 100%;
   scrollbar-gutter: stable;
 }
@@ -47,9 +26,9 @@ body {
   margin: 0;
   color: var(--ink);
   font-family: var(--sans);
-  font-size: 14px;
-  line-height: 1.5;
-  letter-spacing: -0.012em;
+  font-size: var(--body-size);
+  line-height: var(--body-leading);
+  letter-spacing: -0.01em;
   -webkit-font-smoothing: antialiased;
 }
 h1,
@@ -71,7 +50,7 @@ h1,
 h2 {
   font-family: var(--serif);
   font-weight: 480;
-  letter-spacing: -0.043em;
+  letter-spacing: -0.04em;
   line-height: 1.08;
 }
 h1 {
@@ -106,15 +85,15 @@ button {
 }
 button:disabled {
   cursor: default;
-  opacity: 0.5;
+  opacity: 0.55;
 }
 a {
-  color: var(--navy);
+  color: var(--primary);
   text-underline-offset: 3px;
 }
 :focus-visible {
-  outline: 3px solid #41628a !important;
-  outline-offset: 3px;
+  outline: 2px solid var(--focus-ring) !important;
+  outline-offset: 2px;
 }
 main:focus {
   outline: none;
