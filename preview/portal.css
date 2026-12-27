@@ -408,11 +408,13 @@ html[data-portal-view=client] #portal-main{max-width:920px}
  .portal-foot{font-size:12px}
  .portal-foot .portal-wrap{flex-direction:column;align-items:flex-start;gap:6px}
 }
-@media(max-width:390px){
- .portal-bar{padding-inline:14px;gap:8px}
- .portal-bar .wordmark strong{font-size:12.5px;letter-spacing:.06em}
- .portal-bar .wordmark small{font-size:11.5px;letter-spacing:.04em}
- .workspace-switch,.public-profile-link{font-size:12px}
+@media(max-width:430px){
+ .portal-bar{padding-inline:12px;gap:6px}
+ .portal-bar .wordmark{flex:1 1 auto;min-width:0}
+ .portal-bar .wordmark strong,.portal-bar .wordmark small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .portal-bar .wordmark strong{font-size:12.5px;letter-spacing:.04em}
+ .portal-bar .wordmark small{font-size:11.5px;letter-spacing:.02em}
+ .workspace-switch,.public-profile-link{flex:0 1 auto;min-width:0;font-size:11.5px;gap:4px;line-height:1.15;text-align:right}
  html[data-portal-access=private] #portal-main,.portal-wrap{width:calc(100% - 28px)}
  .desk-metric{padding-inline:8px}
  .desk-metric small{display:none}
