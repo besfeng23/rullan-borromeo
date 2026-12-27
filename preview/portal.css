@@ -319,15 +319,16 @@ html[data-portal-view=client] #portal-main{max-width:920px}
  .portal-intro{padding:32px 0 22px}
  .portal-intro h1{font-size:36px}
  .portal-intro>p:last-child{font-size:14px}
- .office-page-head{align-items:flex-start;gap:12px}
- .office-page-head:not(.desk-page-head){padding:20px 0 14px;gap:8px}
- .office-page-head h1{font-size:34px}
+ .office-page-head{align-items:flex-start;gap:10px}
+ .office-page-head:not(.desk-page-head){padding:14px 0 10px;gap:6px}
+ .office-page-head h1{font-size:32px;margin:2px 0 4px}
  .office-page-head .office-button-row{width:100%;justify-content:space-between}
- .office-page-head p:not(.office-kicker):not(.eyebrow){font-size:14px}
+ .office-page-head p:not(.office-kicker):not(.eyebrow){font-size:13px;line-height:1.45}
  .office-page-head .primary{min-height:44px}
  .office-page-head .text-button{padding-right:2px;color:var(--muted);font-size:12px}
  .office-page-head .office-kicker{font-size:12px}
- .scope-note{font-size:12px;padding:5px 10px;margin-bottom:16px}
+ .scope-note{font-size:12px;padding:4px 10px;margin-bottom:10px}
+ .google-reference-note{font-size:13px;line-height:1.45;margin:6px 0 10px}
  .desk-overview{margin-bottom:24px}
  .desk-metrics{padding:16px 0}
  .desk-metric{padding-inline:12px}

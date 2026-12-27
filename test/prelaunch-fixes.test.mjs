@@ -208,15 +208,21 @@ test("zero firm-facing NOMOTHEA strings remain across public and portal surfaces
   assert.doesNotMatch(kitBrand(), /nomothea/i);
 
   for (const path of [
+    "preview/index.html",
     "preview/consultation.html",
     "preview/portal.html",
     "preview/privacy.html",
+    "preview/product.html",
     "preview/portal-paralegal.js",
     "preview/portal-ops-hub.js",
   ]) {
     const content = (await readFile(path, "utf8"))
       .replace(/\b(missing_in_nomothea|missingInNomothea|nomothea_status)\b/g, "");
-    assert.doesNotMatch(content, /nomothea/i, `Found leftover Nomothea string in ${path}`);
+    assert.doesNotMatch(
+      content,
+      /nomothea|calibugan|rudeza|sheena/i,
+      `Found leftover legacy branding string in ${path}`
+    );
   }
 
   for (const htmlPath of ["preview/consultation.html", "preview/portal.html"]) {
