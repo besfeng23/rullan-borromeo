@@ -88,13 +88,18 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
     }
     if(op==="auth.logout"||op==="auth.mfa.cancel"){
       // Clear this application's session even if the identity provider is unavailable.
+      const logoutScope=op==="auth.logout"&&b?.scope==="global"?"global":"local";
+      let revocation="local_only";
       try { await onboarding.revokeProof(req); } catch {}
       try {
         const user=await auth.identify(req);
-        await provider(cfg.authUrl+"/auth/v1/logout?scope=local",{method:"POST",headers:{apikey:cfg.authKey,Authorization:"Bearer "+user.access}});
-      } catch {}
+        const revoked=await provider(cfg.authUrl+"/auth/v1/logout?scope="+logoutScope,{method:"POST",headers:{apikey:cfg.authKey,Authorization:"Bearer "+user.access}});
+        revocation=revoked&&revoked.ok?"revoked":"unverified";
+      } catch {
+        revocation="unverified";
+      }
       const result=await auth.action(req,"auth.logout",b);
-      return {...result,state:"signed_out",cookie:[result.cookie,...clearOnboardingCookies()]};
+      return {...result,state:"signed_out",revocation,logoutScope,cookie:[result.cookie,...clearOnboardingCookies()]};
     }
     if(op==="auth.mfa.enroll"||op==="auth.mfa.verify"){
       // Enrollment approval is checked before any factor mutation. AAL1 can

@@ -1,7 +1,7 @@
 name: Private preview checks
 on:
   push:
-    branches: ["main", "branding/rullan-borromeo-law"]
+    branches: ["main", "branding/rullan-borromeo-law", "fix/**"]
   pull_request:
     branches: [main]
 permissions:
@@ -19,6 +19,7 @@ jobs:
           node-version: '24'
       - run: npm ci
       - run: npm run check
+      - run: node scripts/check-schema-drift.mjs
       - run: npm test
       - run: npm run build
       - name: Install pinned browser QA tooling
@@ -52,3 +53,36 @@ jobs:
             scripts/serve.mjs
           retention-days: 7
           if-no-files-found: warn
+
+  db-migration-gate:
+    name: PostgreSQL 17 migration & security gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_ephemeral_password
+          POSTGRES_DB: nomothea_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci
+      - name: Verify local migration ledger integrity
+        run: node scripts/check-schema-drift.mjs
+      - name: Bootstrap all 27 migrations on PostgreSQL 17 and verify constraints & grants
+        env:
+          DATABASE_URL: postgres://postgres:ci_ephemeral_password@127.0.0.1:5432/nomothea_ci
+        run: node --test test/production-readiness.test.mjs
