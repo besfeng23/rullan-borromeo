@@ -15,6 +15,10 @@ test("Capacitor Android shell stays on the canonical HTTPS portal origin", async
   assert.equal(config.server.errorPath, "android-offline.html");
   assert.equal(config.android.allowMixedContent, false);
   assert.equal(config.android.webContentsDebuggingEnabled, false);
+  const icon = await readFile("android-shell/res/mipmap-anydpi-v26/ic_launcher.xml", "utf8");
+  const colors = await readFile("android-shell/res/values/ic_launcher_colors.xml", "utf8");
+  assert.match(icon, /@color\/nomothea_launcher_background/);
+  assert.match(colors, /name="nomothea_launcher_background"/);
   const fallback = await readFile("android-shell/android-offline.html", "utf8");
   assert.match(fallback, /secure internet connection/i);
   assert.match(fallback, /https:\/\/rullan-borromeo\.vercel\.app\/portal\.html/);
