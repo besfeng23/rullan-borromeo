@@ -37,13 +37,13 @@ jobs:
           set +o pipefail
           yes | "$SDKMANAGER" --licenses >/dev/null
           set -o pipefail
-          "$SDKMANAGER" "platforms;android-37" "build-tools;37.0.0"
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
       - run: npm ci
       - run: npm run check
       - run: npm test
       - run: npm run build
       - name: Install pinned Capacitor toolchain
-        run: npm install --no-save --package-lock=false @capacitor/core@9.1.1 @capacitor/cli@9.1.1 @capacitor/android@9.1.1
+        run: npm install --no-save --package-lock=false @capacitor/core@8.7.2 @capacitor/cli@8.7.2 @capacitor/android@8.7.2
       - name: Set Android version
         shell: bash
         run: |
@@ -56,8 +56,8 @@ jobs:
         shell: bash
         run: |
           APK="artifacts/Nomothea-Android-${ANDROID_VERSION_NAME}.apk"
-          APKSIGNER="${ANDROID_HOME}/build-tools/37.0.0/apksigner"
-          AAPT="${ANDROID_HOME}/build-tools/37.0.0/aapt"
+          APKSIGNER="${ANDROID_HOME}/build-tools/36.0.0/apksigner"
+          AAPT="${ANDROID_HOME}/build-tools/36.0.0/aapt"
           test -s "$APK"
           "$APKSIGNER" verify --verbose "$APK"
           "$AAPT" dump badging "$APK" | grep -F "package: name='com.rullanborromeo.nomothea'"
