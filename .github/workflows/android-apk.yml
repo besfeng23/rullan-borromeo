@@ -1,0 +1,99 @@
+name: Nomothea Android APK
+
+on:
+  push:
+    branches: [main, "android-release-v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Verify and build Android APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24"
+      - uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+      - name: Install Android SDK platform
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$SDK_ROOT" ]; then echo "Android SDK is not available on this runner." >&2; exit 1; fi
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$(command -v sdkmanager || true)"; fi
+          if [ -z "$SDKMANAGER" ]; then echo "sdkmanager was not found." >&2; exit 1; fi
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" "platforms;android-37" "build-tools;37.0.0"
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+      - name: Install pinned Capacitor toolchain
+        run: npm install --no-save --package-lock=false @capacitor/core@9.1.1 @capacitor/cli@9.1.1 @capacitor/android@9.1.1
+      - name: Set Android version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_NAME" =~ ^android-release-v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then VERSION="${BASH_REMATCH[1]}"; else VERSION="0.1.0"; fi
+          echo "ANDROID_VERSION_NAME=$VERSION" >> "$GITHUB_ENV"
+          echo "ANDROID_VERSION_CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+      - name: Generate Capacitor Android project and build APK
+        run: npm run android:build
+      - name: Verify APK signature and application identity
+        shell: bash
+        run: |
+          APK="artifacts/Nomothea-Android-${ANDROID_VERSION_NAME}.apk"
+          APKSIGNER="${ANDROID_HOME}/build-tools/37.0.0/apksigner"
+          AAPT="${ANDROID_HOME}/build-tools/37.0.0/aapt"
+          test -s "$APK"
+          "$APKSIGNER" verify --verbose "$APK"
+          "$AAPT" dump badging "$APK" | grep -F "package: name='com.rullanborromeo.nomothea'"
+      - name: Upload installable APK artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: nomothea-android-apk
+          path: artifacts/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Publish internal-preview GitHub Release
+    if: github.event_name == 'push' && startsWith(github.ref_name, 'android-release-v')
+    needs: android
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: nomothea-android-apk
+          path: artifacts
+      - name: Publish APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#android-release-v}"
+          TAG="android-v${VERSION}"
+          APK="artifacts/Nomothea-Android-${VERSION}.apk"
+          test -s "$APK"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            gh release create "$TAG" "$APK" --title "Nomothea Android v${VERSION}" --notes-file docs/android/RELEASE-NOTES.md --prerelease --target "$GITHUB_SHA"
+          fi

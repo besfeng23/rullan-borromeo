@@ -1,0 +1,15 @@
+{
+  "appId": "com.rullanborromeo.nomothea",
+  "appName": "Rullan-Borromeo Law",
+  "webDir": "dist",
+  "server": {
+    "url": "https://rullan-borromeo.vercel.app/portal.html",
+    "cleartext": false,
+    "allowNavigation": ["rullan-borromeo.vercel.app"],
+    "errorPath": "android-offline.html"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  }
+}
