@@ -75,8 +75,11 @@ $$;
 -- 3. RB-008: Least-privilege function execution hardening on nomothea_portal
 -- ============================================================================
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA nomothea_portal FROM PUBLIC, anon;
+-- PostgreSQL built-in default grants EXECUTE on new functions to PUBLIC globally;
+-- revoking globally ensures newly created functions are fail-closed until explicitly granted.
+ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES IN SCHEMA nomothea_portal
-  REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon;
+  REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated;
 
 -- ============================================================================
 -- 4. RB-005: Durable deadline reminder scheduling & immutable audit trail
