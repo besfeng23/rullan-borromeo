@@ -26,7 +26,8 @@ test("Android CI publishes only a verified internal-preview APK", async () => {
   const buildScript = await readFile("scripts/build-android.mjs", "utf8");
   assert.match(workflow, /android:build/);
   assert.match(buildScript, /assembleDebug/);
-  assert.match(workflow, /apksigner verify/);
+  assert.match(workflow, /APKSIGNER=/);
+  assert.match(workflow, /verify --verbose/);
   assert.match(workflow, /gh release create/);
   assert.match(workflow, /--prerelease/);
   assert.match(releaseNotes, /debug-signed/i);
