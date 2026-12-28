@@ -93,6 +93,11 @@ jobs:
           TAG="android-v${VERSION}"
           APK="artifacts/Nomothea-Android-${VERSION}.apk"
           test -s "$APK"
+          CURRENT_SHA="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq '.object.sha')"
+          if [ "$CURRENT_SHA" != "$GITHUB_SHA" ]; then
+            echo "Skipping superseded build $GITHUB_SHA; branch now points to $CURRENT_SHA."
+            exit 0
+          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK" --clobber
           else
