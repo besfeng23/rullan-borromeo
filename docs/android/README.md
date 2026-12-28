@@ -2,7 +2,7 @@
 
 ## Delivery model
 
-Nomothea Android is a Capacitor 9 application shell around the existing Rullan-Borromeo authenticated portal. It is not a second backend or a second copy of the practice database.
+Nomothea Android is a Capacitor 8.7.2 application shell around the existing Rullan-Borromeo authenticated portal. It is not a second backend or a second copy of the practice database.
 
 The WebView opens the canonical HTTPS portal at:
 
@@ -16,16 +16,16 @@ The local `dist` bundle contains an offline error page only. The live practice p
 
 ## Android support and build
 
-Capacitor 9 supports Android 8.0 / API 26 and later. The Android project is generated reproducibly during the build from the checked-in Capacitor config and shell resources.
+Capacitor 8.7.2 supports Android 7.0 / API 24 and later. The Android project is generated reproducibly during the build from the checked-in Capacitor config and shell resources.
 
-Prerequisites: Node.js 24, JDK 21, Android SDK platform 37 and Android build-tools 37.0.0.
+Prerequisites: Node.js 24, JDK 21, Android SDK platform 36 and Android build-tools 36.0.0.
 
 ```sh
 npm ci
 npm run check
 npm test
 npm run build
-npm install --no-save --package-lock=false @capacitor/core@9.1.1 @capacitor/cli@9.1.1 @capacitor/android@9.1.1
+npm install --no-save --package-lock=false @capacitor/core@8.7.2 @capacitor/cli@8.7.2 @capacitor/android@8.7.2
 ANDROID_VERSION_NAME=0.1.0 ANDROID_VERSION_CODE=1 npm run android:build
 ```
 
