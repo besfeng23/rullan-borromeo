@@ -6,7 +6,7 @@ This prerelease contains the first Capacitor Android shell for the Rullan-Borrom
 - Preserves the existing portal authentication, authenticator verification, membership and record-permission checks.
 - Restricts remote navigation to the canonical Rullan-Borromeo Vercel host.
 - Includes a local offline connection message.
-- Requires Android 8.0 (API 26) or later and an internet connection.
+- Requires Android 7.0 (API 24) or later and an internet connection.
 
 ### Installation
 
