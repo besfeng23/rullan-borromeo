@@ -23,7 +23,9 @@ test("Capacitor Android shell stays on the canonical HTTPS portal origin", async
 test("Android CI publishes only a verified internal-preview APK", async () => {
   const workflow = await readFile(".github/workflows/android-apk.yml", "utf8");
   const releaseNotes = await readFile("docs/android/RELEASE-NOTES.md", "utf8");
-  assert.match(workflow, /assembleDebug/);
+  const buildScript = await readFile("scripts/build-android.mjs", "utf8");
+  assert.match(workflow, /android:build/);
+  assert.match(buildScript, /assembleDebug/);
   assert.match(workflow, /apksigner verify/);
   assert.match(workflow, /gh release create/);
   assert.match(workflow, /--prerelease/);
