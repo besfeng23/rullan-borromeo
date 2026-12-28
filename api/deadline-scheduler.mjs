@@ -26,7 +26,7 @@ function resolveRuntimeDeps(env) {
   const smtpHost = env.SMTP_HOST || "";
   const smtpPort = Number(env.SMTP_PORT || 587);
   const smtpFrom = env.SMTP_FROM || "";
-  const smtpSecure = env.SMTP_SECURE || "starttls";
+  const smtpSecure = env.SMTP_SECURE || (smtpPort === 465 ? "tls" : "starttls");
 
   if (!dbUrl || !smtpHost || !smtpFrom) {
     return null;

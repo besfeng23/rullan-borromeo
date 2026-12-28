@@ -145,6 +145,7 @@ export async function runDeadlineSchedulerSweep({
       maxAttempts,
       correlationId,
       subjectLabel,
+      now,
     });
 
     if (jobResult.alreadyProcessed) {
@@ -254,13 +255,16 @@ export function createPgReminderStore(pool) {
   return {
     async enqueueJob(input) {
       const client = await pool.connect();
+      const nowIso = (input.now instanceof Date ? input.now : new Date()).toISOString();
+      const leaseUntilIso = new Date(Date.parse(nowIso) + 5 * 60_000).toISOString();
       try {
         await client.query("BEGIN");
         const inserted = await client.query(`
           INSERT INTO nomothea_portal.deadline_reminder_jobs (
             scope, deadline_id, case_id, owner_id, reminder_kind, due_date,
-            scheduled_for_manila, idempotency_key, max_attempts, correlation_id, subject_label
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            scheduled_for_manila, idempotency_key, max_attempts, next_attempt_at,
+            correlation_id, subject_label
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
           ON CONFLICT (idempotency_key) DO NOTHING
           RETURNING *
         `, [
@@ -273,6 +277,7 @@ export function createPgReminderStore(pool) {
           input.scheduledForManila,
           input.idempotencyKey,
           input.maxAttempts || 3,
+          leaseUntilIso,
           input.correlationId,
           input.subjectLabel,
         ]);
@@ -287,21 +292,31 @@ export function createPgReminderStore(pool) {
           return { alreadyProcessed: false, job };
         }
 
+        // Atomic lease claim: only one concurrent caller can win an expired pending lease
+        // or a retrying job whose backoff window has elapsed.
+        const claimed = await client.query(`
+          UPDATE nomothea_portal.deadline_reminder_jobs
+          SET next_attempt_at = $2::timestamptz,
+              updated_at = $3::timestamptz
+          WHERE idempotency_key = $1
+            AND status IN ('pending', 'retrying')
+            AND next_attempt_at <= $3::timestamptz
+          RETURNING *
+        `, [input.idempotencyKey, leaseUntilIso, nowIso]);
+
+        if (claimed.rows.length === 1) {
+          const job = mapRow(claimed.rows[0]);
+          await client.query("COMMIT");
+          return { alreadyProcessed: false, job };
+        }
+
         const existingRes = await client.query(
-          "SELECT * FROM nomothea_portal.deadline_reminder_jobs WHERE idempotency_key = $1 FOR UPDATE",
+          "SELECT * FROM nomothea_portal.deadline_reminder_jobs WHERE idempotency_key = $1",
           [input.idempotencyKey],
         );
         const existing = mapRow(existingRes.rows[0]);
         await client.query("COMMIT");
-
-        if (
-          existing.status === "dispatched" ||
-          existing.status === "dead_letter" ||
-          existing.status === "cancelled"
-        ) {
-          return { alreadyProcessed: true, job: existing };
-        }
-        return { alreadyProcessed: false, job: existing };
+        return { alreadyProcessed: true, job: existing };
       } catch (error) {
         await client.query("ROLLBACK").catch(() => {});
         throw error;
@@ -579,11 +594,21 @@ export function createMemoryReminderStore() {
     jobsById,
     events,
     async enqueueJob(input) {
+      const nowMs = (input.now instanceof Date ? input.now : new Date()).getTime();
+      const leaseUntilIso = new Date(nowMs + 5 * 60_000).toISOString();
       const existing = jobsByKey.get(input.idempotencyKey);
       if (existing) {
-        if (existing.status === "dispatched" || existing.status === "dead_letter" || existing.status === "cancelled") {
+        if (
+          existing.status === "dispatched" ||
+          existing.status === "dead_letter" ||
+          existing.status === "cancelled"
+        ) {
           return { alreadyProcessed: true, job: existing };
         }
+        if (existing.nextAttemptAt && Date.parse(existing.nextAttemptAt) > nowMs) {
+          return { alreadyProcessed: true, job: existing };
+        }
+        existing.nextAttemptAt = leaseUntilIso;
         return { alreadyProcessed: false, job: existing };
       }
       const job = {
@@ -591,6 +616,7 @@ export function createMemoryReminderStore() {
         ...input,
         status: "pending",
         attemptCount: 0,
+        nextAttemptAt: leaseUntilIso,
         lastErrorCode: null,
         dispatchedAt: null,
       };

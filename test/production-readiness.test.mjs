@@ -38,6 +38,7 @@ async function openTestDatabase() {
     const client = new pg.Client({ connectionString: baseUrl.toString() });
     await client.connect();
     return {
+      connectionString: baseUrl.toString(),
       exec: (sql) => client.query(sql),
       query: (sql, params) => client.query(sql, params),
       async close() {
@@ -262,15 +263,22 @@ describe("Production readiness remediation verification", () => {
     assert.equal(run1.deadLettered, 0);
     assert.equal(dispatched.length, 1);
 
-    // Second run deduplicates d-approved and dead-letters d-flaky on attempt 2
-    const run2 = await runDeadlineSchedulerSweep({ now, deadlines, store, dispatcher, maxAttempts: 2 });
+    // Immediate second run deduplicates both d-approved and d-flaky (inside 15-min retry backoff)
+    const runBackoff = await runDeadlineSchedulerSweep({ now, deadlines, store, dispatcher, maxAttempts: 2 });
+    assert.equal(runBackoff.deduplicated, 2);
+    assert.equal(runBackoff.dispatched, 0);
+    assert.equal(runBackoff.deadLettered, 0);
+
+    // After 20 minutes (past 15-min backoff), d-approved stays deduplicated and d-flaky dead-letters on attempt 2
+    const afterBackoff = new Date(now.getTime() + 20 * 60_000);
+    const run2 = await runDeadlineSchedulerSweep({ now: afterBackoff, deadlines, store, dispatcher, maxAttempts: 2 });
     assert.equal(run2.deduplicated, 1);
     assert.equal(run2.dispatched, 0);
     assert.equal(run2.deadLettered, 1);
     assert.equal(dispatched.length, 1);
 
     // Third run deduplicates both d-approved and dead-lettered d-flaky
-    const run3 = await runDeadlineSchedulerSweep({ now, deadlines, store, dispatcher, maxAttempts: 2 });
+    const run3 = await runDeadlineSchedulerSweep({ now: afterBackoff, deadlines, store, dispatcher, maxAttempts: 2 });
     assert.equal(run3.deduplicated, 2);
     assert.equal(
       buildReminderIdempotencyKey({ scope: "live", deadlineId: "d-approved", reminderKind: "due_3d", dueDate: "2027-01-15", todayManila: "2027-01-12" }),
@@ -509,8 +517,11 @@ describe("Production readiness remediation verification", () => {
           ($5, 'live', $2, $3, $6, 'filing_deadline', 'Order 2', '2027-01-01', 14, 'calendar_days', 'Rule 18', '2027-01-15', 'Pending', repeat('d', 64), 'pending_lawyer_approval', $2)
       `, [dlApproved, ownerId, caseId, workId, dlProposed, workId2]);
 
-      // Build minimal pool adapter wrapping test db (for both PGlite and pg.Client)
-      const pool = {
+      // Use a real multi-connection pg.Pool on PostgreSQL 17 to test genuine concurrent sweeps.
+      const realPool = process.env.DATABASE_URL
+        ? new pg.Pool({ connectionString: db.connectionString || process.env.DATABASE_URL, max: 4 })
+        : null;
+      const pool = realPool || {
         query: (sql, params) => db.query(sql, params),
         async connect() {
           return {
@@ -528,13 +539,29 @@ describe("Production readiness remediation verification", () => {
       const store = createPgReminderStore(pool);
       const now = new Date("2027-01-12T00:00:00Z"); // due_3d for 2027-01-15
       let sent = 0;
-      const run1 = await runDeadlineSchedulerSweep({
-        now,
-        deadlines: loaded,
-        store,
-        dispatcher: async () => { sent += 1; },
-      });
-      assert.equal(run1.dispatched, 1);
+      // Concurrent sweeps MUST dispatch strictly once via atomic 5-minute claim lease
+      const [run1, runConcurrent] = await Promise.all([
+        runDeadlineSchedulerSweep({
+          now,
+          deadlines: loaded,
+          store,
+          dispatcher: async () => {
+            await new Promise((r) => setTimeout(r, 25));
+            sent += 1;
+          },
+        }),
+        runDeadlineSchedulerSweep({
+          now,
+          deadlines: loaded,
+          store,
+          dispatcher: async () => {
+            await new Promise((r) => setTimeout(r, 25));
+            sent += 1;
+          },
+        }),
+      ]);
+      assert.equal(run1.dispatched + runConcurrent.dispatched, 1, "Concurrent sweeps must dispatch strictly once");
+      assert.equal(run1.deduplicated + runConcurrent.deduplicated, 1, "Losing concurrent sweep must deduplicate");
       assert.equal(sent, 1);
 
       const run2 = await runDeadlineSchedulerSweep({
@@ -549,6 +576,7 @@ describe("Production readiness remediation verification", () => {
 
       const events = await db.query("SELECT event FROM nomothea_portal.deadline_reminder_events ORDER BY id ASC");
       assert.deepEqual(events.rows.map((r) => r.event), ["job.queued", "job.dispatched"]);
+      if (realPool) await realPool.end();
     } finally {
       await db.close();
     }
