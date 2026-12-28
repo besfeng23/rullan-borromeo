@@ -82,6 +82,6 @@ Source lineage: the private practice workspace continues the saved responsive dr
 
 ## Android app (Capacitor)
 
-The Android client is a Capacitor 9 application shell for the authenticated practice portal. It opens the canonical HTTPS portal at `https://rullan-borromeo.vercel.app/portal.html`, preserving the portal's same-origin session cookies, server-side authorization, and authenticator verification. The app does not embed Supabase credentials or bypass portal permissions.
+The Android client is a Capacitor 8.7.2 application shell for the authenticated practice portal. It opens the canonical HTTPS portal at `https://rullan-borromeo.vercel.app/portal.html`, preserving the portal's same-origin session cookies, server-side authorization, and authenticator verification. The app does not embed Supabase credentials or bypass portal permissions.
 
 See [Android build and security notes](docs/android/README.md). GitHub Actions builds a signed internal-preview APK; GitHub Releases are marked prerelease until a persistent production signing key and physical-device acceptance are in place.
