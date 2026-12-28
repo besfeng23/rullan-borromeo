@@ -34,7 +34,9 @@ jobs:
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$(command -v sdkmanager || true)"; fi
           if [ -z "$SDKMANAGER" ]; then echo "sdkmanager was not found." >&2; exit 1; fi
+          set +o pipefail
           yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
           "$SDKMANAGER" "platforms;android-37" "build-tools;37.0.0"
       - run: npm ci
       - run: npm run check
