@@ -576,6 +576,86 @@ describe("Production readiness remediation verification", () => {
 
       const events = await db.query("SELECT event FROM nomothea_portal.deadline_reminder_events ORDER BY id ASC");
       assert.deepEqual(events.rows.map((r) => r.event), ["job.queued", "job.dispatched"]);
+
+      // Test expired-lease reclaim + stale-worker fencing token + 5-worker race on a second approved deadline
+      const workId3 = randomUUID();
+      const dlFenced = randomUUID();
+      await db.query(`
+        INSERT INTO nomothea_portal.office_work(id, scope, owner_id, case_id, kind, label, due, source, state)
+        VALUES ($1, 'live', $2, $3, 'deadline', 'Fenced brief', '2027-01-15', 'Court order', 'confirmed')
+      `, [workId3, ownerId, caseId]);
+      await db.query(`
+        INSERT INTO nomothea_portal.deadline_computations(
+          id, scope, owner_id, case_id, work_id, deadline_type, source_document_ref, source_date,
+          period_count, day_count_mode, governing_rule, proposed_due_date, explanation,
+          payload_sha256, state, proposed_by
+        ) VALUES ($1, 'live', $2, $3, $4, 'filing_deadline', 'Order 3', '2027-01-01', 14, 'calendar_days', 'Rule 18', '2027-01-15', 'Fenced', repeat('e', 64), 'approved', $2)
+      `, [dlFenced, ownerId, caseId, workId3]);
+
+      const fencedKey = `live:${dlFenced}:due_3d:2027-01-15`;
+      // 1) Worker A claims at T=0
+      const claimA = await store.enqueueJob({
+        scope: "live", deadlineId: dlFenced, caseId, ownerId, reminderKind: "due_3d",
+        dueDate: "2027-01-15", scheduledForManila: "2027-01-12", idempotencyKey: fencedKey,
+        maxAttempts: 3, correlationId: "cron-worker-A-0001", subjectLabel: "[Nomothea] Fenced test", now,
+      });
+      assert.equal(claimA.alreadyProcessed, false);
+
+      // 2) Active lease blocks Worker B at T+2m
+      const blockedB = await store.enqueueJob({
+        scope: "live", deadlineId: dlFenced, caseId, ownerId, reminderKind: "due_3d",
+        dueDate: "2027-01-15", scheduledForManila: "2027-01-12", idempotencyKey: fencedKey,
+        maxAttempts: 3, correlationId: "cron-worker-B-0002", subjectLabel: "[Nomothea] Fenced test",
+        now: new Date(now.getTime() + 2 * 60_000),
+      });
+      assert.equal(blockedB.alreadyProcessed, true);
+
+      // 3) Lease expires at T+6m: 5 concurrent workers race -> strictly 1 reclaims!
+      const afterExpiry = new Date(now.getTime() + 6 * 60_000);
+      const race = await Promise.all(
+        [1, 2, 3, 4, 5].map((i) => store.enqueueJob({
+          scope: "live", deadlineId: dlFenced, caseId, ownerId, reminderKind: "due_3d",
+          dueDate: "2027-01-15", scheduledForManila: "2027-01-12", idempotencyKey: fencedKey,
+          maxAttempts: 3, correlationId: `cron-worker-R-${i}-000`, subjectLabel: "[Nomothea] Fenced test",
+          now: afterExpiry,
+        })),
+      );
+      const winners = race.filter((r) => !r.alreadyProcessed);
+      assert.equal(winners.length, 1, "Exactly one worker must reclaim an expired lease");
+      const winnerToken = winners[0].job.correlationId;
+
+      // 4) Stale Worker A wakes up and attempts markDispatched & markFailed -> MUST BE REJECTED!
+      const staleDisp = await store.markDispatched(claimA.job.id, { correlationId: "cron-worker-A-0001", now: afterExpiry });
+      assert.equal(staleDisp.applied, false);
+      assert.equal(staleDisp.staleLease, true);
+      const staleFail = await store.markFailed(claimA.job.id, {
+        correlationId: "cron-worker-A-0001", attemptCount: 1, deadLetter: true,
+        nextAttemptAt: afterExpiry.toISOString(), errorCode: "SMTP_550",
+      });
+      assert.equal(staleFail.applied, false);
+      assert.equal(staleFail.staleLease, true);
+
+      // 5) Winning worker marks dispatched -> MUST SUCCEED
+      const winDisp = await store.markDispatched(claimA.job.id, { correlationId: winnerToken, now: afterExpiry });
+      assert.equal(winDisp.applied, true);
+      assert.equal(winDisp.staleLease, false);
+
+      // 6) Permanent SMTP 5xx dead-letters immediately on attempt 1 without retrying
+      const permStore = createMemoryReminderStore();
+      const permRes = await runDeadlineSchedulerSweep({
+        now,
+        deadlines: [{ id: "d-perm", scope: "live", ownerId, fileRef: "RB-PERM-001", dueDate: "2027-01-15", state: "confirmed" }],
+        store: permStore,
+        maxAttempts: 3,
+        dispatcher: async () => {
+          const err = new Error("Mailbox unavailable");
+          err.code = "SMTP_550";
+          throw err;
+        },
+      });
+      assert.equal(permRes.deadLettered, 1);
+      assert.equal(permRes.retrying, 0);
+
       if (realPool) await realPool.end();
     } finally {
       await db.close();

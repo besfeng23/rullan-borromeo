@@ -167,23 +167,36 @@ export async function runDeadlineSchedulerSweep({
         recipientEmail: item.recipientEmail || null,
         scope: item.scope || "live",
       });
-      await store.markDispatched(jobResult.job.id, { correlationId, now });
-      summary.dispatched += 1;
+      const ack = await store.markDispatched(jobResult.job.id, { correlationId, now });
+      if (ack?.staleLease) {
+        summary.staleLeases = (summary.staleLeases || 0) + 1;
+      } else {
+        summary.dispatched += 1;
+      }
     } catch (error) {
       const nextAttemptCount = (jobResult.job.attemptCount || 0) + 1;
-      const deadLetter = nextAttemptCount >= (jobResult.job.maxAttempts || maxAttempts);
+      const errorCode = typeof error?.code === "string" ? error.code.slice(0, 64) : "DISPATCH_ERROR";
+      const isPermanent =
+        error?.permanent === true ||
+        /^SMTP_5\d\d$/.test(errorCode) ||
+        errorCode === "NO_RECIPIENT_EMAIL";
+      const deadLetter = isPermanent || nextAttemptCount >= (jobResult.job.maxAttempts || maxAttempts);
       const delayMin = RETRY_DELAYS_MINUTES[Math.min(nextAttemptCount - 1, RETRY_DELAYS_MINUTES.length - 1)];
       const nextAttemptAt = new Date(now.getTime() + delayMin * 60_000).toISOString();
-      const errorCode = typeof error?.code === "string" ? error.code.slice(0, 64) : "DISPATCH_ERROR";
-      await store.markFailed(jobResult.job.id, {
+      const ack = await store.markFailed(jobResult.job.id, {
         correlationId,
         attemptCount: nextAttemptCount,
         deadLetter,
         nextAttemptAt,
         errorCode,
       });
-      if (deadLetter) summary.deadLettered += 1;
-      else summary.retrying += 1;
+      if (ack?.staleLease) {
+        summary.staleLeases = (summary.staleLeases || 0) + 1;
+      } else if (deadLetter) {
+        summary.deadLettered += 1;
+      } else {
+        summary.retrying += 1;
+      }
     }
   }
 
@@ -292,17 +305,18 @@ export function createPgReminderStore(pool) {
           return { alreadyProcessed: false, job };
         }
 
-        // Atomic lease claim: only one concurrent caller can win an expired pending lease
-        // or a retrying job whose backoff window has elapsed.
+        // Atomic lease claim with fencing token (correlation_id): only one concurrent caller
+        // can win an expired pending lease or a retrying job whose backoff window has elapsed.
         const claimed = await client.query(`
           UPDATE nomothea_portal.deadline_reminder_jobs
           SET next_attempt_at = $2::timestamptz,
+              correlation_id = $4,
               updated_at = $3::timestamptz
           WHERE idempotency_key = $1
             AND status IN ('pending', 'retrying')
             AND next_attempt_at <= $3::timestamptz
           RETURNING *
-        `, [input.idempotencyKey, leaseUntilIso, nowIso]);
+        `, [input.idempotencyKey, leaseUntilIso, nowIso, input.correlationId]);
 
         if (claimed.rows.length === 1) {
           const job = mapRow(claimed.rows[0]);
@@ -329,7 +343,7 @@ export function createPgReminderStore(pool) {
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
-        await client.query(`
+        const updated = await client.query(`
           UPDATE nomothea_portal.deadline_reminder_jobs
           SET status = 'dispatched',
               attempt_count = attempt_count + 1,
@@ -337,12 +351,20 @@ export function createPgReminderStore(pool) {
               updated_at = $2,
               last_error_code = NULL
           WHERE id = $1
-        `, [jobId, now.toISOString()]);
+            AND status IN ('pending', 'retrying')
+            AND correlation_id = $3
+          RETURNING id
+        `, [jobId, now.toISOString(), correlationId]);
+        if (updated.rows.length === 0) {
+          await client.query("COMMIT");
+          return { applied: false, staleLease: true };
+        }
         await client.query(`
           INSERT INTO nomothea_portal.deadline_reminder_events (job_id, event, correlation_id)
           VALUES ($1, 'job.dispatched', $2)
         `, [jobId, correlationId]);
         await client.query("COMMIT");
+        return { applied: true, staleLease: false };
       } catch (error) {
         await client.query("ROLLBACK").catch(() => {});
         throw error;
@@ -355,7 +377,7 @@ export function createPgReminderStore(pool) {
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
-        await client.query(`
+        const updated = await client.query(`
           UPDATE nomothea_portal.deadline_reminder_jobs
           SET status = $2,
               attempt_count = $3,
@@ -363,7 +385,14 @@ export function createPgReminderStore(pool) {
               next_attempt_at = $5,
               updated_at = clock_timestamp()
           WHERE id = $1
-        `, [jobId, deadLetter ? "dead_letter" : "retrying", attemptCount, errorCode, nextAttemptAt]);
+            AND status IN ('pending', 'retrying')
+            AND correlation_id = $6
+          RETURNING id
+        `, [jobId, deadLetter ? "dead_letter" : "retrying", attemptCount, errorCode, nextAttemptAt, correlationId]);
+        if (updated.rows.length === 0) {
+          await client.query("COMMIT");
+          return { applied: false, staleLease: true };
+        }
         await client.query(`
           INSERT INTO nomothea_portal.deadline_reminder_events (job_id, event, correlation_id, detail)
           VALUES ($1, $2, $3, $4::jsonb)
@@ -374,6 +403,7 @@ export function createPgReminderStore(pool) {
           JSON.stringify({ attemptCount, errorCode }),
         ]);
         await client.query("COMMIT");
+        return { applied: true, staleLease: false };
       } catch (error) {
         await client.query("ROLLBACK").catch(() => {});
         throw error;
@@ -609,6 +639,7 @@ export function createMemoryReminderStore() {
           return { alreadyProcessed: true, job: existing };
         }
         existing.nextAttemptAt = leaseUntilIso;
+        existing.correlationId = input.correlationId;
         return { alreadyProcessed: false, job: existing };
       }
       const job = {
@@ -627,13 +658,20 @@ export function createMemoryReminderStore() {
     },
     async markDispatched(jobId, { correlationId, now }) {
       const job = jobsById.get(jobId);
+      if (!job || !["pending", "retrying"].includes(job.status) || job.correlationId !== correlationId) {
+        return { applied: false, staleLease: true };
+      }
       job.status = "dispatched";
       job.attemptCount += 1;
       job.dispatchedAt = now.toISOString();
       events.push({ jobId, event: "job.dispatched", correlationId });
+      return { applied: true, staleLease: false };
     },
     async markFailed(jobId, { correlationId, attemptCount, deadLetter, nextAttemptAt, errorCode }) {
       const job = jobsById.get(jobId);
+      if (!job || !["pending", "retrying"].includes(job.status) || job.correlationId !== correlationId) {
+        return { applied: false, staleLease: true };
+      }
       job.attemptCount = attemptCount;
       job.lastErrorCode = errorCode;
       job.status = deadLetter ? "dead_letter" : "retrying";
@@ -644,6 +682,7 @@ export function createMemoryReminderStore() {
         correlationId,
         detail: { attemptCount, errorCode },
       });
+      return { applied: true, staleLease: false };
     },
   };
 }

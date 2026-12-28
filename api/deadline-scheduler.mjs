@@ -121,6 +121,7 @@ export function createDeadlineSchedulerHandler({
         dispatched: summary.dispatched,
         retrying: summary.retrying,
         deadLettered: summary.deadLettered,
+        staleLeases: summary.staleLeases || 0,
         durationMs: Date.now() - startedAt,
       });
 
