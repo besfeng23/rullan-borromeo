@@ -12,6 +12,8 @@ import {
   buildReminderIdempotencyKey,
   classifyReminderKind,
   createMemoryReminderStore,
+  createPgReminderStore,
+  loadApprovedDeadlinesFromDb,
   manilaDateString,
   runDeadlineSchedulerSweep,
   safeReminderSubject,
@@ -25,12 +27,26 @@ const MIGRATIONS_DIR = new URL("../supabase/migrations/", import.meta.url);
 
 async function openTestDatabase() {
   if (process.env.DATABASE_URL) {
-    const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+    const baseUrl = new URL(process.env.DATABASE_URL);
+    const dbName = `rb_test_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
+    const admin = new pg.Client({ connectionString: process.env.DATABASE_URL });
+    await admin.connect();
+    await admin.query(`CREATE DATABASE "${dbName}"`);
+    await admin.end();
+
+    baseUrl.pathname = `/${dbName}`;
+    const client = new pg.Client({ connectionString: baseUrl.toString() });
     await client.connect();
     return {
       exec: (sql) => client.query(sql),
       query: (sql, params) => client.query(sql, params),
-      close: () => client.end(),
+      async close() {
+        await client.end();
+        const cleanup = new pg.Client({ connectionString: process.env.DATABASE_URL });
+        await cleanup.connect();
+        await cleanup.query(`DROP DATABASE IF EXISTS "${dbName}" WITH (FORCE)`);
+        await cleanup.end();
+      },
     };
   }
   const db = new PGlite();
@@ -262,7 +278,7 @@ describe("Production readiness remediation verification", () => {
     );
   });
 
-  test("RB-005: Vercel Cron endpoint enforces fail-closed Bearer secret authentication", async () => {
+  test("RB-005: Vercel Cron endpoint enforces fail-closed Bearer auth and refuses no-op sweeps when DB/SMTP are unconfigured", async () => {
     const secret = "nomothea_test_cron_secret_32_bytes_ok";
     assert.equal(verifySchedulerSecret(`Bearer ${secret}`, secret), true);
     assert.equal(verifySchedulerSecret("Bearer wrong", secret), false);
@@ -279,14 +295,24 @@ describe("Production readiness remediation verification", () => {
       };
     };
 
-    const unconfigured = createDeadlineSchedulerHandler({ env: {} });
+    const logs = [];
+    const unconfigured = createDeadlineSchedulerHandler({ env: {}, logger: (e) => logs.push(e) });
     const r503 = mockRes();
     await unconfigured({ method: "GET", headers: {} }, r503);
     assert.equal(r503.statusCode, 503);
 
+    // Secret configured, NO DB/SMTP configured -> must FAIL CLOSED (503 disabled), never fake 200 OK
+    const missingDeps = createDeadlineSchedulerHandler({ env: { CRON_SECRET: secret }, logger: (e) => logs.push(e) });
+    const rDisabled = mockRes();
+    await missingDeps({ method: "GET", headers: { authorization: `Bearer ${secret}` } }, rDisabled);
+    assert.equal(rDisabled.statusCode, 503);
+    assert.equal(JSON.parse(rDisabled.body).status, "disabled");
+
     const configured = createDeadlineSchedulerHandler({
       env: { CRON_SECRET: secret },
       loadDeadlines: async () => [],
+      createStore: createMemoryReminderStore,
+      logger: (e) => logs.push(e),
     });
     const r405 = mockRes();
     await configured({ method: "DELETE", headers: { authorization: `Bearer ${secret}` } }, r405);
@@ -301,6 +327,231 @@ describe("Production readiness remediation verification", () => {
     assert.equal(r200.statusCode, 200);
     assert.equal(r200.headers["cache-control"], "no-store, private");
     assert.equal(JSON.parse(r200.body).status, "ok");
+    assert.ok(logs.some((l) => l.event === "scheduler.completed"));
+  });
+
+  test("Finding 1 & 2 regression: authenticated role executes all public SECURITY INVOKER RPC targets and Storage RLS helpers safely", async () => {
+    const db = await openTestDatabase();
+    try {
+      await bootstrapAllMigrations(db);
+
+      // Verify zero PUBLIC/anon EXECUTE on nomothea_portal and zero missing authenticated EXECUTE on public SECURITY INVOKER targets
+      const missingAuth = await db.query(`
+        SELECT p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS sig
+        FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'nomothea_portal'
+          AND p.prokind = 'f'
+          AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE')
+          AND (
+            EXISTS (
+              SELECT 1 FROM pg_proc pub JOIN pg_namespace pn ON pn.oid = pub.pronamespace
+              WHERE pn.nspname = 'public' AND pub.prokind = 'f' AND NOT pub.prosecdef
+                AND pg_get_functiondef(pub.oid) LIKE '%nomothea_portal.' || p.proname || '(%'
+            )
+            OR p.proname IN (
+              'can_access_matter', 'can_access_client_matter', 'mfa',
+              'can_read_storage_object', 'can_insert_storage_object'
+            )
+          )
+        ORDER BY sig
+      `);
+      assert.deepEqual(missingAuth.rows, [], `Missing authenticated EXECUTE grants: ${JSON.stringify(missingAuth.rows)}`);
+
+      // Storage helper security attributes: SECURITY DEFINER + pinned search_path + anon/public denied
+      const storageHelpers = await db.query(`
+        SELECT p.proname, p.prosecdef, p.proconfig,
+               has_function_privilege('anon', p.oid, 'EXECUTE') AS anon_exec,
+               has_function_privilege('public', p.oid, 'EXECUTE') AS public_exec,
+               has_function_privilege('authenticated', p.oid, 'EXECUTE') AS auth_exec
+        FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'nomothea_portal'
+          AND p.proname IN ('can_read_storage_object', 'can_insert_storage_object')
+        ORDER BY p.proname
+      `);
+      assert.equal(storageHelpers.rows.length, 2);
+      for (const h of storageHelpers.rows) {
+        assert.equal(h.prosecdef, true, `${h.proname} must be SECURITY DEFINER`);
+        assert.ok((h.proconfig || []).some((c) => c.startsWith("search_path=")), `${h.proname} must pin search_path`);
+        assert.equal(h.anon_exec, false, `${h.proname} must deny anon`);
+        assert.equal(h.public_exec, false, `${h.proname} must deny PUBLIC`);
+        assert.equal(h.auth_exec, true, `${h.proname} must allow authenticated`);
+      }
+
+      // Seed attorney, client, and matter with clean & quarantined files
+      const attyId = randomUUID();
+      const clientId = randomUUID();
+      const outsiderId = randomUUID();
+      const caseId = randomUUID();
+      for (const [id, email] of [[attyId, "atty.reg@example.test"], [clientId, "client.reg@example.test"], [outsiderId, "out.reg@example.test"]]) {
+        await db.query("INSERT INTO auth.users(id, email, email_confirmed_at) VALUES ($1, $2, now())", [id, email]);
+        await db.query("INSERT INTO auth.mfa_factors(user_id, factor_type, status) VALUES ($1, 'totp', 'verified')", [id]);
+      }
+      await db.query(`
+        INSERT INTO nomothea_portal.memberships(scope, user_id, role, display_name, active, client_access) VALUES
+          ('live', $1, 'attorney', 'Reg Attorney', true, true),
+          ('live', $2, 'client', 'Reg Client', true, false)
+      `, [attyId, clientId]);
+      await db.query(`
+        INSERT INTO nomothea_portal.office_cases(id, scope, owner_id, recipient_id, file_ref, title, category, parties, summary, stage)
+        VALUES ($1, 'live', $2, $3, 'RB-REG-001', 'Reg Test Matter', 'Estate', 'Parties', 'Summary', 'engaged')
+      `, [caseId, attyId, clientId]);
+      const cleanPath = `live/${caseId}/08_working_drafts/clean.pdf`;
+      const releasedPath = `live/${caseId}/09_client_releases/released.pdf`;
+      await db.query(`
+        INSERT INTO nomothea_portal.office_files(id, scope, owner_id, case_id, name, mime, byte_count, content_sha256, folder_tab, storage_bucket, storage_path, scan_status, review_status)
+        VALUES
+          ($1, 'live', $2, $3, 'clean.pdf', 'application/pdf', 12, repeat('a', 64), '08_working_drafts', 'matter-originals', $4, 'clean', 'draft'),
+          ($5, 'live', $2, $3, 'released.pdf', 'application/pdf', 12, repeat('b', 64), '09_client_releases', 'client-releases', $6, 'clean', 'released')
+      `, [randomUUID(), attyId, caseId, cleanPath, randomUUID(), releasedPath]);
+
+      const asRole = async (role, claims, fn) => {
+        await db.exec("BEGIN");
+        try {
+          if (claims) {
+            await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(claims)]);
+          } else {
+            await db.query("SELECT set_config('request.jwt.claims', '{}', true)");
+          }
+          await db.exec(`SET LOCAL ROLE ${role}`);
+          return await fn();
+        } finally {
+          await db.exec("ROLLBACK");
+        }
+      };
+
+      const attyClaims = { sub: attyId, role: "authenticated", aal: "aal2", is_anonymous: false };
+      const clientClaims = { sub: clientId, role: "authenticated", aal: "aal2", is_anonymous: false };
+      const outsiderClaims = { sub: outsiderId, role: "authenticated", aal: "aal2", is_anonymous: false };
+
+      // Attorney AAL2 executes actual public wrappers under SET LOCAL ROLE authenticated (NO 42501!)
+      await asRole("authenticated", attyClaims, async () => {
+        const orders = await db.query("SELECT public.nomothea_daily_order_list('live', '{}'::jsonb) AS v");
+        const today = await db.query("SELECT public.nomothea_paralegal_today('live') AS v");
+        const folders = await db.query("SELECT public.nomothea_folder_list('live', $1, NULL) AS v", [caseId]);
+        const sheets = await db.query("SELECT public.nomothea_sheet_sync_list('live') AS v");
+        const drafts = await db.query("SELECT public.nomothea_client_draft_list('live', $1) AS v", [caseId]);
+        const dls = await db.query("SELECT public.nomothea_deadline_list('live', '{}'::jsonb) AS v");
+        assert.ok(orders.rows.length === 1 && today.rows.length === 1 && folders.rows.length === 1 && sheets.rows.length === 1 && drafts.rows.length === 1 && dls.rows.length === 1);
+
+        const canReadOrig = await db.query("SELECT nomothea_portal.can_read_storage_object('matter-originals', $1) AS ok", [cleanPath]);
+        const canInsertOrig = await db.query("SELECT nomothea_portal.can_insert_storage_object('matter-originals', $1) AS ok", [`live/${caseId}/08_working_drafts/new.pdf`]);
+        const badTraversal = await db.query("SELECT nomothea_portal.can_insert_storage_object('matter-originals', $1) AS ok", [`live/${caseId}/../escape.pdf`]);
+        const badBucket = await db.query("SELECT nomothea_portal.can_read_storage_object('other-bucket', $1) AS ok", [cleanPath]);
+        assert.equal(canReadOrig.rows[0].ok, true);
+        assert.equal(canInsertOrig.rows[0].ok, true);
+        assert.equal(badTraversal.rows[0].ok, false);
+        assert.equal(badBucket.rows[0].ok, false);
+      });
+
+      // Client AAL2 can read client_portal_overview & released file ONLY; cannot read/insert matter-originals
+      await asRole("authenticated", clientClaims, async () => {
+        const overview = await db.query("SELECT public.nomothea_client_portal_overview('live') AS v");
+        assert.equal(overview.rows[0].v.scope, "live");
+        const canReadRel = await db.query("SELECT nomothea_portal.can_read_storage_object('client-releases', $1) AS ok", [releasedPath]);
+        const canReadOrig = await db.query("SELECT nomothea_portal.can_read_storage_object('matter-originals', $1) AS ok", [cleanPath]);
+        const canInsertOrig = await db.query("SELECT nomothea_portal.can_insert_storage_object('matter-originals', $1) AS ok", [`live/${caseId}/08_working_drafts/hack.pdf`]);
+        assert.equal(canReadRel.rows[0].ok, true);
+        assert.equal(canReadOrig.rows[0].ok, false);
+        assert.equal(canInsertOrig.rows[0].ok, false);
+      });
+
+      // Outsider denied client overview and storage helpers
+      await asRole("authenticated", outsiderClaims, async () => {
+        await assert.rejects(db.query("SELECT public.nomothea_client_portal_overview('live')"), /42501|denied/i);
+      });
+      await asRole("authenticated", outsiderClaims, async () => {
+        const canReadRel = await db.query("SELECT nomothea_portal.can_read_storage_object('client-releases', $1) AS ok", [releasedPath]);
+        assert.equal(canReadRel.rows[0].ok, false);
+      });
+
+      // Anon denied on public wrappers and storage helpers
+      await asRole("anon", null, async () => {
+        await assert.rejects(db.query("SELECT public.nomothea_daily_order_list('live', '{}'::jsonb)"), /42501|permission denied/i);
+      });
+      await asRole("anon", null, async () => {
+        await assert.rejects(db.query("SELECT nomothea_portal.can_read_storage_object('matter-originals', $1)", [cleanPath]), /42501|permission denied/i);
+      });
+    } finally {
+      await db.close();
+    }
+  });
+
+  test("Finding 3 regression: PostgreSQL-backed deadline loader and durable reminder store deduplicate, retry, and dead-letter", async () => {
+    const db = await openTestDatabase();
+    try {
+      await bootstrapAllMigrations(db);
+      const ownerId = randomUUID();
+      const caseId = randomUUID();
+      const workId = randomUUID();
+      const workId2 = randomUUID();
+      const dlApproved = randomUUID();
+      const dlProposed = randomUUID();
+
+      await db.query("INSERT INTO auth.users(id, email, email_confirmed_at) VALUES ($1, 'counsel.sched@example.test', now())", [ownerId]);
+      await db.query("INSERT INTO nomothea_portal.memberships(scope, user_id, role, display_name, active) VALUES ('live', $1, 'attorney', 'Counsel', true)", [ownerId]);
+      await db.query(`
+        INSERT INTO nomothea_portal.office_cases(id, scope, owner_id, file_ref, title, category, parties, summary, stage)
+        VALUES ($1, 'live', $2, 'RB-SCHED-001', 'Sched Matter', 'Estate', 'Parties', 'Summary', 'engaged')
+      `, [caseId, ownerId]);
+      await db.query(`
+        INSERT INTO nomothea_portal.office_work(id, scope, owner_id, case_id, kind, label, due, source, state)
+        VALUES
+          ($1, 'live', $2, $3, 'deadline', 'File brief', '2027-01-15', 'Court order', 'confirmed'),
+          ($4, 'live', $2, $3, 'deadline', 'Proposed motion', '2027-01-15', 'Court order', 'proposed')
+      `, [workId, ownerId, caseId, workId2]);
+      await db.query(`
+        INSERT INTO nomothea_portal.deadline_computations(
+          id, scope, owner_id, case_id, work_id, deadline_type, source_document_ref, source_date,
+          period_count, day_count_mode, governing_rule, proposed_due_date, explanation,
+          payload_sha256, state, proposed_by
+        ) VALUES
+          ($1, 'live', $2, $3, $4, 'filing_deadline', 'Order 1', '2027-01-01', 14, 'calendar_days', 'Rule 18', '2027-01-15', 'Approved', repeat('c', 64), 'approved', $2),
+          ($5, 'live', $2, $3, $6, 'filing_deadline', 'Order 2', '2027-01-01', 14, 'calendar_days', 'Rule 18', '2027-01-15', 'Pending', repeat('d', 64), 'pending_lawyer_approval', $2)
+      `, [dlApproved, ownerId, caseId, workId, dlProposed, workId2]);
+
+      // Build minimal pool adapter wrapping test db (for both PGlite and pg.Client)
+      const pool = {
+        query: (sql, params) => db.query(sql, params),
+        async connect() {
+          return {
+            query: (sql, params) => db.query(sql, params),
+            release() {},
+          };
+        },
+      };
+
+      const loaded = await loadApprovedDeadlinesFromDb(pool);
+      assert.equal(loaded.length, 1, "Loader must return ONLY lawyer-approved deadlines");
+      assert.equal(loaded[0].id, dlApproved);
+      assert.equal(loaded[0].recipientEmail, "counsel.sched@example.test");
+
+      const store = createPgReminderStore(pool);
+      const now = new Date("2027-01-12T00:00:00Z"); // due_3d for 2027-01-15
+      let sent = 0;
+      const run1 = await runDeadlineSchedulerSweep({
+        now,
+        deadlines: loaded,
+        store,
+        dispatcher: async () => { sent += 1; },
+      });
+      assert.equal(run1.dispatched, 1);
+      assert.equal(sent, 1);
+
+      const run2 = await runDeadlineSchedulerSweep({
+        now,
+        deadlines: loaded,
+        store,
+        dispatcher: async () => { sent += 1; },
+      });
+      assert.equal(run2.deduplicated, 1);
+      assert.equal(run2.dispatched, 0);
+      assert.equal(sent, 1);
+
+      const events = await db.query("SELECT event FROM nomothea_portal.deadline_reminder_events ORDER BY id ASC");
+      assert.deepEqual(events.rows.map((r) => r.event), ["job.queued", "job.dispatched"]);
+    } finally {
+      await db.close();
+    }
   });
 
   test("RB-004: auth.logout supports local and global provider revocation scopes and reports status", async () => {

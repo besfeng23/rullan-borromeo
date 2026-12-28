@@ -81,6 +81,231 @@ ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES IN SCHEMA nomothea_portal
   REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated;
 
+-- Restore explicit EXECUTE for role `authenticated` ONLY on the 27 nomothea_portal
+-- functions invoked by SECURITY INVOKER public.nomothea_* wrappers and RLS policies.
+-- PUBLIC and anon remain strictly revoked. Every function enforces its own MFA/RBAC checks.
+DO $$
+DECLARE
+  fn_sig text;
+BEGIN
+  FOREACH fn_sig IN ARRAY ARRAY[
+    'nomothea_portal.activity_log_add(text, jsonb)',
+    'nomothea_portal.activity_log_list(text, uuid)',
+    'nomothea_portal.agency_templates_list()',
+    'nomothea_portal.ai_assist_log(text, jsonb)',
+    'nomothea_portal.can_access_client_matter(text, uuid)',
+    'nomothea_portal.can_access_matter(text, uuid, uuid)',
+    'nomothea_portal.client_draft_approve_and_publish(text, uuid, text)',
+    'nomothea_portal.client_draft_create(text, jsonb)',
+    'nomothea_portal.client_draft_list(text, uuid)',
+    'nomothea_portal.client_draft_reject(text, uuid, text)',
+    'nomothea_portal.client_portal_overview(text)',
+    'nomothea_portal.daily_order_list(text, jsonb)',
+    'nomothea_portal.deadline_list(text, jsonb)',
+    'nomothea_portal.field_log_list(text, jsonb)',
+    'nomothea_portal.file_register_storage(text, jsonb)',
+    'nomothea_portal.file_review_transition(text, jsonb)',
+    'nomothea_portal.file_scan_verdict(text, uuid, text, text)',
+    'nomothea_portal.folder_list(text, uuid, text)',
+    'nomothea_portal.paralegal_today(text)',
+    'nomothea_portal.sheet_reconcile_resolve(text, uuid, text)',
+    'nomothea_portal.sheet_sync_ingest(text, jsonb)',
+    'nomothea_portal.sheet_sync_list(text)',
+    'nomothea_portal.workstream_apply_template(text, uuid, text)',
+    'nomothea_portal.workstream_checklist_update(text, jsonb)',
+    'nomothea_portal.workstream_log_exception(text, jsonb)',
+    'nomothea_portal.workstream_payment_add(text, jsonb)',
+    'nomothea_portal.workstream_payment_list(text, uuid, uuid)'
+  ] LOOP
+    IF to_regprocedure(fn_sig) IS NOT NULL THEN
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon', fn_sig);
+      EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO authenticated', fn_sig);
+    END IF;
+  END LOOP;
+END
+$$;
+
+-- ============================================================================
+-- 3b. Storage RLS Authorization Helpers (avoids direct authenticated SELECT on
+--     nomothea_portal.office_files / memberships while keeping tables locked down)
+-- ============================================================================
+CREATE OR REPLACE FUNCTION nomothea_portal.can_read_storage_object(
+  p_bucket text,
+  p_object_name text
+)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, nomothea_portal, pg_temp
+AS $$
+DECLARE
+  v_allowed boolean := false;
+BEGIN
+  IF p_bucket IS NULL OR p_bucket NOT IN ('matter-originals', 'client-releases') THEN
+    RETURN false;
+  END IF;
+  IF p_object_name IS NULL OR length(btrim(p_object_name)) = 0 THEN
+    RETURN false;
+  END IF;
+  IF p_object_name LIKE '/%' OR p_object_name ~ '(^|/)\.\.(/|$)' THEN
+    RETURN false;
+  END IF;
+  IF NOT nomothea_portal.mfa() THEN
+    RETURN false;
+  END IF;
+
+  IF p_bucket = 'matter-originals' THEN
+    SELECT EXISTS (
+      SELECT 1
+      FROM nomothea_portal.office_files f
+      WHERE f.storage_bucket = 'matter-originals'
+        AND f.storage_path = p_object_name
+        AND f.scan_status = 'clean'
+        AND nomothea_portal.can_access_matter(f.scope, f.owner_id, f.case_id)
+    ) INTO v_allowed;
+    RETURN coalesce(v_allowed, false);
+  END IF;
+
+  -- client-releases: staff with matter access OR assigned client once file is clean & released.
+  SELECT EXISTS (
+    SELECT 1
+    FROM nomothea_portal.office_files f
+    WHERE f.storage_bucket = 'client-releases'
+      AND f.storage_path = p_object_name
+      AND f.scan_status = 'clean'
+      AND (
+        nomothea_portal.can_access_matter(f.scope, f.owner_id, f.case_id)
+        OR (
+          f.review_status = 'released'
+          AND nomothea_portal.can_access_client_matter(f.scope, f.case_id)
+        )
+      )
+  ) INTO v_allowed;
+  RETURN coalesce(v_allowed, false);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION nomothea_portal.can_insert_storage_object(
+  p_bucket text,
+  p_object_name text
+)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, nomothea_portal, pg_temp
+AS $$
+DECLARE
+  v_parts text[];
+  v_scope text;
+  v_case_id uuid;
+  v_owner uuid;
+  v_has_role boolean := false;
+BEGIN
+  IF p_bucket IS NULL OR p_bucket NOT IN ('matter-originals', 'client-releases') THEN
+    RETURN false;
+  END IF;
+  IF p_object_name IS NULL OR length(btrim(p_object_name)) = 0 THEN
+    RETURN false;
+  END IF;
+  IF p_object_name LIKE '/%' OR p_object_name ~ '(^|/)\.\.(/|$)' THEN
+    RETURN false;
+  END IF;
+  -- Require canonical scoped path: (review|live)/<case-uuid>/<filename...>
+  IF p_object_name !~ '^(review|live)/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/[^/]+.*$' THEN
+    RETURN false;
+  END IF;
+  IF NOT nomothea_portal.mfa() THEN
+    RETURN false;
+  END IF;
+
+  v_parts := string_to_array(p_object_name, '/');
+  v_scope := v_parts[1];
+  BEGIN
+    v_case_id := v_parts[2]::uuid;
+  EXCEPTION WHEN invalid_text_representation THEN
+    RETURN false;
+  END;
+
+  SELECT c.owner_id INTO v_owner
+  FROM nomothea_portal.office_cases c
+  WHERE c.id = v_case_id AND c.scope = v_scope;
+  IF v_owner IS NULL THEN
+    RETURN false;
+  END IF;
+
+  IF p_bucket = 'matter-originals' THEN
+    SELECT EXISTS (
+      SELECT 1
+      FROM nomothea_portal.memberships m
+      WHERE m.user_id = auth.uid()
+        AND m.scope = v_scope
+        AND m.active
+        AND m.role IN ('managing_partner', 'admin', 'attorney', 'associate', 'paralegal', 'coordinator', 'review_operator')
+    ) INTO v_has_role;
+    RETURN coalesce(v_has_role, false)
+      AND nomothea_portal.can_access_matter(v_scope, v_owner, v_case_id);
+  END IF;
+
+  -- client-releases: only supervising lawyers/review operators with release authority.
+  SELECT EXISTS (
+    SELECT 1
+    FROM nomothea_portal.memberships m
+    WHERE m.user_id = auth.uid()
+      AND m.scope = v_scope
+      AND m.active
+      AND m.role IN ('managing_partner', 'admin', 'attorney', 'review_operator')
+  ) INTO v_has_role;
+  RETURN coalesce(v_has_role, false)
+    AND nomothea_portal.can_publish_release(v_scope, v_owner, v_case_id);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION nomothea_portal.can_read_storage_object(text, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION nomothea_portal.can_read_storage_object(text, text) TO authenticated;
+REVOKE ALL ON FUNCTION nomothea_portal.can_insert_storage_object(text, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION nomothea_portal.can_insert_storage_object(text, text) TO authenticated;
+
+DO $$
+BEGIN
+  IF to_regclass('storage.objects') IS NOT NULL THEN
+    DROP POLICY IF EXISTS "nomothea_matter_originals_read" ON storage.objects;
+    CREATE POLICY "nomothea_matter_originals_read" ON storage.objects
+      FOR SELECT TO authenticated
+      USING (
+        bucket_id = 'matter-originals'
+        AND nomothea_portal.can_read_storage_object(bucket_id, name)
+      );
+
+    DROP POLICY IF EXISTS "nomothea_matter_originals_insert" ON storage.objects;
+    CREATE POLICY "nomothea_matter_originals_insert" ON storage.objects
+      FOR INSERT TO authenticated
+      WITH CHECK (
+        bucket_id = 'matter-originals'
+        AND nomothea_portal.can_insert_storage_object(bucket_id, name)
+      );
+
+    DROP POLICY IF EXISTS "nomothea_client_releases_read" ON storage.objects;
+    CREATE POLICY "nomothea_client_releases_read" ON storage.objects
+      FOR SELECT TO authenticated
+      USING (
+        bucket_id = 'client-releases'
+        AND nomothea_portal.can_read_storage_object(bucket_id, name)
+      );
+
+    DROP POLICY IF EXISTS "nomothea_client_releases_insert" ON storage.objects;
+    CREATE POLICY "nomothea_client_releases_insert" ON storage.objects
+      FOR INSERT TO authenticated
+      WITH CHECK (
+        bucket_id = 'client-releases'
+        AND nomothea_portal.can_insert_storage_object(bucket_id, name)
+      );
+  END IF;
+END
+$$;
+
+
 -- ============================================================================
 -- 4. RB-005: Durable deadline reminder scheduling & immutable audit trail
 -- ============================================================================

@@ -163,6 +163,8 @@ export async function runDeadlineSchedulerSweep({
         subjectLabel,
         dueDate: item.dueDate,
         reminderKind,
+        recipientEmail: item.recipientEmail || null,
+        scope: item.scope || "live",
       });
       await store.markDispatched(jobResult.job.id, { correlationId, now });
       summary.dispatched += 1;
@@ -185,6 +187,384 @@ export async function runDeadlineSchedulerSweep({
   }
 
   return summary;
+}
+
+/**
+ * Loads lawyer-approved, active deadlines from PostgreSQL (nomothea_portal).
+ * Never returns proposed, rejected, superseded, cancelled, or completed items.
+ */
+export async function loadApprovedDeadlinesFromDb(pool) {
+  const { rows } = await pool.query(`
+    SELECT
+      dc.id,
+      dc.scope,
+      dc.case_id AS "caseId",
+      dc.owner_id AS "ownerId",
+      oc.file_ref AS "fileRef",
+      dc.proposed_due_date::text AS "dueDate",
+      dc.state AS "computationState",
+      u.email AS "recipientEmail"
+    FROM nomothea_portal.deadline_computations dc
+    JOIN nomothea_portal.office_cases oc
+      ON oc.id = dc.case_id AND oc.scope = dc.scope
+    LEFT JOIN nomothea_portal.office_work ow
+      ON ow.id = dc.work_id AND ow.scope = dc.scope
+    LEFT JOIN auth.users u
+      ON u.id = dc.owner_id
+    WHERE dc.is_current = true
+      AND dc.state = 'approved'
+      AND coalesce(ow.state, 'confirmed') <> 'done'
+    ORDER BY dc.proposed_due_date ASC, dc.id ASC
+  `);
+  return rows.map((row) => ({
+    ...row,
+    state: "confirmed",
+    approvalState: "lawyer_approved",
+    completed: false,
+  }));
+}
+
+/**
+ * Durable PostgreSQL reminder job store backed by nomothea_portal.deadline_reminder_jobs
+ * and append-only nomothea_portal.deadline_reminder_events.
+ */
+export function createPgReminderStore(pool) {
+  const mapRow = (r) => ({
+    id: r.id,
+    scope: r.scope,
+    deadlineId: r.deadline_id,
+    caseId: r.case_id,
+    ownerId: r.owner_id,
+    reminderKind: r.reminder_kind,
+    dueDate: r.due_date instanceof Date ? r.due_date.toISOString().slice(0, 10) : String(r.due_date),
+    scheduledForManila: r.scheduled_for_manila instanceof Date
+      ? r.scheduled_for_manila.toISOString().slice(0, 10)
+      : String(r.scheduled_for_manila),
+    idempotencyKey: r.idempotency_key,
+    status: r.status,
+    attemptCount: Number(r.attempt_count || 0),
+    maxAttempts: Number(r.max_attempts || 3),
+    nextAttemptAt: r.next_attempt_at instanceof Date ? r.next_attempt_at.toISOString() : String(r.next_attempt_at),
+    lastErrorCode: r.last_error_code,
+    correlationId: r.correlation_id,
+    subjectLabel: r.subject_label,
+    dispatchedAt: r.dispatched_at ? new Date(r.dispatched_at).toISOString() : null,
+  });
+
+  return {
+    async enqueueJob(input) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const inserted = await client.query(`
+          INSERT INTO nomothea_portal.deadline_reminder_jobs (
+            scope, deadline_id, case_id, owner_id, reminder_kind, due_date,
+            scheduled_for_manila, idempotency_key, max_attempts, correlation_id, subject_label
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+          ON CONFLICT (idempotency_key) DO NOTHING
+          RETURNING *
+        `, [
+          input.scope,
+          input.deadlineId,
+          input.caseId || null,
+          input.ownerId,
+          input.reminderKind,
+          input.dueDate,
+          input.scheduledForManila,
+          input.idempotencyKey,
+          input.maxAttempts || 3,
+          input.correlationId,
+          input.subjectLabel,
+        ]);
+
+        if (inserted.rows.length === 1) {
+          const job = mapRow(inserted.rows[0]);
+          await client.query(`
+            INSERT INTO nomothea_portal.deadline_reminder_events (job_id, event, correlation_id)
+            VALUES ($1, 'job.queued', $2)
+          `, [job.id, input.correlationId]);
+          await client.query("COMMIT");
+          return { alreadyProcessed: false, job };
+        }
+
+        const existingRes = await client.query(
+          "SELECT * FROM nomothea_portal.deadline_reminder_jobs WHERE idempotency_key = $1 FOR UPDATE",
+          [input.idempotencyKey],
+        );
+        const existing = mapRow(existingRes.rows[0]);
+        await client.query("COMMIT");
+
+        if (
+          existing.status === "dispatched" ||
+          existing.status === "dead_letter" ||
+          existing.status === "cancelled"
+        ) {
+          return { alreadyProcessed: true, job: existing };
+        }
+        return { alreadyProcessed: false, job: existing };
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+
+    async markDispatched(jobId, { correlationId, now = new Date() }) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query(`
+          UPDATE nomothea_portal.deadline_reminder_jobs
+          SET status = 'dispatched',
+              attempt_count = attempt_count + 1,
+              dispatched_at = $2,
+              updated_at = $2,
+              last_error_code = NULL
+          WHERE id = $1
+        `, [jobId, now.toISOString()]);
+        await client.query(`
+          INSERT INTO nomothea_portal.deadline_reminder_events (job_id, event, correlation_id)
+          VALUES ($1, 'job.dispatched', $2)
+        `, [jobId, correlationId]);
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+
+    async markFailed(jobId, { correlationId, attemptCount, deadLetter, nextAttemptAt, errorCode }) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query(`
+          UPDATE nomothea_portal.deadline_reminder_jobs
+          SET status = $2,
+              attempt_count = $3,
+              last_error_code = $4,
+              next_attempt_at = $5,
+              updated_at = clock_timestamp()
+          WHERE id = $1
+        `, [jobId, deadLetter ? "dead_letter" : "retrying", attemptCount, errorCode, nextAttemptAt]);
+        await client.query(`
+          INSERT INTO nomothea_portal.deadline_reminder_events (job_id, event, correlation_id, detail)
+          VALUES ($1, $2, $3, $4::jsonb)
+        `, [
+          jobId,
+          deadLetter ? "job.dead_lettered" : "job.retry_scheduled",
+          correlationId,
+          JSON.stringify({ attemptCount, errorCode }),
+        ]);
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+  };
+}
+
+function sanitizeHeaderValue(value) {
+  return String(value || "").replace(/[\r\n]+/g, " ").trim();
+}
+
+function isValidEmailAddress(email) {
+  return typeof email === "string" && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email.trim());
+}
+
+/**
+ * Dependency-free SMTP dispatcher using Node built-in net/tls.
+ * Supports plain SMTP (Mailpit / local sink), STARTTLS (587), and implicit TLS (465).
+ */
+export function createSmtpDispatcher({
+  host,
+  port = 587,
+  user = "",
+  pass = "",
+  from,
+  secure = "starttls",
+  defaultTo = "",
+  timeoutMs = 10_000,
+} = {}) {
+  if (!host || !isValidEmailAddress(from)) {
+    throw new Error("SMTP dispatcher requires a valid host and sender email address.");
+  }
+  const normalizedSecure = ["tls", "starttls", "none"].includes(secure) ? secure : "starttls";
+
+  return async function dispatch(job) {
+    const recipient = isValidEmailAddress(job.recipientEmail)
+      ? job.recipientEmail.trim()
+      : (isValidEmailAddress(defaultTo) ? defaultTo.trim() : "");
+    if (!recipient) {
+      const err = new Error("No valid recipient email available for deadline reminder.");
+      err.code = "NO_RECIPIENT_EMAIL";
+      throw err;
+    }
+
+    const net = await import("node:net");
+    const tls = await import("node:tls");
+
+    let socket;
+    const connectSocket = () => new Promise((resolve, reject) => {
+      const opts = { host, port: Number(port) };
+      const s = normalizedSecure === "tls" ? tls.connect(opts) : net.connect(opts);
+      const timer = setTimeout(() => {
+        s.destroy(Object.assign(new Error("SMTP connection timeout"), { code: "SMTP_TIMEOUT" }));
+      }, timeoutMs);
+      s.once(normalizedSecure === "tls" ? "secureConnect" : "connect", () => {
+        clearTimeout(timer);
+        resolve(s);
+      });
+      s.once("error", (e) => {
+        clearTimeout(timer);
+        reject(Object.assign(e, { code: e.code || "SMTP_CONNECT_ERROR" }));
+      });
+    });
+
+    const upgradeTls = (plainSocket) => new Promise((resolve, reject) => {
+      const secureSocket = tls.connect({ socket: plainSocket, servername: host });
+      const timer = setTimeout(() => {
+        secureSocket.destroy(Object.assign(new Error("SMTP TLS handshake timeout"), { code: "SMTP_TLS_TIMEOUT" }));
+      }, timeoutMs);
+      secureSocket.once("secureConnect", () => {
+        clearTimeout(timer);
+        resolve(secureSocket);
+      });
+      secureSocket.once("error", (e) => {
+        clearTimeout(timer);
+        reject(Object.assign(e, { code: e.code || "SMTP_TLS_ERROR" }));
+      });
+    });
+
+    const makeReader = (s) => {
+      let buf = "";
+      const queue = [];
+      let waiter = null;
+      const onData = (chunk) => {
+        buf += chunk.toString("utf8");
+        const lines = buf.split(/\r?\n/);
+        buf = lines.pop() ?? "";
+        for (const line of lines) {
+          if (waiter) {
+            const w = waiter;
+            waiter = null;
+            w.resolve(line);
+          } else {
+            queue.push(line);
+          }
+        }
+      };
+      const onErr = (err) => {
+        if (waiter) {
+          const w = waiter;
+          waiter = null;
+          w.reject(err);
+        }
+      };
+      s.on("data", onData);
+      s.on("error", onErr);
+      return {
+        async readResponse() {
+          const lines = [];
+          while (true) {
+            const line = queue.length
+              ? queue.shift()
+              : await new Promise((resolve, reject) => {
+                  const t = setTimeout(() => reject(Object.assign(new Error("SMTP read timeout"), { code: "SMTP_TIMEOUT" })), timeoutMs);
+                  waiter = {
+                    resolve: (v) => { clearTimeout(t); resolve(v); },
+                    reject: (e) => { clearTimeout(t); reject(e); },
+                  };
+                });
+            lines.push(line);
+            if (/^\d{3} /.test(line)) {
+              return { code: Number(line.slice(0, 3)), text: lines.join("\n") };
+            }
+          }
+        },
+        detach() {
+          s.off("data", onData);
+          s.off("error", onErr);
+        },
+      };
+    };
+
+    const cmd = async (s, reader, line, expectedCodes) => {
+      s.write(`${line}\r\n`);
+      const res = await reader.readResponse();
+      if (!expectedCodes.includes(res.code)) {
+        const err = new Error(`SMTP unexpected status ${res.code}`);
+        err.code = `SMTP_${res.code}`;
+        throw err;
+      }
+      return res;
+    };
+
+    socket = await connectSocket();
+    let reader = makeReader(socket);
+    try {
+      const greeting = await reader.readResponse();
+      if (greeting.code !== 220) {
+        const err = new Error(`SMTP greeting failed (${greeting.code})`);
+        err.code = `SMTP_${greeting.code}`;
+        throw err;
+      }
+
+      await cmd(socket, reader, "EHLO rullan-borromeo.local", [250]);
+
+      if (normalizedSecure === "starttls") {
+        await cmd(socket, reader, "STARTTLS", [220]);
+        reader.detach();
+        socket = await upgradeTls(socket);
+        reader = makeReader(socket);
+        await cmd(socket, reader, "EHLO rullan-borromeo.local", [250]);
+      }
+
+      if (user && pass) {
+        await cmd(socket, reader, "AUTH LOGIN", [334]);
+        await cmd(socket, reader, Buffer.from(user, "utf8").toString("base64"), [334]);
+        await cmd(socket, reader, Buffer.from(pass, "utf8").toString("base64"), [235]);
+      }
+
+      const cleanFrom = sanitizeHeaderValue(from);
+      const cleanTo = sanitizeHeaderValue(recipient);
+      const cleanSubject = sanitizeHeaderValue(job.subjectLabel);
+      const bodyLines = [
+        `From: Rullan-Borromeo Law <${cleanFrom}>`,
+        `To: <${cleanTo}>`,
+        `Subject: ${cleanSubject}`,
+        `Date: ${new Date().toUTCString()}`,
+        `Message-ID: <${randomUUID()}@rullan-borromeo.local>`,
+        `MIME-Version: 1.0`,
+        `Content-Type: text/plain; charset=utf-8`,
+        "",
+        "This is an automated docket deadline notice from Rullan-Borromeo Law.",
+        `Reminder tier: ${sanitizeHeaderValue(job.reminderKind)}`,
+        `Approved due date: ${sanitizeHeaderValue(job.dueDate)}`,
+        `Correlation ID: ${sanitizeHeaderValue(job.correlationId)}`,
+        "",
+        "No privileged matter narrative or client PII is included in this email.",
+        "Sign in to the secure portal with authenticator MFA to review the filing record.",
+      ];
+      // Dot-stuff per RFC 5321 §4.5.2
+      const safeBody = bodyLines.map((l) => (l.startsWith(".") ? `.${l}` : l)).join("\r\n");
+
+      await cmd(socket, reader, `MAIL FROM:<${cleanFrom}>`, [250]);
+      await cmd(socket, reader, `RCPT TO:<${cleanTo}>`, [250, 251]);
+      await cmd(socket, reader, "DATA", [354]);
+      await cmd(socket, reader, `${safeBody}\r\n.`, [250]);
+      await cmd(socket, reader, "QUIT", [221, 250]).catch(() => {});
+    } finally {
+      reader.detach();
+      socket.end();
+      socket.destroy();
+    }
+  };
 }
 
 /**
