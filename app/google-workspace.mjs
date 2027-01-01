@@ -32,8 +32,8 @@ const b64 = (n = 32) => randomBytes(n).toString("base64url");
 const nowSec = () => Math.floor(Date.now() / 1000);
 const base = "/api/google-workspace";
 const callbackPath = "/api/google-workspace-callback";
-const stateCookie = "__Host-cali_workspace_state";
-const sessionCookie = "__Host-cali_workspace_session";
+const stateCookie = "__Host-nomothea_workspace_state";
+const sessionCookie = "__Host-nomothea_workspace_session";
 const googleId = (s) =>
   typeof s === "string" && /^[A-Za-z0-9_-]{1,250}$/.test(s);
 const bounded = (v, n = 200) => (typeof v === "string" ? v.slice(0, n) : "");
