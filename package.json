@@ -10,7 +10,8 @@
     "build": "node scripts/build-nomothea.mjs",
     "dev": "npm run build && node scripts/serve.mjs",
     "test": "node --test",
-    "check": "node scripts/check.mjs"
+    "check": "node scripts/check.mjs",
+    "android:build": "node scripts/build-android.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.2",
