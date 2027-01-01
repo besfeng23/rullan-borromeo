@@ -18,6 +18,9 @@ export function renderParalegalWorkspace(
   if (!container) return;
   const caps = resolveCapabilities(membership);
   const canApprove = Boolean(caps.can_publish_client_releases);
+  const matterEmptyMessage = caps.can_author
+    ? "No matters available yet. Open a matter in Intake first."
+    : "No assigned matters yet. Ask a supervising lawyer to assign you to a matter before drafting client updates.";
 
   container.innerHTML = `
     <section class="panel ops-panel" data-testid="paralegal-workspace">
@@ -49,7 +52,7 @@ export function renderParalegalWorkspace(
               label: "Matter",
               placeholder: "Choose a matter",
               searchPlaceholder: "Search by matter ref or client name…",
-              emptyMessage: "No matters available yet. Open a matter in Intake first.",
+              emptyMessage: matterEmptyMessage,
               items: matters,
               formatLabel: formatMatterOption,
             })}
@@ -104,18 +107,22 @@ export function renderParalegalWorkspace(
   function syncMatterPicker(liveMatters) {
     updateSearchablePicker(container, "paralegal-draft-matter", liveMatters, {
       placeholder: "Choose a matter",
-      emptyMessage: "No matters available yet. Open a matter in Intake first.",
+      emptyMessage: matterEmptyMessage,
       formatLabel: formatMatterOption,
     });
   }
 
-  async function loadAll() {
+  async function loadAll(forceMatters = false) {
     setStatus("");
     try {
       const [todayRes, draftsRes, loadedMatters] = await Promise.all([
         apiCall({ op: "ops.paralegal.today", scope }),
         apiCall({ op: "ops.client_draft.list", scope }),
-        typeof getMatters === "function" ? getMatters() : Promise.resolve(matters),
+        typeof getMatters === "function"
+          ? forceMatters === true
+            ? getMatters(true)
+            : getMatters()
+          : Promise.resolve(matters),
       ]);
       if (Array.isArray(loadedMatters)) syncMatterPicker(loadedMatters);
 
@@ -200,7 +207,7 @@ export function renderParalegalWorkspace(
     if (!btn) return;
     try {
       if (btn.dataset.action === "refresh-today" || btn.dataset.retryAction === "refresh-today") {
-        await loadAll();
+        await loadAll(true);
         if (!statusEl.querySelector(".error-callout")) setStatus("Operations queue refreshed.");
       } else if (btn.dataset.ack) {
         await apiCall({

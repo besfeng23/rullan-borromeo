@@ -141,7 +141,38 @@ export async function operationsAction(op, b, { membership, rawRpc }) {
         client_name: recipients.get(c.recipient_id) || c.title || ""
       }));
     }
-    const today = await rawRpc("nomothea_paralegal_today", { s });
+    let accessible = null;
+    try {
+      accessible = await rawRpc("nomothea_matter_list_accessible", { s });
+    } catch (err) {
+      // Authorization and validation failures must not be bypassed by the fallback.
+      if ([400, 401, 403, 409].includes(err?.status)) throw err;
+    }
+    if (Array.isArray(accessible)) {
+      const accessibleSeen = new Map();
+      for (const c of accessible) {
+        if (!c?.id || accessibleSeen.has(c.id)) continue;
+        accessibleSeen.set(c.id, {
+          id: c.id,
+          file_ref: c.file_ref || "",
+          title: c.title || "",
+          stage: c.stage || "",
+          client_name: c.title || ""
+        });
+      }
+      return [...accessibleSeen.values()];
+    }
+
+    const [todayResult, draftsResult] = await Promise.allSettled([
+      Promise.resolve().then(() => rawRpc("nomothea_paralegal_today", { s })),
+      Promise.resolve().then(() => rawRpc("nomothea_client_draft_list", { s, target_case: null }))
+    ]);
+    for (const result of [todayResult, draftsResult]) {
+      if (result.status === "rejected" && [400, 401, 403, 409].includes(result.reason?.status)) {
+        throw result.reason;
+      }
+    }
+    const today = todayResult.status === "fulfilled" ? todayResult.value : null;
     const seen = new Map();
     const collect = (list) => {
       if (!Array.isArray(list)) return;
@@ -162,6 +193,9 @@ export async function operationsAction(op, b, { membership, rawRpc }) {
     collect(today?.workstreams);
     collect(today?.recent_field_logs);
     collect(today?.deadlines);
+    if (draftsResult.status === "fulfilled") collect(draftsResult.value);
+    const failures = [todayResult, draftsResult].filter((result) => result.status === "rejected");
+    if (failures.length && seen.size === 0) throw failures[0].reason;
     return [...seen.values()];
   }
   if (op === "ops.matter.status") {
