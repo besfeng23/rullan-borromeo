@@ -11,6 +11,8 @@ import {
   renderErrorAlert,
 } from "./portal-pickers.js";
 
+const EMPTY_MATTERS_MSG = "No assigned matters yet. Ask a supervising lawyer to assign you to a matter before drafting client updates.";
+
 export function renderParalegalWorkspace(
   container,
   { scope, membership, apiCall, onNotify, matters = [], getMatters }
@@ -49,7 +51,7 @@ export function renderParalegalWorkspace(
               label: "Matter",
               placeholder: "Choose a matter",
               searchPlaceholder: "Search by matter ref or client name…",
-              emptyMessage: "No matters available yet. Open a matter in Intake first.",
+              emptyMessage: EMPTY_MATTERS_MSG,
               items: matters,
               formatLabel: formatMatterOption,
             })}
@@ -67,7 +69,7 @@ export function renderParalegalWorkspace(
           <label class="checkbox-row"><input type="checkbox" name="client_action_required" /><span>Requires client action / document submission</span></label>
           <button type="submit" class="btn primary">Submit Draft for Lawyer Approval</button>
         </form>
-        <div data-role="drafts-list" class="ops-section-gap"><p class="muted">Loading pending client drafts…</p></div>
+        <div data-role="drafts-list" class="ops-section-gap"><p class="muted">Loading pending client drafts✦</p></div>
       </div>
     </section>
   `;
@@ -77,7 +79,7 @@ export function renderParalegalWorkspace(
   const statusEl = container.querySelector('[data-role="status"]');
   const ordersEl = container.querySelector('[data-role="orders-list"]');
   const deadlinesEl = container.querySelector('[data-role="deadlines-list"]');
-  const draftsEl = container.querySelector('[data-role="drafts-list"]');
+  const draftsEl = container.querySelector('[data-rol="drafts-list"]');
 
   const setStatus = (msg, isErr = false) => {
     if (!msg) {
@@ -104,18 +106,18 @@ export function renderParalegalWorkspace(
   function syncMatterPicker(liveMatters) {
     updateSearchablePicker(container, "paralegal-draft-matter", liveMatters, {
       placeholder: "Choose a matter",
-      emptyMessage: "No matters available yet. Open a matter in Intake first.",
+      emptyMessage: EMPTY_MATTERS_MSG,
       formatLabel: formatMatterOption,
     });
   }
 
-  async function loadAll() {
+  async function loadAll(forceMatters = false) {
     setStatus("");
     try {
       const [todayRes, draftsRes, loadedMatters] = await Promise.all([
         apiCall({ op: "ops.paralegal.today", scope }),
         apiCall({ op: "ops.client_draft.list", scope }),
-        typeof getMatters === "function" ? getMatters() : Promise.resolve(matters),
+        typeof getMatters === "function" ? getMatters(forceMatters) : Promise.resolve(matters),
       ]);
       if (Array.isArray(loadedMatters)) syncMatterPicker(loadedMatters);
 
@@ -171,15 +173,15 @@ export function renderParalegalWorkspace(
               (d) => `
             <article class="ops-item">
               <strong>${esc(d.title)}</strong>
-              <span class="badge">${esc(d.status)}</span>
+              <span class="badge">${esc(d.state)}</span>
               <p class="muted">${esc(d.file_ref || "")} · Drafted by ${esc(d.drafted_by_name || "Staff")}</p>
               <p>${esc(d.body)}</p>
               ${
-                canApprove && d.status === "pending_lawyer_approval"
+                canApprove && d.state === "pending_lawyer_approval"
                   ? `<div class="btn-row">
-                      <button type="button" class="btn primary" data-approve-draft="${esc(d.id)}">Approve &amp; Publish to Client</button>
-                      <button type="button" class="btn secondary" data-reject-draft="${esc(d.id)}">Reject Draft</button>
-                    </div>`
+                    <button type="button" class="btn primary" data-approve-draft="${esc(d.id)}">Approve &amp; Publish to Client</button>
+                    <button type="button" class="btn secondary" data-reject-draft="${esc(d.id)}">Reject Draft</button>
+                  </div>`
                   : ""
               }
             </article>`
@@ -187,7 +189,7 @@ export function renderParalegalWorkspace(
             .join("")
         : `<p class="muted">No client update drafts yet.</p>`;
     } catch (err) {
-      const msg = err?.message || "We could not load today’s operations queue. Please try again.";
+      const msg = err?.message || "We could not load today's operations queue. Please try again.";
       ordersEl.innerHTML = renderErrorAlert(msg, { retryAction: "refresh-today" });
       deadlinesEl.innerHTML = `<p class="muted">Deadlines unavailable until the queue reconnects.</p>`;
       draftsEl.innerHTML = `<p class="muted">Client update drafts unavailable until the queue reconnects.</p>`;
@@ -200,7 +202,7 @@ export function renderParalegalWorkspace(
     if (!btn) return;
     try {
       if (btn.dataset.action === "refresh-today" || btn.dataset.retryAction === "refresh-today") {
-        await loadAll();
+        await loadAll(false, true);
         if (!statusEl.querySelector(".error-callout")) setStatus("Operations queue refreshed.");
       } else if (btn.dataset.ack) {
         await apiCall({
