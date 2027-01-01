@@ -50,6 +50,7 @@ export const OPERATIONS_ACTIONS = new Set([
   "ops.matter.list",
   "ops.matter.status",
   "ops.matter.assign",
+  "ops.matter.assignments",
   "ops.workstream.list",
   "ops.workstream.create",
   "ops.workstream.update",
@@ -201,20 +202,40 @@ export async function operationsAction(op, b, { membership, rawRpc }) {
   if (op === "ops.matter.status") {
     return rawRpc("nomothea_matter_status", { s, target_case: uuid(p.caseId || p.case_id) });
   }
+  if (op === "ops.matter.assignments") {
+    requireThat(
+      SUPERVISING_LAWYER_ROLES.has(role) && (s === "review" ? role === "review_operator" : true),
+      403,
+      "Only supervising lawyers may view matter assignments."
+    );
+    return rawRpc("nomothea_matter_assignment_board", { s });
+  }
   if (op === "ops.matter.assign") {
     requireThat(SUPERVISING_LAWYER_ROLES.has(role), 403, "Only supervising lawyers may assign matter staff.");
     const assignRole = value(p.role, 40);
+    // The database stores attorney assignments as 'lawyer'.
+    const storedRole = assignRole === "attorney" ? "lawyer" : assignRole;
     requireThat(
-      ["attorney", "associate", "paralegal", "coordinator"].includes(assignRole),
+      ["attorney", "lawyer", "associate", "paralegal", "coordinator"].includes(assignRole),
       400,
       "Select a valid staff assignment role."
     );
+    if (p.active === false) {
+      return rawRpc("nomothea_matter_assign_staff", {
+        s,
+        target_case: uuid(p.caseId || p.case_id),
+        target_user: uuid(p.userId || p.user_id),
+        p_role: storedRole,
+        p_can_approve_deadlines: false,
+        p_active: false
+      });
+    }
     const canApprove = p.canApproveDeadlines === true && ["attorney", "associate"].includes(assignRole);
     return rawRpc("nomothea_matter_assign_staff", {
       s,
       target_case: uuid(p.caseId || p.case_id),
       target_user: uuid(p.userId || p.user_id),
-      p_role: assignRole,
+      p_role: storedRole,
       p_can_approve_deadlines: canApprove,
       p_active: p.active !== false
     });
