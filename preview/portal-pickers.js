@@ -32,6 +32,7 @@ export function resolveCapabilities(membership) {
   const isSupervising = isReviewOp || (scope === "live" && SUPERVISING_ROLES.has(role));
   const isLawyer = isReviewOp || (scope === "live" && LAWYER_ROLES.has(role));
   const isStaff = STAFF_ROLES.has(role);
+  const isSecretary = role === "secretary";
   return {
     can_author: isSupervising,
     can_approve_deadlines: isLawyer,
@@ -41,6 +42,11 @@ export function resolveCapabilities(membership) {
     can_manage_workstreams: isStaff,
     can_submit_field_logs: isStaff,
     can_draft_client_updates: isStaff,
+    can_manage_intake: isSupervising || isSecretary,
+    can_decide_inquiries: isSupervising,
+    can_manage_availability: isSupervising,
+    can_create_matters: isSupervising,
+    is_secretary: isSecretary,
     is_client_only: role === "client",
   };
 }

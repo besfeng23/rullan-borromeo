@@ -3,6 +3,7 @@ import { DOCUMENT_OPERATIONS, documentAction, documentError, isChunkedDocument }
 import { onboardingOperations, createPortalOnboarding, clearOnboardingCookies } from "./portal-onboarding.mjs";
 import { recoveryExport, recoveryError } from "./portal-recovery-bundle.mjs";
 import { OPERATIONS_ACTIONS, operationsAction } from "./portal-operations.mjs";
+import { INTAKE_ACTIONS, intakeAction } from "./portal-intake.mjs";
 import { DMS_OPERATIONS, dmsAction } from "./portal-dms.mjs";
 import { SHEETS_OPERATIONS, sheetsAction } from "./sheets-reconcile.mjs";
 import { AI_OPERATIONS, aiAssistAction } from "./ai-assist.mjs";
@@ -34,7 +35,7 @@ const centavos = v => {
   requireThat(Number.isSafeInteger(n)&&n>0,400,"Enter a positive amount.");
   return n;
 };
-export function createPortalService(cfg, { auth = authService(cfg), provider = providerJson } = {}) {
+export function createPortalService(cfg, { auth = authService(cfg), provider = providerJson, emailFetcher = globalThis.fetch, env = process.env } = {}) {
   const onboarding=createPortalOnboarding(cfg,{auth,provider});
   async function callRpc(user, fullRpcName, args = {}) {
     const result = await provider(cfg.authUrl + "/rest/v1/rpc/" + fullRpcName, {
@@ -107,11 +108,12 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
       requireMfa(await identity(signed));
       return {state:"signed_in",cookie:[result.cookie,...clearOnboardingCookies()]};
     }
-    const isExtendedOp = OPERATIONS_ACTIONS.has(op) || DMS_OPERATIONS.has(op) || SHEETS_OPERATIONS.has(op) || AI_OPERATIONS.has(op);
+    const isExtendedOp = OPERATIONS_ACTIONS.has(op) || INTAKE_ACTIONS.has(op) || DMS_OPERATIONS.has(op) || SHEETS_OPERATIONS.has(op) || AI_OPERATIONS.has(op);
     requireThat(isExtendedOp||DOCUMENT_OPERATIONS.has(op)||["client","author","publish","revoke","document","office","office.action","office.detail","office.search","office.file","office.resource","office.export"].includes(op),404,"Unknown portal action.");
     requireThat(["review","live"].includes(b.scope),400,"Select a practice.");
     const {user,membership}=await scoped(req,b.scope);
     const rawRpc=(fullName,args)=>callRpc(user,fullName,args);
+    if(INTAKE_ACTIONS.has(op))return {result:await intakeAction(op,b,{membership,rawRpc,user,cfg,env,fetcher:emailFetcher})};
     if(OPERATIONS_ACTIONS.has(op))return {result:await operationsAction(op,b,{membership,rawRpc})};
     if(DMS_OPERATIONS.has(op))return {result:await dmsAction(op,b,{membership,rawRpc})};
     if(SHEETS_OPERATIONS.has(op))return {result:await sheetsAction(op,b,{membership,rawRpc})};
