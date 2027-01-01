@@ -548,3 +548,20 @@ html[data-portal-view=client] #portal-main{max-width:920px}
  .diff-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 
+/* Matter Assignments panel */
+.assignment-board{display:grid;gap:18px;min-width:0}
+.assignment-matter-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:10px}
+.assignment-matter-head h3{margin-top:2px}
+.assignment-list{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.assignment-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid var(--border-subtle)}
+.assignment-row:last-child{border-bottom:0}
+.assignment-person{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+.assignment-person strong{font-size:15px;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.assignment-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end;padding-top:12px;border-top:1px solid var(--border-subtle)}
+.assignment-form label{display:grid;gap:6px;font-size:13px;font-weight:600;min-width:0}
+.assignment-form select{min-height:44px;width:100%}
+@media(max-width:860px){
+ .assignment-form{grid-template-columns:minmax(0,1fr)}
+ .assignment-form .btn{width:100%}
+ .assignment-row .btn{width:100%}
+}

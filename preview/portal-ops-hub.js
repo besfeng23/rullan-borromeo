@@ -11,6 +11,7 @@ import { renderParalegalWorkspace } from "./portal-paralegal.js";
 import { renderWorkstreamsWorkspace } from "./portal-workstreams.js";
 import { renderFieldLogsWorkspace } from "./portal-field-logs.js";
 import { renderFoldersWorkspace } from "./portal-folders.js";
+import { renderAssignmentsWorkspace } from "./portal-assignments.js";
 
 function formatPesos(centavos) {
   const n = Number(centavos || 0) / 100;
@@ -33,6 +34,7 @@ export function renderOperationsHub(container, { scope, membership, apiCall, onN
   if (!container) return;
   const caps = resolveCapabilities(membership);
   const isLawyer = Boolean(caps.can_author);
+  const canAssign = isLawyer && (scope === "review" ? membership?.role === "review_operator" : true);
 
   let cachedMatters = null;
   let mattersPromise = null;
@@ -66,6 +68,7 @@ export function renderOperationsHub(container, { scope, membership, apiCall, onN
         <button type="button" role="tab" class="btn secondary" data-hub-tab="field_logs" aria-selected="false">Field &amp; Activity Logs</button>
         <button type="button" role="tab" class="btn secondary" data-hub-tab="folders" aria-selected="false">9-Tab Folders &amp; Signing</button>
         ${isLawyer ? `<button type="button" role="tab" class="btn secondary" data-hub-tab="sheets" aria-selected="false">Sheets Reconciliation (Read-Only)</button>` : ""}
+        ${canAssign ? `<button type="button" role="tab" class="btn secondary" data-hub-tab="assignments" aria-selected="false">Matter Assignments</button>` : ""}
       </div>
       <div data-role="hub-body"></div>
     </div>
@@ -318,6 +321,7 @@ export function renderOperationsHub(container, { scope, membership, apiCall, onN
     else if (tab === "field_logs") renderFieldLogsWorkspace(bodyEl, shared);
     else if (tab === "folders") renderFoldersWorkspace(bodyEl, shared);
     else if (tab === "sheets" && isLawyer) renderSheetsPanel();
+    else if (tab === "assignments" && canAssign) renderAssignmentsWorkspace(bodyEl, shared);
   }
 
   container.addEventListener("click", (ev) => {
