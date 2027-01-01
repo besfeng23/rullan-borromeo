@@ -86,6 +86,10 @@ function makeHarness(role, scope = "live", clientAccess = false) {
         },
       };
     }
+    if (fn === "nomothea_matter_list_accessible") {
+      // Simulate a deployment where the additive migration has not been applied yet.
+      return { ok: false, status: 404, data: { code: "PGRST202" } };
+    }
     if (fn === "nomothea_paralegal_today") {
       return {
         ok: true,

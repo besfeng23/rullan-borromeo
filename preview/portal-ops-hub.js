@@ -36,18 +36,24 @@ export function renderOperationsHub(container, { scope, membership, apiCall, onN
 
   let cachedMatters = null;
   let mattersPromise = null;
+  let mattersGeneration = 0;
 
   async function getMatters(force = false) {
     if (!force && Array.isArray(cachedMatters)) return cachedMatters;
     if (!force && mattersPromise) return mattersPromise;
-    mattersPromise = apiCall({ op: "ops.matter.list", scope })
+    const generation = ++mattersGeneration;
+    mattersPromise = Promise.resolve()
+      .then(() => apiCall({ op: "ops.matter.list", scope }))
       .then((res) => {
-        cachedMatters = Array.isArray(res?.result) ? res.result : [];
-        return cachedMatters;
+        if (!Array.isArray(res?.result)) {
+          throw new Error("We could not load matters. Please try again.");
+        }
+        // Ignore responses superseded by a newer forced refresh.
+        if (generation === mattersGeneration) cachedMatters = res.result;
+        return res.result;
       })
-      .catch(() => cachedMatters || [])
       .finally(() => {
-        mattersPromise = null;
+        if (generation === mattersGeneration) mattersPromise = null;
       });
     return mattersPromise;
   }
