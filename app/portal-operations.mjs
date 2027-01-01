@@ -89,6 +89,7 @@ export function roleCapabilities(membership) {
   const isSupervising = isReviewOp || (scope === "live" && SUPERVISING_LAWYER_ROLES.has(role));
   const isLawyer = isReviewOp || (scope === "live" && LAWYER_ROLES.has(role));
   const isStaff = STAFF_ROLES.has(role);
+  const isSecretary = role === "secretary";
   return {
     can_author: isSupervising,
     can_approve_deadlines: isLawyer,
@@ -98,6 +99,11 @@ export function roleCapabilities(membership) {
     can_manage_workstreams: isStaff,
     can_submit_field_logs: isStaff,
     can_draft_client_updates: isStaff,
+    can_manage_intake: isSupervising || isSecretary,
+    can_decide_inquiries: isSupervising,
+    can_manage_availability: isSupervising,
+    can_create_matters: isSupervising,
+    is_secretary: isSecretary,
     is_client_only: role === "client"
   };
 }
@@ -116,7 +122,7 @@ export async function operationsAction(op, b, { membership, rawRpc }) {
     return rawRpc("nomothea_client_portal_overview", { s });
   }
 
-  // All remaining ops require staff membership (clients hard-blocked)
+  // All remaining ops require staff membership (clients & secretaries hard-blocked)
   requireThat(STAFF_ROLES.has(role), 403, "Staff access is required for practice operations.");
 
   // --- Dashboards & Matter Assignment ---
@@ -369,6 +375,10 @@ export async function operationsAction(op, b, { membership, rawRpc }) {
   }
   if (op === "ops.order.create") {
     requireThat(LAWYER_ROLES.has(role), 403, "Only lawyers may issue daily orders.");
+    const deadlineAt = p.deadlineAt || p.deadline_at || null;
+    if (deadlineAt) {
+      requireThat(typeof deadlineAt === "string" && Number.isFinite(Date.parse(deadlineAt)), 400, "Enter a valid deadline.");
+    }
     return rawRpc("nomothea_daily_order_create", {
       s,
       b: {
@@ -377,14 +387,15 @@ export async function operationsAction(op, b, { membership, rawRpc }) {
         title: value(p.title, 180),
         instruction_text: value(p.instructionText || p.instruction_text, 4000),
         priority: value(p.priority || "normal", 20),
+        ...(deadlineAt ? { deadline_at: new Date(deadlineAt).toISOString() } : {}),
         assignee_ids: Array.isArray(p.assigneeIds || p.assignee_ids) ? (p.assigneeIds || p.assignee_ids).map(uuid) : []
       }
     });
   }
   if (op === "ops.order.update") {
     const status = p.status ? value(p.status, 40) : null;
-    if (status === "cancelled") {
-      requireThat(SUPERVISING_LAWYER_ROLES.has(role), 403, "Only supervising lawyers may cancel a daily order.");
+    if (status === "cancelled" || status === "returned_for_correction") {
+      requireThat(SUPERVISING_LAWYER_ROLES.has(role), 403, "Only supervising lawyers may return or cancel a daily order.");
     }
     return rawRpc("nomothea_daily_order_update", {
       s,
