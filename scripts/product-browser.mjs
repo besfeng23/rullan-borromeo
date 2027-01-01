@@ -17,7 +17,14 @@ assert.ok(productRules.length, "Product security headers are configured");
 const policies = productRules.flatMap(rule => rule.headers.filter(header => header.key === "Content-Security-Policy").map(header => header.value));
 assert.equal(new Set(policies).size, 1, "Product route variants use one security policy");
 const productHeaders = Object.fromEntries(productRules[0].headers.map(({ key, value }) => [key, value]));
-assert.match(productHeaders["Content-Security-Policy"], /connect-src 'none'/, "Product page cannot connect to account APIs");
+const analyticsConnections = ["https://www.googletagmanager.com","https://www.google-analytics.com","https://*.google-analytics.com","https://region1.google-analytics.com","https://us.i.posthog.com","https://us-assets.i.posthog.com"];
+const productDirectives = new Map(productHeaders["Content-Security-Policy"].split(";").map(directive => {
+  const [name, ...sources] = directive.trim().split(/\s+/);
+  return [name, sources];
+}));
+assert.deepEqual(productDirectives.get("connect-src"), analyticsConnections, "Product page can connect only to analytics, not account APIs");
+assert.deepEqual(productDirectives.get("script-src"), ["'self'", "https://www.googletagmanager.com", "https://us-assets.i.posthog.com"]);
+assert.deepEqual(productDirectives.get("img-src"), ["'self'", "data:", ...["https://www.googletagmanager.com","https://www.google-analytics.com","https://*.google-analytics.com","https://region1.google-analytics.com"]]);
 const mime = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2" };
 const server = createServer(async (request, response) => {
   try {
@@ -288,6 +295,46 @@ try {
     await context.close();
   }
 
+  {
+    // Exercise the actual browser policy with fulfilled mocks; never contact providers.
+    const context = await browser.newContext({ serviceWorkers: "block" });
+    const allowed = [], unexpected = [];
+    await context.route("**/*", async route => {
+      const request = route.request(), url = new URL(request.url());
+      if (url.origin === origin && !url.pathname.startsWith("/api/")) return route.continue();
+      const analyticsOrigin = url.origin === "https://region1.google-analytics.com" ||
+        url.origin === "https://region2.google-analytics.com" || analyticsConnections.includes(url.origin);
+      if (analyticsOrigin && url.pathname === "/__csp_probe") {
+        allowed.push(url.origin);
+        return route.fulfill({ status: 204, headers: { "Access-Control-Allow-Origin": origin } });
+      }
+      unexpected.push({ origin: url.origin, path: url.pathname });
+      return route.abort("blockedbyclient");
+    });
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      window.probeViolations = [];
+      document.addEventListener("securitypolicyviolation", event => {
+        if (event.violatedDirective.startsWith("connect-src")) window.probeViolations.push(event.blockedURI);
+      });
+    });
+    await page.goto(origin + "/product", { waitUntil: "networkidle" });
+    const analytics = await page.locator('script[src="/analytics.js?v=28"]').count();
+    assert.equal(analytics, 1, "Product page includes the analytics loader once");
+    const probes = [...analyticsConnections.filter(host => !host.includes("*")), "https://region2.google-analytics.com"].map(host => host + "/__csp_probe");
+    const denied = [origin + "/api/client-portal", "https://unapproved.example/__csp_probe"];
+    await page.evaluate(async urls => {
+      await Promise.all(urls.map(url => fetch(url).catch(() => null)));
+    }, [...probes, ...denied]);
+    await page.waitForFunction(() => window.probeViolations.length >= 2);
+    assert.deepEqual([...new Set(allowed)].sort(), probes.map(url => new URL(url).origin).sort(), "All configured analytics connections are permitted");
+    const violations = await page.evaluate(() => window.probeViolations);
+    assert.equal(violations.length, denied.length, "Only unapproved connections violate the product CSP");
+    for (const url of denied) assert.ok(violations.some(blocked => blocked === url || blocked === new URL(url).origin || blocked.startsWith(new URL(url).origin)), "Account API and unapproved connections remain blocked");
+    assert.deepEqual(unexpected, [], "No blocked connection reached the network");
+    receipts.push({ scenario: "analytics content security policy", checks: ["mocked analytics connections allowed", "account API and unapproved connections blocked"] });
+    await context.close();
+  }
   assert.deepEqual(errors, [], "No browser JavaScript errors");
   assert.deepEqual(forbiddenRequests, [], "No account/API or third-party network request attempted");
   assert.deepEqual(failedResponses, [], "No failed document or asset responses");
