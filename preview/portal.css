@@ -565,3 +565,21 @@ html[data-portal-view=client] #portal-main{max-width:920px}
  .assignment-form .btn{width:100%}
  .assignment-row .btn{width:100%}
 }
+
+/* Secretary Intake Desk & Lawyer Inquiry Review */
+.intake-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.intake-metrics>div{background:var(--surface);border:1px solid var(--border-subtle);border-radius:var(--radius-control);padding:12px 14px;display:grid;gap:4px}
+.intake-metrics strong{font:450 26px/1.1 var(--serif);color:var(--ink);font-variant-numeric:tabular-nums}
+.intake-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:12px;align-items:end}
+.intake-layout{display:grid;grid-template-columns:minmax(260px,0.9fr) minmax(0,1.4fr);gap:20px;align-items:start}
+.intake-list{display:grid;gap:8px}
+.intake-row{display:grid;gap:4px;text-align:left;width:100%;padding:12px 14px;border:1px solid var(--border-subtle);border-radius:var(--radius-control);background:var(--canvas)}
+.intake-row:hover,.intake-row.is-selected{background:var(--nav-active);border-color:var(--primary)}
+.intake-row-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.intake-detail-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--border-subtle)}
+.intake-sub{border-top:1px solid var(--border-subtle);padding-top:16px;display:grid;gap:12px}
+.intake-sub h4{margin:0;font-size:15px;font-weight:650;color:var(--ink)}
+@media(max-width:860px){
+ .intake-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .intake-filters,.intake-layout{grid-template-columns:minmax(0,1fr)}
+}

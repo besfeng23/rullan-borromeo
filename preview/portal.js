@@ -8,6 +8,7 @@ import {createRecoveryCopy} from "/portal-backup.js?v=24";
 import {createSessionSync} from "/portal-session-sync.js?v=25";
 import {mfaPage,mfaCode,normalizeMfaEnrollment} from "/portal-mfa.js?v=26";
 import {renderOperationsHub,renderClientProgressPanels} from "/portal-ops-hub.js?v=28";
+import {renderIntakeDesk} from "/portal-secretary.js?v=28";
 const el=id=>document.getElementById(id);
 const content=el("portal-content");
 const escape=v=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
@@ -22,8 +23,6 @@ const request=async(op,fields={})=>{
     const response=await fetch("/api/client-portal",{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({op,...fields}),signal:controller.signal});
     const data=await response.json().catch(()=>({}));
     if(generation!==sessionGeneration){
-      // Auth responses can set a session or recovery-proof cookie after logout.
-      // Clear every obsolete cookie-writing response before a later page load.
       if(response.ok&&["auth.password","invitation.signin","invitation.finish","auth.recovery.finish","auth.callback","auth.recovery.request","invitation.start","auth.mfa.verify","auth.proof.mfa.verify"].includes(op))await logoutSession();
       throw Object.assign(new Error("Your session changed. Sign in again."),{cancelled:true,sessionChanged:true});
     }
@@ -62,7 +61,7 @@ function consumeInvitationLink(){
   url.hash="activate";history.replaceState(null,"",url);
   return true;
 }
-const view=()=>{const v=location.hash.slice(1).split("/")[0];return officeRoutes.has(v)||v==="manage"||v==="operations"||v==="account"||accessRoutes.has(v)?v:"client";};
+const view=()=>{const v=location.hash.slice(1).split("/")[0];return officeRoutes.has(v)||v==="manage"||v==="operations"||v==="intake-desk"||v==="account"||accessRoutes.has(v)?v:"client";};
 const selected=()=>location.hash.split("/")[1]||"";
 const recoveryReturnTo=()=>{
   const explicit=selected();
@@ -71,14 +70,18 @@ const recoveryReturnTo=()=>{
   return explicit==="office"?"office":"client";
 };
 const author=()=>["managing_partner","admin","attorney","review_operator"].includes(role);
+const secretary=()=>role==="secretary";
+const canIntake=()=>author()||secretary();
 const staff=()=>["managing_partner","admin","attorney","associate","paralegal","coordinator","review_operator"].includes(role);
 const membership=()=>state?.memberships?.find(m=>m.scope===scope);
 const recipient=()=>recipientAccess(membership());
 function normalizeRoute(){
   let dest=view();
-  if(dest==="operations"&&!staff())dest="client";
-  if((officeRoutes.has(dest)||dest==="manage")&&!author())dest=staff()?"operations":"client";
+  if(dest==="intake-desk"&&!canIntake())dest=staff()?"operations":"client";
+  if(dest==="operations"&&!staff())dest=secretary()?"intake-desk":"client";
+  if((officeRoutes.has(dest)||dest==="manage")&&!author())dest=secretary()?"intake-desk":staff()?"operations":"client";
   if(dest==="client"&&!recipient()&&author())dest="office";
+  if(dest==="client"&&!recipient()&&secretary())dest="intake-desk";
   if(dest==="client"&&!recipient()&&!author()&&staff())dest="operations";
   if(dest!==view())history.replaceState(null,"","#"+dest);
 }
@@ -109,7 +112,7 @@ function openOffice(op,id,trigger){
 const kindLabel=k=>({update:"Attorney update",milestone:"Confirmed date",fee:"Approved fee",document:"Released document"})[k]||"Update";
 const status=(message,error=false)=>{const n=el("portal-message");if(n){n.textContent=message;n.classList.toggle("error",!!(error&&message));if(error&&message){n.setAttribute("role","alert");n.setAttribute("aria-live","assertive");}else{n.setAttribute("role","status");n.setAttribute("aria-live","polite");}}};
 const navDialog=el("practice-nav"),navTrigger=el("practice-menu-trigger"),moreTrigger=el("practice-more"),desktopNav=matchMedia("(min-width: 1000px)");
-const railNav=()=>desktopNav.matches&&author()&&view()!=="client"&&!accessRoutes.has(view());
+const railNav=()=>desktopNav.matches&&(author()||secretary())&&view()!=="client"&&!accessRoutes.has(view());
 let navRestore=null;
 function closePracticeNav(restore=false){
   if(navDialog.open)navDialog.close();
@@ -153,22 +156,24 @@ navDialog.addEventListener("click",e=>{
 });
 desktopNav.addEventListener("change",()=>{closePracticeNav();syncPracticeNav();});
 function nav(){
-  const route=view(),ready=state?.state==="ready"&&!accessRoutes.has(route),isAuthor=ready&&author(),isStaff=ready&&staff(),clientView=route==="client"||(route==="account"&&!isStaff);
+  const route=view(),ready=state?.state==="ready"&&!accessRoutes.has(route),isAuthor=ready&&author(),isStaff=ready&&staff(),isIntake=ready&&canIntake(),isSecretary=ready&&secretary(),clientView=route==="client"||(route==="account"&&!isStaff&&!isIntake);
   document.documentElement.dataset.portalAccess=ready?"private":"public";
   document.documentElement.dataset.portalView=clientView?"client":"office";
-  document.title=(ready?(route==="account"?"Account details":route==="operations"?"Operations hub":clientView?"Your matter updates":route==="manage"?"Client releases":officeTitles[route]||"Private practice"):"Private practice")+" · Rullan-Borromeo Law";
+  document.title=(ready?(route==="account"?"Account details":route==="operations"?"Operations hub":route==="intake-desk"?"Intake desk":clientView?"Your matter updates":route==="manage"?"Client releases":officeTitles[route]||"Private practice"):"Private practice")+" · Rullan-Borromeo Law";
   el("logout").hidden=!ready;
   navTrigger.hidden=!ready;
   el("mobile-practice-nav").hidden=!isAuthor||clientView;
   el("public-profile-link").hidden=ready;
   el("portal-context").hidden=!ready;
-  el("portal-context").textContent=clientView?"Client portal":"Attorney workspace";
-  el("practice-office-group").hidden=!isStaff||clientView;
+  el("portal-context").textContent=clientView?"Client portal":isSecretary?"Intake desk":"Attorney workspace";
+  el("practice-office-group").hidden=(!isStaff&&!isIntake)||clientView;
+  if(el("intake-desk-nav"))el("intake-desk-nav").hidden=!isIntake;
+  if(el("operations-nav"))el("operations-nav").hidden=!isStaff;
   el("practice-review-group").hidden=true;
   el("practice-client-group").hidden=!ready||!recipient()||clientView;
   el("practice-scope").hidden=!ready||scope!=="review";
   el("practice-nav-title").textContent=clientView?"Your account":"Your practice";
-  el("practice-nav-mode").textContent=clientView?"Client portal":"Attorney workspace";
+  el("practice-nav-mode").textContent=clientView?"Client portal":isSecretary?"Administrative intake":"Attorney workspace";
   const switcher=el("workspace-switch");
   switcher.hidden=!ready||!isAuthor||!recipient();
   switcher.href=clientView?"#office":"#client";
@@ -177,7 +182,7 @@ function nav(){
   el("practice-account").hidden=!ready;
   el("account-name").textContent=ready?(name&&name!==email?name:"Signed-in account"):"";
   el("account-email").textContent=ready?(email||"Account identity unavailable"):"";
-  el("account-access").textContent=ready?(isAuthor?(recipient()?"Attorney and client access":"Attorney access"):"Client access"):"";
+  el("account-access").textContent=ready?(isAuthor?(recipient()?"Attorney and client access":"Attorney access"):isSecretary?"Administrative intake access":isStaff?"Operations staff access":"Client access"):"";
   const choices=ready?state.memberships.filter(m=>["live","review"].includes(m.scope)):[];
   el("account-scope").hidden=choices.length<2;
   const chooser=el("workspace-scope");chooser.replaceChildren();
@@ -215,8 +220,6 @@ function renderMfa(){
   if(document.visibilityState==="hidden"){privateSuspended=true;maskPrivateSurfaces();}
 }
 function receiveMfa(received){
-  // Validate before retaining anything from a changed account. AAL1 has no
-  // practice projection; entering this state removes every private surface.
   mfaPage(received);
   const sameAccount=state?.state==="mfa_required"&&state.account?.email===received.account.email;
   const heldInvitation=!sameAccount&&view()==="activate"?invitationToken:"";
@@ -261,9 +264,6 @@ function revalidateSession({restored=false}={}){
       }
       if(received.state!=="ready"){signedOut("Your session ended. Sign in again.");return;}
       if(!restored&&previousState==="mfa_required"&&received.account?.email===mfaAccount){
-        // The verification cookie may arrive before its response body. A
-        // foreground check that already proves AAL2 must not invalidate that
-        // same in-flight verification and trigger stale-cookie sign-out.
         clearMfaState();content.innerHTML=intro("TWO-STEP VERIFICATION","Opening your workspace","Checking your approved access…");
         sessionSync.publish("changed");await load();return;
       }
@@ -386,7 +386,13 @@ async function records(token=++epoch){
   if(state?.state!=="ready")return;
   const route=view(),managing=route==="manage",isOffice=officeRoutes.has(route);
   nav();
-  if(route==="account"){officeData=null;content.innerHTML=accountPage(state.account,author()?"office":staff()?"operations":"client");return;}
+  if(route==="account"){officeData=null;content.innerHTML=accountPage(state.account,author()?"office":secretary()?"intake-desk":staff()?"operations":"client");return;}
+  if(route==="intake-desk"){
+    officeData=null;
+    content.innerHTML=intro("INTAKE DESK","Public Inquiries & Consultation Coordination","Administrative screening, email-first client correspondence, consultation scheduling, and supervising lawyer review.")+notice()+'<div id="intake-desk-mount"></div><output id="portal-message" role="status"></output>';
+    renderIntakeDesk(el("intake-desk-mount"),{scope,membership:membership(),apiCall:opsApiCall,onNotify:(msg,isErr)=>status(msg,Boolean(isErr))});
+    return;
+  }
   if(route==="operations"){
     officeData=null;
     content.innerHTML=intro("OPERATIONS HUB","Paralegal, Workstreams & DMS","Agency workflows, field logs, 9-tab folders, client update drafts, reconciliation, and AI assist.")+notice()+'<div id="ops-hub-mount"></div><output id="portal-message" role="status"></output>';
@@ -633,8 +639,6 @@ document.addEventListener("submit",async event=>{
 async function reconcileMfa(error,current,proof=false){
   if([401,403].includes(error.status)){signedOut(proof?"Your email verification ended. Reopen your invitation or request a new recovery email.":"Your sign-in session ended. Sign in again to continue.");return;}
   try{
-    // Resolve uncertain verification/enrollment outcomes before offering another
-    // attempt. No QR or key is ever recovered from a cookie or browser storage.
     const received=await request(proof?"auth.flow":"state");if(!current())return;
     if(proof){
       if(!["mfa_required","set_password"].includes(received.state)||received.email!==accessFlow.email||received.flow!==accessFlow.flow){signedOut("Your email verification ended. Reopen your invitation or request a new recovery email.");return;}
