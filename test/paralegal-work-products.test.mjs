@@ -93,6 +93,8 @@ test("DMS and all four existing operational workspaces remain wired for paralega
   assert.match(paralegalDesk, /data-action="submit-client-draft".*disabled/);
   assert.match(paralegalDesk, /draftSubmit\.disabled = !Array\.isArray\(liveMatters\) \|\| liveMatters\.length === 0/);
   assert.match(paralegalDesk, /no enrolled client recipient/);
+  assert.match(paralegalDesk, /completionEvidence: status === "completed" \? note\.slice\(0, 500\) : null/);
+  assert.match(paralegalDesk, /"submitted_for_review", "completed"/);
   for (const action of ["data-ack", "data-start", "data-clarify", "data-submit-review", "data-complete"]) {
     assert.ok(paralegalDesk.includes(action), `Missing daily-order execution action: ${action}`);
   }
