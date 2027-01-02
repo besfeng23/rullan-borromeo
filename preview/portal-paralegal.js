@@ -233,8 +233,8 @@ export function renderParalegalWorkspace(
           : btn.dataset.clarify ? "awaiting_clarification"
           : btn.dataset.submitReview ? "submitted_for_review"
           : "completed";
-        if (["awaiting_clarification", "submitted_for_review"].includes(status) && note.length < 3) {
-          setStatus("Add a clear progress note before requesting clarification or submitting work for review.", true);
+        if (["awaiting_clarification", "submitted_for_review", "completed"].includes(status) && note.length < 3) {
+          setStatus("Add a clear progress note or completion evidence before requesting clarification, submitting work for review, or completing the order.", true);
           return;
         }
         await apiCall({
@@ -242,7 +242,8 @@ export function renderParalegalWorkspace(
           scope,
           orderId,
           status,
-          note: note || (status === "completed" ? "Completed from Paralegal Today Desk" : "Work started from Paralegal Today Desk"),
+          note: note || "Work started from Paralegal Today Desk",
+          completionEvidence: status === "completed" ? note.slice(0, 500) : null,
         });
         setStatus(status === "in_progress" ? "Work marked in progress."
           : status === "awaiting_clarification" ? "Clarification requested from the supervising Lawyer."
