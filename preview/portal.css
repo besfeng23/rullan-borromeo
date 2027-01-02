@@ -602,3 +602,6 @@ html[data-portal-view=client] #portal-main{max-width:920px}
  .intake-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
  .intake-filters,.intake-layout{grid-template-columns:minmax(0,1fr)}
 }
+@media(max-width:1366px){
+ html[data-portal-access=private][data-portal-view=office] #portal-main{margin-left:calc(var(--rail-width) + 28px);margin-right:28px}
+}
