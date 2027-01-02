@@ -194,7 +194,7 @@ async function createPGliteNomothea() {
   await pg.exec(migration);
   await pg.exec(migration);
   const workProductMigration = await readFile(
-    "supabase/migrations/20270102120000_nomothea_paralegal_work_products.sql",
+    "supabase/migrations/20270102042846_nomothea_paralegal_work_products.sql",
     "utf8"
   );
   // Apply twice to prove the new workflow migration is idempotent.

@@ -107,7 +107,7 @@ test("DMS and all four existing operational workspaces remain wired for paralega
 });
 
 test("new database migration isolates internal work products from client recipients and releases", async () => {
-  const sql = await readFile(new URL("../supabase/migrations/20270102120000_nomothea_paralegal_work_products.sql", import.meta.url), "utf8");
+  const sql = await readFile(new URL("../supabase/migrations/20270102042846_nomothea_paralegal_work_products.sql", import.meta.url), "utf8");
   assert.match(sql, /paralegal_work_products/);
   assert.match(sql, /can_access_matter\(s/);
   assert.match(sql, /can_author\(s\)/);
