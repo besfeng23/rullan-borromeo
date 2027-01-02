@@ -141,16 +141,19 @@ async function assertNoOverflow(page, label) {
 }
 
 await mkdir(output, { recursive: true });
+let stage = "startup";
 try {
   for (const [width, height] of VIEWPORTS) {
     const isDesktop = width >= 1000;
 
     // 1. PARALEGAL ACCEPTANCE
     {
+      stage = `paralegal@${width}x${height}`;
       const { context, page } = await openRole("paralegal", width, height);
       try {
         await page.goto(origin + "/portal.html#operations");
         await page.locator('[data-testid="ops-hub"]').waitFor();
+        await page.locator('[data-role="orders-list"] [data-order-id]').waitFor();
         await assertNoOverflow(page, `paralegal-ops-${width}`);
         if (isDesktop) {
           assert.equal(await page.locator("#portal-context").textContent(), "Paralegal workspace");
@@ -180,16 +183,20 @@ try {
 
         // Agency Workstreams OR button disabled when empty
         await page.locator('[data-hub-tab="workstreams"]').click();
+        await page.locator('[data-role="ws-list"]').getByText("No agency workstreams yet.").waitFor();
         assert.equal(await page.locator('[data-action="submit-payment"]').isDisabled(), true);
+        await assertNoOverflow(page, `paralegal-workstreams-${width}`);
 
         // Work Products approval note uses success-callout, not red error-callout
         await page.locator('[data-hub-tab="work_products"]').click();
         await page.locator('[data-role="wp-list"] .success-callout').waitFor();
         assert.equal(await page.locator('[data-role="wp-list"] .error-callout').count(), 0);
+        await assertNoOverflow(page, `paralegal-work-products-${width}`);
 
         // Standalone #documents DMS route works (no redirect to #operations)
         await page.goto(origin + "/portal.html#documents");
         await page.locator('[data-testid="folders-workspace"]').waitFor();
+        await page.locator('[data-role="folder-files"]').getByText(/No files in/i).waitFor();
         assert.equal(new URL(page.url()).hash, "#documents");
         await assertNoOverflow(page, `paralegal-documents-${width}`);
 
@@ -209,6 +216,7 @@ try {
 
     // 2. SECRETARY ACCEPTANCE
     {
+      stage = `secretary@${width}x${height}`;
       const { context, page } = await openRole("secretary", width, height);
       try {
         await page.goto(origin + "/portal.html#intake-desk");
@@ -236,6 +244,7 @@ try {
 
     // 3. LAWYER ACCEPTANCE
     {
+      stage = `attorney@${width}x${height}`;
       const { context, page } = await openRole("attorney", width, height);
       try {
         await page.goto(origin + "/portal.html#matter/" + CASE_ID);
@@ -253,6 +262,10 @@ try {
   assert.deepEqual(errors, []);
   await writeFile(resolve(output, `portal-roles-${engine}-acceptance.json`), JSON.stringify({ passed: true, browser: engine, receipts, errors }, null, 2) + "\n");
   console.log(`Portal role & responsive acceptance passed: ${engine}, ${receipts.length} viewport-role checks.`);
+} catch (err) {
+  console.error(`Portal role acceptance FAILED (${engine}) at ${stage}:`, err?.message || err);
+  await writeFile(resolve(output, `portal-roles-${engine}-acceptance.json`), JSON.stringify({ passed: false, browser: engine, stage, error: err?.message || String(err), receipts, errors }, null, 2) + "\n");
+  throw err;
 } finally {
   await browser.close();
   await new Promise((r) => server.close(r));

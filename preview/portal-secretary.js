@@ -263,7 +263,7 @@ export function renderIntakeDesk(container, { scope, membership, apiCall, onNoti
     const currentStatusInAdmin = ADMIN_STATUSES.includes(q.workflow_status);
     const statusOptionsHtml =
       (!currentStatusInAdmin
-        ? `<option value="${esc(q.workflow_status)}" selected disabled>${esc(statusLabel(q.workflow_status))}</option>`
+        ? `<option value="${esc(q.workflow_status)}" selected>${esc(statusLabel(q.workflow_status))}</option>`
         : "") +
       ADMIN_STATUSES.map(
         (st) =>

@@ -375,7 +375,7 @@ test("Defect C, D, E, F, G, H UI rendering checks", async () => {
     });
     await settle();
     const detailHtml = secEl.querySelector('[data-role="intake-detail"]').innerHTML;
-    assert.match(detailHtml, /<option value="matter_created" selected disabled>Matter created<\/option>/);
+    assert.match(detailHtml, /<option value="matter_created" selected>Matter created<\/option>/);
 
     // Defect H: Lawyer matter file shows clearly labeled Assigned Paralegal field with email
     const officeHtml = renderOffice(normalizeOffice({
