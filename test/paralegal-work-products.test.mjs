@@ -85,7 +85,7 @@ test("only supervising Lawyers may review and only with supported actions", asyn
 
 test("DMS and all four existing operational workspaces remain wired for paralegals", async () => {
   const hub = await readFile(new URL("../preview/portal-ops-hub.js", import.meta.url), "utf8");
-  for (const key of ["paralegal","workstreams","field_logs","folders","work_products"]) {
+  for (const key of ["paralegal","workstreams","field_logs","folders","sheets","assignments","work_products"]) {
     assert.match(hub, new RegExp(`data-hub-tab="${key}"`));
     assert.match(hub, new RegExp(`tab === "${key}"`));
   }
