@@ -618,7 +618,7 @@ test("Test L: Paralegal internal work products support save, submit, revision an
     const revision = await paralegal.call({op:"ops.work_product.list",scope:"live",caseId});
     assert.equal(revision.result[0].status,"revision_requested");
     await paralegal.call({
-      op:"ops.work_product.save",scope:"live",productId,caseId,productType:"field_report",
+      op:"ops.work_product.save",scope:"live",id:productId,caseId,productType:"field_report",
       title:"Registry visit report — revised",
       body:"Visited the fictional Registry office. Receiving clerk: UAT Clerk. Claim stub: UAT-CTC-014."
     });
