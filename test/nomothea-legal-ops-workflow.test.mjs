@@ -634,6 +634,9 @@ test("Test L: Paralegal internal work products support save, submit, revision an
     assert.equal(approved.result[0].events.length,6);
     const releases = await pg.query("SELECT count(*)::int AS count FROM nomothea_portal.releases WHERE case_id=$1",[caseId]);
     assert.equal(releases.rows[0].count,0,"Internal approval must never create a client release.");
+    const timeline = await lawyer.call({op:"ops.matter.timeline",scope:"live",caseId});
+    assert.ok(timeline.result.some((event) => event.event_type === "work_product.approved_internal"),
+      "Internal work-product review must appear in the matter timeline.");
 
     // Direct authenticated table reads are fail-closed and audit events are immutable.
     await assert.rejects(
