@@ -39,6 +39,8 @@ CREATE INDEX IF NOT EXISTS idx_para_work_product_events_product
   ON nomothea_portal.paralegal_work_product_events(work_product_id, created_at);
 ALTER TABLE nomothea_portal.paralegal_work_products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE nomothea_portal.paralegal_work_product_events ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE nomothea_portal.paralegal_work_products FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE nomothea_portal.paralegal_work_product_events FROM PUBLIC, anon, authenticated;
 DROP TRIGGER IF EXISTS paralegal_work_product_events_immutable ON nomothea_portal.paralegal_work_product_events;
 CREATE TRIGGER paralegal_work_product_events_immutable
   BEFORE UPDATE OR DELETE ON nomothea_portal.paralegal_work_product_events
