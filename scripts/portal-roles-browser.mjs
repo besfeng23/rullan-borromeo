@@ -133,11 +133,23 @@ async function openRole(role, width, height) {
 }
 
 async function assertNoOverflow(page, label) {
-  const box = await page.evaluate(() => ({
-    viewport: document.documentElement.clientWidth,
-    content: document.documentElement.scrollWidth,
-  }));
-  assert.ok(box.content <= box.viewport + 1, `${label}: horizontal overflow (${box.content} > ${box.viewport})`);
+  const box = await page.evaluate(() => {
+    const viewport = document.documentElement.clientWidth;
+    const content = document.documentElement.scrollWidth;
+    let culprit = "";
+    if (content > viewport + 1) {
+      let maxRight = viewport;
+      for (const el of document.querySelectorAll("*")) {
+        const r = el.getBoundingClientRect();
+        if (r.right > maxRight + 1) {
+          maxRight = r.right;
+          culprit = `${el.tagName.toLowerCase()}${el.id ? "#" + el.id : ""}${typeof el.className === "string" && el.className ? "." + el.className.trim().split(/\s+/).join(".") : ""}[right=${Math.round(r.right)},w=${Math.round(r.width)}]`;
+        }
+      }
+    }
+    return { viewport, content, culprit };
+  });
+  assert.ok(box.content <= box.viewport + 1, `${label}: horizontal overflow (${box.content} > ${box.viewport})${box.culprit ? " culprit=" + box.culprit : ""}`);
 }
 
 await mkdir(output, { recursive: true });
