@@ -256,7 +256,7 @@ export function renderParalegalWorkspace(
   async function loadAll(forceMatters = false) {
     setStatus("");
     try {
-      const [todayRes, draftsRes, loadedMatters] = await Promise.all([
+      const [todaySettled, draftsSettled, mattersSettled] = await Promise.allSettled([
         apiCall({ op: "ops.paralegal.today", scope }),
         apiCall({ op: "ops.client_draft.list", scope }),
         typeof getMatters === "function"
@@ -265,24 +265,27 @@ export function renderParalegalWorkspace(
             : getMatters()
           : Promise.resolve(matters),
       ]);
+      const loadedMatters = mattersSettled.status === "fulfilled" ? mattersSettled.value : null;
       if (Array.isArray(loadedMatters)) syncMatterPicker(loadedMatters);
 
-      const today = todayRes?.result || {};
-      const orders =
-        Array.isArray(today.my_orders) && today.my_orders.length
-          ? today.my_orders
-          : today.all_assigned_orders || [];
-      const deadlines = Array.isArray(today.deadlines) ? today.deadlines : [];
-      const drafts = Array.isArray(draftsRes?.result) ? draftsRes.result : [];
+      const errors = [];
 
-      ordersEl.innerHTML = orders.length
-        ? orders.map(renderOrderCard).join("")
-        : `<p class="muted">No active daily orders assigned.</p>`;
+      if (todaySettled.status === "fulfilled") {
+        const today = todaySettled.value?.result || {};
+        const orders =
+          Array.isArray(today.my_orders) && today.my_orders.length
+            ? today.my_orders
+            : today.all_assigned_orders || [];
+        const deadlines = Array.isArray(today.deadlines) ? today.deadlines : [];
 
-      deadlinesEl.innerHTML = deadlines.length
-        ? deadlines
-            .map(
-              (d) => `
+        ordersEl.innerHTML = orders.length
+          ? orders.map(renderOrderCard).join("")
+          : `<p class="muted">No active daily orders assigned.</p>`;
+
+        deadlinesEl.innerHTML = deadlines.length
+          ? deadlines
+              .map(
+                (d) => `
             <article class="ops-item">
               <strong>${esc(d.deadline_type)} — Due <span class="tabular">${esc(formatManilaDateTime(d.proposed_due_date, { dateOnly: true }) || d.proposed_due_date)}</span></strong>
               <span class="badge">${esc(d.state)}</span>
@@ -293,14 +296,22 @@ export function renderParalegalWorkspace(
                   : `<p class="muted">${d.state === "pending_lawyer_approval" ? "Awaiting supervising lawyer approval (CPRA)." : ""}</p>`
               }
             </article>`
-            )
-            .join("")
-        : `<p class="muted">No deadline computations recorded.</p>`;
+              )
+              .join("")
+          : `<p class="muted">No deadline computations recorded.</p>`;
+      } else {
+        const todayMsg = todaySettled.reason?.message || "We could not load today’s operations queue. Please try again.";
+        errors.push(todayMsg);
+        ordersEl.innerHTML = renderErrorAlert(todayMsg, { retryAction: "refresh-today" });
+        deadlinesEl.innerHTML = `<p class="muted">Deadlines unavailable until the queue reconnects.</p>`;
+      }
 
-      draftsEl.innerHTML = drafts.length
-        ? drafts
-            .map(
-              (d) => `
+      if (draftsSettled.status === "fulfilled") {
+        const drafts = Array.isArray(draftsSettled.value?.result) ? draftsSettled.value.result : [];
+        draftsEl.innerHTML = drafts.length
+          ? drafts
+              .map(
+                (d) => `
             <article class="ops-item">
               <strong>${esc(d.title)}</strong>
               <span class="badge">${esc(d.status)}</span>
@@ -315,9 +326,20 @@ export function renderParalegalWorkspace(
                   : ""
               }
             </article>`
-            )
-            .join("")
-        : `<p class="muted">No client update drafts yet.</p>`;
+              )
+              .join("")
+          : `<p class="muted">No client update drafts yet.</p>`;
+      } else {
+        const draftMsg = draftsSettled.reason?.message || "Client update drafts could not be loaded right now.";
+        errors.push(draftMsg);
+        draftsEl.innerHTML = renderErrorAlert(draftMsg, { retryAction: "refresh-today" });
+      }
+
+      if (mattersSettled.status === "rejected" && !errors.length) {
+        errors.push(mattersSettled.reason?.message || "Could not load assigned matters.");
+      }
+
+      if (errors.length) setStatus(errors[0], true);
     } catch (err) {
       const msg = err?.message || "We could not load today’s operations queue. Please try again.";
       ordersEl.innerHTML = renderErrorAlert(msg, { retryAction: "refresh-today" });

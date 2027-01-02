@@ -269,6 +269,40 @@ test("Defect C, D, E, F, G, H UI rendering checks", async () => {
     assert.match(ordersHtml, /data-submit-review=/);
     assert.doesNotMatch(ordersHtml, /data-complete=/, "Paralegal must not see Mark Completed");
 
+    // Partial failure isolation: client_draft_list failure must not blank Assigned Daily Orders
+    const partialEl = new FakeEl();
+    renderParalegalWorkspace(partialEl, {
+      scope: "live",
+      membership: { scope: "live", role: "paralegal" },
+      apiCall: async ({ op }) => {
+        if (op === "ops.paralegal.today") {
+          return {
+            result: {
+              my_orders: [{
+                id: ORDER_ID,
+                file_ref: "RB-UAT2-6A53F13A",
+                case_title: "UAT2 — Property Boundary & Deed Review",
+                title: "UAT2 — Prepare Property Records Checklist",
+                status: "issued",
+                instruction_text: "Prepare property checklist",
+                assignees: [],
+                updates: [],
+              }],
+              deadlines: [],
+            },
+          };
+        }
+        if (op === "ops.client_draft.list") {
+          throw new Error("permission denied for function client_draft_list");
+        }
+        return { result: [] };
+      },
+      getMatters: async () => [{ id: CASE_ID, file_ref: "RB-UAT2-6A53F13A", title: "UAT2" }],
+    });
+    await settle();
+    assert.match(partialEl.querySelector('[data-role="orders-list"]').innerHTML, /Prepare Property Records Checklist/);
+    assert.match(partialEl.querySelector('[data-role="drafts-list"]').innerHTML, /permission denied for function client_draft_list/);
+
     // Defect D: Unified Activity & Comms Entries loaded and displayed
     const flEl = new FakeEl();
     renderFieldLogsWorkspace(flEl, {
@@ -400,8 +434,13 @@ test("Migration reconciliation: repository migrations match production versions 
   assert.ok(files.includes("20270102054013_harden_file_scan_verdict_authorization.sql"));
   assert.ok(files.includes("20270102055149_nomothea_prod_readiness_remediation.sql"));
   assert.ok(files.includes("20270102062258_nomothea_fix_workstream_events_and_types.sql"));
+  assert.ok(files.includes("20270103001500_nomothea_restore_authenticated_rpc_grants.sql"));
   const remediationSql = await readFile("supabase/migrations/20270102055149_nomothea_prod_readiness_remediation.sql", "utf8");
   assert.match(remediationSql, /REVOKE ALL ON FUNCTION nomothea_portal\.file_scan_verdict/);
   assert.match(remediationSql, /REVOKE ALL ON FUNCTION public\.nomothea_file_scan_verdict/);
   assert.match(remediationSql, /'pending_scan'/);
+  const restoreSql = await readFile("supabase/migrations/20270103001500_nomothea_restore_authenticated_rpc_grants.sql", "utf8");
+  assert.match(restoreSql, /GRANT EXECUTE ON FUNCTION ' \|\| r\.sig \|\| ' TO authenticated, service_role/);
+  assert.match(restoreSql, /np\.proname <> 'file_scan_verdict'/);
+  assert.match(restoreSql, /REVOKE ALL ON FUNCTION nomothea_portal\.file_scan_verdict/);
 });
