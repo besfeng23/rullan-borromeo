@@ -79,7 +79,11 @@ export const OPERATIONS_ACTIONS = new Set([
   "ops.client_draft.create",
   "ops.client_draft.approve",
   "ops.client_draft.reject",
-  "ops.client.overview"
+  "ops.client.overview",
+  "ops.work_product.list",
+  "ops.work_product.save",
+  "ops.work_product.submit",
+  "ops.work_product.review"
 ]);
 
 export function roleCapabilities(membership) {
@@ -533,6 +537,51 @@ export async function operationsAction(op, b, { membership, rawRpc }) {
         title: value(p.title, 160),
         body: value(p.body, 10000)
       }
+    });
+  }
+
+  // --- Internal Paralegal Work Products (separate from client-facing releases) ---
+  if (op === "ops.work_product.list") {
+    return rawRpc("nomothea_paralegal_work_product_list", {
+      s,
+      target_case: p.caseId || p.case_id ? uuid(p.caseId || p.case_id) : null
+    });
+  }
+  if (op === "ops.work_product.save") {
+    const productType = value(p.productType || p.product_type || "other", 40);
+    requireThat(
+      ["field_report", "agency_submission", "research_memo", "document_draft", "internal_client_update", "other"].includes(productType),
+      400,
+      "Select a valid internal work-product type."
+    );
+    return rawRpc("nomothea_paralegal_work_product_save", {
+      s,
+      b: {
+        id: p.id ? uuid(p.id) : null,
+        case_id: uuid(p.caseId || p.case_id),
+        product_type: productType,
+        title: value(p.title, 160),
+        body: value(p.body, 20000)
+      }
+    });
+  }
+  if (op === "ops.work_product.submit") {
+    return rawRpc("nomothea_paralegal_work_product_submit", {
+      s,
+      target_product: uuid(p.productId || p.product_id)
+    });
+  }
+  if (op === "ops.work_product.review") {
+    requireThat(SUPERVISING_LAWYER_ROLES.has(role), 403, "Only supervising lawyers may review paralegal work products.");
+    const action = value(p.action, 40);
+    requireThat(["request_revision", "approve_internal"].includes(action), 400, "Select a valid Lawyer review action.");
+    const note = typeof p.note === "string" ? p.note.slice(0, 2000) : "";
+    if (action === "request_revision") requireThat(note.trim().length >= 3, 400, "Provide clear revision instructions.");
+    return rawRpc("nomothea_paralegal_work_product_review", {
+      s,
+      target_product: uuid(p.productId || p.product_id),
+      p_action: action,
+      p_note: note
     });
   }
 

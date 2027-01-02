@@ -68,7 +68,8 @@ export function renderParalegalWorkspace(
           <label>Client-Safe Heading <input name="title" required maxlength="160" placeholder="e.g. BIR ONETT Computation Filed" /></label>
           <label>Client-Safe Summary <textarea name="body" required rows="3" maxlength="10000" placeholder="Factual update for supervising lawyer review before client release…"></textarea></label>
           <label class="checkbox-row"><input type="checkbox" name="client_action_required" /><span>Requires client action / document submission</span></label>
-          <button type="submit" class="btn primary">Submit Draft for Lawyer Approval</button>
+          <button type="submit" class="btn primary" data-action="submit-client-draft" ${matters.length ? "" : "disabled"}>Submit Client Update Draft</button>
+          <p class="muted">Client-facing draft only; requires an enrolled client recipient. Use Work Products &amp; Review for internal reports, research, agency submissions and working documents.</p>
         </form>
         <div data-role="drafts-list" class="ops-section-gap"><p class="muted">Loading pending client drafts…</p></div>
       </div>
@@ -81,6 +82,7 @@ export function renderParalegalWorkspace(
   const ordersEl = container.querySelector('[data-role="orders-list"]');
   const deadlinesEl = container.querySelector('[data-role="deadlines-list"]');
   const draftsEl = container.querySelector('[data-role="drafts-list"]');
+  const draftSubmit = container.querySelector('[data-action="submit-client-draft"]');
 
   const setStatus = (msg, isErr = false) => {
     if (!msg) {
@@ -110,6 +112,7 @@ export function renderParalegalWorkspace(
       emptyMessage: matterEmptyMessage,
       formatLabel: formatMatterOption,
     });
+    if (draftSubmit) draftSubmit.disabled = !Array.isArray(liveMatters) || liveMatters.length === 0;
   }
 
   async function loadAll(forceMatters = false) {
@@ -145,9 +148,13 @@ export function renderParalegalWorkspace(
                 <p class="muted">${esc(o.file_ref || "")}${o.case_title ? " — " + esc(o.case_title) : ""}</p>
                 <p>${esc(o.instruction_text)}</p>
               </div>
+              <label class="field-label">Progress note / evidence
+                <textarea data-order-note rows="2" maxlength="2000" placeholder="Record work completed, blockers, clarification needed or submission details…"></textarea>
+              </label>
               <div class="btn-row">
-                ${o.status === "issued" ? `<button type="button" class="btn secondary" data-ack="${esc(o.id)}">Acknowledge</button>` : ""}
-                ${["issued", "acknowledged", "in_progress"].includes(o.status) ? `<button type="button" class="btn primary" data-complete="${esc(o.id)}">Mark Completed</button>` : ""}
+                ${o.status === "issued" ? `<button type="button" class="btn secondary" data-ack="${esc(o.id)}">Acknowledge Instructions</button>` : ""}
+                ${["acknowledged", "awaiting_clarification", "returned_for_correction"].includes(o.status) ? `<button type="button" class="btn secondary" data-start="${esc(o.id)}">Start / Resume Work</button>` : ""}
+                ${["acknowledged", "in_progress"].includes(o.status) ? `<button type="button" class="btn secondary" data-clarify="${esc(o.id)}">Request Clarification</button><button type="button" class="btn primary" data-submit-review="${esc(o.id)}">Submit Work for Lawyer Review</button><button type="button" class="btn secondary" data-complete="${esc(o.id)}">Mark Completed</button>` : ""}
               </div>
             </article>`
             )
@@ -218,15 +225,30 @@ export function renderParalegalWorkspace(
         });
         setStatus("Daily order acknowledged.");
         await loadAll();
-      } else if (btn.dataset.complete) {
+      } else if (btn.dataset.start || btn.dataset.clarify || btn.dataset.submitReview || btn.dataset.complete) {
+        const card = btn.closest("[data-order-id]");
+        const note = String(card?.querySelector("[data-order-note]")?.value || "").trim();
+        const orderId = btn.dataset.start || btn.dataset.clarify || btn.dataset.submitReview || btn.dataset.complete;
+        const status = btn.dataset.start ? "in_progress"
+          : btn.dataset.clarify ? "awaiting_clarification"
+          : btn.dataset.submitReview ? "submitted_for_review"
+          : "completed";
+        if (["awaiting_clarification", "submitted_for_review", "completed"].includes(status) && note.length < 3) {
+          setStatus("Add a clear progress note or completion evidence before requesting clarification, submitting work for review, or completing the order.", true);
+          return;
+        }
         await apiCall({
           op: "ops.order.update",
           scope,
-          orderId: btn.dataset.complete,
-          status: "completed",
-          note: "Completed from Paralegal Today Desk",
+          orderId,
+          status,
+          note: note || "Work started from Paralegal Today Desk",
+          completionEvidence: status === "completed" ? note.slice(0, 500) : null,
         });
-        setStatus("Daily order marked completed.");
+        setStatus(status === "in_progress" ? "Work marked in progress."
+          : status === "awaiting_clarification" ? "Clarification requested from the supervising Lawyer."
+          : status === "submitted_for_review" ? "Work submitted for Lawyer review."
+          : "Daily order marked completed.");
         await loadAll();
       } else if (btn.dataset.approveDeadline) {
         await apiCall({
@@ -268,8 +290,8 @@ export function renderParalegalWorkspace(
     ev.preventDefault();
     const fd = new FormData(draftForm);
     const caseId = String(fd.get("case_id") || "").trim();
-    if (!caseId) {
-      setStatus("Please choose a matter before submitting a client update draft.", true);
+    if (!caseId || draftSubmit?.disabled) {
+      setStatus("No assigned matter is available. Ask a supervising Lawyer to assign one before submitting a client update draft.", true);
       return;
     }
     try {
@@ -286,7 +308,10 @@ export function renderParalegalWorkspace(
       setStatus("Client update draft submitted for supervising lawyer approval.");
       await loadAll();
     } catch (err) {
-      setStatus(err?.message || "Could not submit the client update draft.", true);
+      const message = String(err?.message || "Could not submit the client update draft.");
+      setStatus(message.includes("no linked client recipient")
+        ? "This matter has no enrolled client recipient. Save the work as an internal item in Work Products & Review; do not create a client account just to bypass this gate."
+        : message, true);
     }
   });
 
