@@ -636,12 +636,14 @@ test("Test L: Paralegal internal work products support save, submit, revision an
     assert.equal(releases.rows[0].count,0,"Internal approval must never create a client release.");
 
     // Direct authenticated table reads are fail-closed and audit events are immutable.
-    await pg.transaction(async (tx) => {
-      await tx.query("SELECT set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:PARALEGAL_ID,aal:"aal2"})]);
-      await tx.exec("SET LOCAL ROLE authenticated");
-      const direct = await tx.query("SELECT count(*)::int AS count FROM nomothea_portal.paralegal_work_products");
-      assert.equal(direct.rows[0].count,0);
-    });
+    await assert.rejects(
+      () => pg.transaction(async (tx) => {
+        await tx.query("SELECT set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:PARALEGAL_ID,aal:"aal2"})]);
+        await tx.exec("SET LOCAL ROLE authenticated");
+        await tx.query("SELECT count(*) FROM nomothea_portal.paralegal_work_products");
+      }),
+      (e) => e.code === "42501"
+    );
     await assert.rejects(
       () => pg.query("DELETE FROM nomothea_portal.paralegal_work_product_events WHERE work_product_id=$1",[productId]),
       (e) => e.code === "42501"
