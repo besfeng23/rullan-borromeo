@@ -36,6 +36,8 @@ jobs:
           RULLAN_BORROMEO_QA_BROWSER=webkit node scripts/portal-session-browser.mjs || status=1
           RULLAN_BORROMEO_QA_BROWSER=chromium node scripts/portal-mfa-browser.mjs || status=1
           RULLAN_BORROMEO_QA_BROWSER=webkit node scripts/portal-mfa-browser.mjs || status=1
+          RULLAN_BORROMEO_QA_BROWSER=chromium node scripts/portal-roles-browser.mjs || status=1
+          RULLAN_BORROMEO_QA_BROWSER=webkit node scripts/portal-roles-browser.mjs || status=1
           RULLAN_BORROMEO_QA_BROWSER=chromium node scripts/public-inquiry-browser.mjs || status=1
           RULLAN_BORROMEO_QA_BROWSER=webkit node scripts/public-inquiry-browser.mjs || status=1
           RULLAN_BORROMEO_QA_BROWSER=chromium node scripts/product-browser.mjs || status=1

@@ -19,14 +19,15 @@ function decode(base64,limit=DOCUMENT_CHUNK_BYTES){
   return bytes;
 }
 
-export async function uploadDocument({file,id,caseId,scope,request,onProgress=()=>{},shouldCancel=()=>false}){
+export async function uploadDocument({file,id,caseId,scope,folderTab="",request,onProgress=()=>{},shouldCancel=()=>false}){
   if(!file||!Number.isSafeInteger(file.size)||file.size<1||file.size>MAX_DOCUMENT_BYTES||typeof file.arrayBuffer!=="function")throw Error("Choose a PDF, PNG or JPEG file up to 25 MiB.");
   const mime=mimeTypes[String(file.name||"").toLowerCase().split(".").pop()];
   if(!mime)throw Error("Choose a PDF, PNG or JPEG document.");
   onProgress({phase:"Checking document",done:0,total:file.size});
   const bytes=new Uint8Array(await file.arrayBuffer()),sha256=await hash(bytes);
   if(shouldCancel())throw cancelled();
-  const {result:started}=await request("office.upload.begin",{scope,id,caseId,name:file.name,mime,size:file.size,sha256});
+  const beginFields={scope,id,caseId,name:file.name,mime,size:file.size,sha256,...(folderTab?{folderTab}:{})};
+  const {result:started}=await request("office.upload.begin",beginFields);
   if(started?.id!==id||!["uploading","complete"].includes(started.state))throw Error("The document upload could not be started. Please retry.");
   if(started.state==="complete"){onProgress({phase:"Document saved",done:file.size,total:file.size});return started;}
   if(started.chunkSize!==DOCUMENT_CHUNK_BYTES||started.size!==file.size||!Array.isArray(started.received))throw Error("The upload response was incomplete. Please retry.");
@@ -81,8 +82,8 @@ export async function downloadDocument({descriptor,op,scope,id,request,onProgres
     bytes.set(chunk,index*chunkSize);done+=chunk.length;
   }
   if(shouldCancel())throw cancelled();
-  onProgress({phase:"Checking downloaded document",done,total:size});
+  onProgress({phase:"Checking downloaded document",done:size,total:size});
   if(await hash(bytes)!==sha256)throw Error("The document integrity check failed. Please download it again.");
-  onProgress({phase:"Download ready",done,total:size});
+  onProgress({phase:"Download ready",done:size,total:size});
   return {name,blob:new Blob([bytes],{type:descriptor.mime}),sha256};
 }

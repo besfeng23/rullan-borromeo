@@ -1,14 +1,15 @@
 import {BRAND} from "/brand.js?v=28";
 import {searchRows} from "/portal-resources.js?v=24";
-import { officeRoutes,officeTitles,normalizeOffice,renderOffice,formFor } from "/portal-office.js?v=24";
+import { officeRoutes,officeTitles,normalizeOffice,renderOffice,formFor } from "/portal-office.js?v=29";
 import {refreshButton,switchChevron,releaseIdentity,recipientAccess} from "/portal-ui.js?v=28";
-import {uploadDocument,downloadDocument} from "/portal-transfer.js?v=24";
+import {uploadDocument,downloadDocument} from "/portal-transfer.js?v=29";
 import {accountPage,recoveryRequestPage,invitationPage,emailPendingPage,passwordSetupPage,invitationReadyPage} from "/portal-account.js?v=24";
 import {createRecoveryCopy} from "/portal-backup.js?v=24";
 import {createSessionSync} from "/portal-session-sync.js?v=25";
 import {mfaPage,mfaCode,normalizeMfaEnrollment} from "/portal-mfa.js?v=26";
-import {renderOperationsHub,renderClientProgressPanels} from "/portal-ops-hub.js?v=28";
-import {renderIntakeDesk} from "/portal-secretary.js?v=28";
+import {renderOperationsHub,renderClientProgressPanels} from "/portal-ops-hub.js?v=29";
+import {renderFoldersWorkspace} from "/portal-folders.js?v=29";
+import {renderIntakeDesk} from "/portal-secretary.js?v=29";
 const el=id=>document.getElementById(id);
 const content=el("portal-content");
 const escape=v=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
@@ -79,7 +80,8 @@ function normalizeRoute(){
   let dest=view();
   if(dest==="intake-desk"&&!canIntake())dest=staff()?"operations":"client";
   if(dest==="operations"&&!staff())dest=secretary()?"intake-desk":"client";
-  if((officeRoutes.has(dest)||dest==="manage")&&!author())dest=secretary()?"intake-desk":staff()?"operations":"client";
+  if(dest==="documents"&&!staff())dest=secretary()?"intake-desk":"client";
+  if((officeRoutes.has(dest)&&dest!=="documents"||dest==="manage")&&!author())dest=secretary()?"intake-desk":staff()?"operations":"client";
   if(dest==="client"&&!recipient()&&author())dest="office";
   if(dest==="client"&&!recipient()&&secretary())dest="intake-desk";
   if(dest==="client"&&!recipient()&&!author()&&staff())dest="operations";
@@ -112,7 +114,7 @@ function openOffice(op,id,trigger){
 const kindLabel=k=>({update:"Attorney update",milestone:"Confirmed date",fee:"Approved fee",document:"Released document"})[k]||"Update";
 const status=(message,error=false)=>{const n=el("portal-message");if(n){n.textContent=message;n.classList.toggle("error",!!(error&&message));if(error&&message){n.setAttribute("role","alert");n.setAttribute("aria-live","assertive");}else{n.setAttribute("role","status");n.setAttribute("aria-live","polite");}}};
 const navDialog=el("practice-nav"),navTrigger=el("practice-menu-trigger"),moreTrigger=el("practice-more"),desktopNav=matchMedia("(min-width: 1000px)");
-const railNav=()=>desktopNav.matches&&(author()||secretary())&&view()!=="client"&&!accessRoutes.has(view());
+const railNav=()=>desktopNav.matches&&(author()||secretary()||staff())&&view()!=="client"&&!accessRoutes.has(view());
 let navRestore=null;
 function closePracticeNav(restore=false){
   if(navDialog.open)navDialog.close();
@@ -157,23 +159,27 @@ navDialog.addEventListener("click",e=>{
 desktopNav.addEventListener("change",()=>{closePracticeNav();syncPracticeNav();});
 function nav(){
   const route=view(),ready=state?.state==="ready"&&!accessRoutes.has(route),isAuthor=ready&&author(),isStaff=ready&&staff(),isIntake=ready&&canIntake(),isSecretary=ready&&secretary(),clientView=route==="client"||(route==="account"&&!isStaff&&!isIntake);
+  const workspaceLabel=clientView?"Client portal":isSecretary?"Intake desk":isAuthor?"Attorney workspace":isStaff?"Paralegal workspace":"Client portal";
   document.documentElement.dataset.portalAccess=ready?"private":"public";
   document.documentElement.dataset.portalView=clientView?"client":"office";
-  document.title=(ready?(route==="account"?"Account details":route==="operations"?"Operations hub":route==="intake-desk"?"Intake desk":clientView?"Your matter updates":route==="manage"?"Client releases":officeTitles[route]||"Private practice"):"Private practice")+" · Rullan-Borromeo Law";
+  document.documentElement.dataset.portalRole=!ready?"public":isAuthor?"lawyer":isSecretary?"secretary":isStaff?"paralegal":"client";
+  document.title=(ready?(route==="account"?"Account details":route==="operations"?"Operations hub":route==="intake-desk"?"Intake desk":route==="documents"&&!isAuthor?"Documents":clientView?"Your matter updates":route==="manage"?"Client releases":officeTitles[route]||"Private practice"):"Private practice")+" · Rullan-Borromeo Law";
   el("logout").hidden=!ready;
   navTrigger.hidden=!ready;
   el("mobile-practice-nav").hidden=!isAuthor||clientView;
   el("public-profile-link").hidden=ready;
   el("portal-context").hidden=!ready;
-  el("portal-context").textContent=clientView?"Client portal":isSecretary?"Intake desk":"Attorney workspace";
+  el("portal-context").textContent=workspaceLabel;
   el("practice-office-group").hidden=(!isStaff&&!isIntake)||clientView;
+  for(const node of document.querySelectorAll('[data-role-nav="lawyer"]'))node.hidden=!isAuthor;
+  if(el("documents-nav"))el("documents-nav").hidden=!isStaff;
   if(el("intake-desk-nav"))el("intake-desk-nav").hidden=!isIntake;
   if(el("operations-nav"))el("operations-nav").hidden=!isStaff;
   el("practice-review-group").hidden=true;
   el("practice-client-group").hidden=!ready||!recipient()||clientView;
   el("practice-scope").hidden=!ready||scope!=="review";
   el("practice-nav-title").textContent=clientView?"Your account":"Your practice";
-  el("practice-nav-mode").textContent=clientView?"Client portal":isSecretary?"Administrative intake":"Attorney workspace";
+  el("practice-nav-mode").textContent=clientView?"Client portal":isSecretary?"Administrative intake":isAuthor?"Attorney workspace":isStaff?"Paralegal workspace":"Client portal";
   const switcher=el("workspace-switch");
   switcher.hidden=!ready||!isAuthor||!recipient();
   switcher.href=clientView?"#office":"#client";
@@ -182,7 +188,7 @@ function nav(){
   el("practice-account").hidden=!ready;
   el("account-name").textContent=ready?(name&&name!==email?name:"Signed-in account"):"";
   el("account-email").textContent=ready?(email||"Account identity unavailable"):"";
-  el("account-access").textContent=ready?(isAuthor?(recipient()?"Attorney and client access":"Attorney access"):isSecretary?"Administrative intake access":isStaff?"Operations staff access":"Client access"):"";
+  el("account-access").textContent=ready?(isAuthor?(recipient()?"Attorney and client access":"Attorney access"):isSecretary?"Administrative intake access":role==="paralegal"?"Paralegal access":isStaff?"Operations staff access":"Client access"):"";
   const choices=ready?state.memberships.filter(m=>["live","review"].includes(m.scope)):[];
   el("account-scope").hidden=choices.length<2;
   const chooser=el("workspace-scope");chooser.replaceChildren();
@@ -303,7 +309,15 @@ function revalidateProof(){
   return revalidation;
 }
 const sessionSync=createSessionSync({
-  invalidate(kind){const wasPrivate=["ready","mfa_required"].includes(state?.state)||proofFlowActive();signedOut(kind==="logout"?"You signed out in another tab.":"Your account changed in another tab. Sign in to continue.");if(kind==="changed"&&wasPrivate)void load();},
+  invalidate(kind){
+    const wasPrivate=["ready","mfa_required"].includes(state?.state)||proofFlowActive();
+    if(kind==="logout"){
+      const cleanUrl=new URL(location.href);
+      if(cleanUrl.hash){cleanUrl.hash="";history.replaceState(null,"",cleanUrl);}
+    }
+    signedOut(kind==="logout"?"You signed out in another tab.":"Your account changed in another tab. Sign in to continue.");
+    if(kind==="changed"&&wasPrivate)void load();
+  },
   suspend:suspendSession,revalidate:revalidateSession,
 });
 function downloadBlob(blob,name){
@@ -312,6 +326,8 @@ function downloadBlob(blob,name){
   setTimeout(()=>{URL.revokeObjectURL(url);privateUrls.delete(url);},30000);
 }
 async function logoutSession(operation="auth.logout"){
+  const cleanUrl=new URL(location.href);
+  if(cleanUrl.hash){cleanUrl.hash="";history.replaceState(null,"",cleanUrl);}
   signedOut();sessionSync.publish("logout");
   const generation=sessionGeneration,form=el("login-form");
   busy=true;for(const input of form.elements)input.disabled=true;status("Signing out…");
@@ -397,6 +413,21 @@ async function records(token=++epoch){
     officeData=null;
     content.innerHTML=intro("OPERATIONS HUB","Paralegal, Workstreams & DMS","Agency workflows, field logs, 9-tab folders, client update drafts, reconciliation, and AI assist.")+notice()+'<div id="ops-hub-mount"></div><output id="portal-message" role="status"></output>';
     renderOperationsHub(el("ops-hub-mount"),{scope,membership:membership(),apiCall:opsApiCall,onNotify:(msg,isErr)=>status(msg,Boolean(isErr))});
+    return;
+  }
+  if(route==="documents"&&!author()&&staff()){
+    officeData=null;
+    content.innerHTML=intro("DOCUMENT MANAGEMENT","Matter Documents & 9-Tab Folders","View, upload, and download authorized matter files for your assigned matters. Signing and client release remain supervising Lawyer controls.")+notice()+'<div id="documents-mount"></div><output id="portal-message" role="status"></output>';
+    renderFoldersWorkspace(el("documents-mount"),{
+      scope,
+      membership:membership(),
+      apiCall:opsApiCall,
+      onNotify:(msg,isErr)=>status(msg,Boolean(isErr)),
+      getMatters:async()=>{
+        const res=await opsApiCall({op:"ops.matter.list",scope});
+        return Array.isArray(res?.result)?res.result:[];
+      },
+    });
     return;
   }
   if(accessRoutes.has(route)){await loadAccessFlow(token);return;}
