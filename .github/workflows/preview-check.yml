@@ -29,19 +29,32 @@ jobs:
           trap 'kill $! 2>/dev/null || true' EXIT
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
           status=0
-          node scripts/browser-check.mjs || status=1
-          RULLAN_BORROMEO_QA_BROWSER=chromium node scripts/portal-completion-browser.mjs || status=1
-          RULLAN_BORROMEO_QA_BROWSER=webkit node scripts/portal-completion-browser.mjs || status=1
-          RULLAN_BORROMEO_QA_BROWSER=chromium node scripts/portal-session-browser.mjs || status=1
-          RULLAN_BORROMEO_QA_BROWSER=webkit node scripts/portal-session-browser.mjs || status=1
-          RULLAN_BORROMEO_QA_BROWSER=chromium node scripts/portal-mfa-browser.mjs || status=1
-          RULLAN_BORROMEO_QA_BROWSER=webkit node scripts/portal-mfa-browser.mjs || status=1
-          RULLAN_BORROMEO_QA_BROWSER=chromium node scripts/portal-roles-browser.mjs || status=1
-          RULLAN_BORROMEO_QA_BROWSER=webkit node scripts/portal-roles-browser.mjs || status=1
-          RULLAN_BORROMEO_QA_BROWSER=chromium node scripts/public-inquiry-browser.mjs || status=1
-          RULLAN_BORROMEO_QA_BROWSER=webkit node scripts/public-inquiry-browser.mjs || status=1
-          RULLAN_BORROMEO_QA_BROWSER=chromium node scripts/product-browser.mjs || status=1
-          RULLAN_BORROMEO_QA_BROWSER=webkit node scripts/product-browser.mjs || status=1
+          run_check() {
+            name="$1"; shift
+            out="$(mktemp)"
+            if ! "$@" >"$out" 2>&1; then
+              cat "$out"
+              msg="$(tail -n 12 "$out" | tr '\n' ' ' | sed 's/%/%25/g; s/\r/%0D/g')"
+              echo "::error title=${name}::${msg}"
+              status=1
+            else
+              cat "$out"
+            fi
+            rm -f "$out"
+          }
+          run_check "browser-check" node scripts/browser-check.mjs
+          run_check "portal-completion-chromium" env RULLAN_BORROMEO_QA_BROWSER=chromium node scripts/portal-completion-browser.mjs
+          run_check "portal-completion-webkit" env RULLAN_BORROMEO_QA_BROWSER=webkit node scripts/portal-completion-browser.mjs
+          run_check "portal-session-chromium" env RULLAN_BORROMEO_QA_BROWSER=chromium node scripts/portal-session-browser.mjs
+          run_check "portal-session-webkit" env RULLAN_BORROMEO_QA_BROWSER=webkit node scripts/portal-session-browser.mjs
+          run_check "portal-mfa-chromium" env RULLAN_BORROMEO_QA_BROWSER=chromium node scripts/portal-mfa-browser.mjs
+          run_check "portal-mfa-webkit" env RULLAN_BORROMEO_QA_BROWSER=webkit node scripts/portal-mfa-browser.mjs
+          run_check "portal-roles-chromium" env RULLAN_BORROMEO_QA_BROWSER=chromium node scripts/portal-roles-browser.mjs
+          run_check "portal-roles-webkit" env RULLAN_BORROMEO_QA_BROWSER=webkit node scripts/portal-roles-browser.mjs
+          run_check "public-inquiry-chromium" env RULLAN_BORROMEO_QA_BROWSER=chromium node scripts/public-inquiry-browser.mjs
+          run_check "public-inquiry-webkit" env RULLAN_BORROMEO_QA_BROWSER=webkit node scripts/public-inquiry-browser.mjs
+          run_check "product-chromium" env RULLAN_BORROMEO_QA_BROWSER=chromium node scripts/product-browser.mjs
+          run_check "product-webkit" env RULLAN_BORROMEO_QA_BROWSER=webkit node scripts/product-browser.mjs
           exit "$status"
       - name: Archive private screenshots and built preview
         if: always()
