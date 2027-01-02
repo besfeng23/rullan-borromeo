@@ -142,6 +142,9 @@ BEGIN
   INSERT INTO nomothea_portal.paralegal_work_product_events(
     work_product_id,scope,owner_id,case_id,actor_id,event_type,from_status,to_status,note
   ) VALUES(v_row.id,s,v_row.owner_id,v_row.case_id,auth.uid(),v_event,v_from,v_row.status,'');
+  INSERT INTO nomothea_portal.office_events(scope,owner_id,case_id,event,reason)
+  VALUES(s,v_row.owner_id,v_row.case_id,'work_product.' || v_event,
+    'Internal work product "' || v_row.title || '" (' || v_row.product_type || ') ' || v_event || '.');
   RETURN to_jsonb(v_row);
 END;
 $function$;
@@ -171,6 +174,9 @@ BEGIN
   INSERT INTO nomothea_portal.paralegal_work_product_events(
     work_product_id,scope,owner_id,case_id,actor_id,event_type,from_status,to_status,note
   ) VALUES(v_row.id,s,v_row.owner_id,v_row.case_id,auth.uid(),'submitted_for_review',v_from,v_row.status,'');
+  INSERT INTO nomothea_portal.office_events(scope,owner_id,case_id,event,reason)
+  VALUES(s,v_row.owner_id,v_row.case_id,'work_product.submitted_for_review',
+    'Internal work product "' || v_row.title || '" submitted for supervising Lawyer review.');
   RETURN to_jsonb(v_row);
 END;
 $function$;
@@ -186,7 +192,7 @@ BEGIN
   IF NOT nomothea_portal.can_author(s) THEN
     RAISE EXCEPTION 'Only supervising lawyers may review paralegal work products' USING ERRCODE='42501';
   END IF;
-  IF p_action NOT IN ('request_revision','approve_internal') THEN
+  IF p_action IS NULL OR p_action NOT IN ('request_revision','approve_internal') THEN
     RAISE EXCEPTION 'Invalid Lawyer review action' USING ERRCODE='22023';
   END IF;
   IF p_action='request_revision' AND char_length(v_note)<3 THEN
@@ -210,6 +216,9 @@ BEGIN
   INSERT INTO nomothea_portal.paralegal_work_product_events(
     work_product_id,scope,owner_id,case_id,actor_id,event_type,from_status,to_status,note
   ) VALUES(v_row.id,s,v_row.owner_id,v_row.case_id,auth.uid(),v_event,'submitted_for_review',v_to,v_note);
+  INSERT INTO nomothea_portal.office_events(scope,owner_id,case_id,event,reason)
+  VALUES(s,v_row.owner_id,v_row.case_id,'work_product.' || v_event,
+    'Internal work product "' || v_row.title || '" reviewed: ' || coalesce(nullif(v_note,''),v_to) || '.');
   RETURN to_jsonb(v_row);
 END;
 $function$;
