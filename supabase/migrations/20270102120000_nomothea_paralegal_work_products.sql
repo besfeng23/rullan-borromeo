@@ -58,6 +58,7 @@ BEGIN
         'case_title', c.title,
         'drafted_by_name', coalesce(nullif(btrim(author.display_name),''),'Staff'),
         'reviewed_by_name', coalesce(nullif(btrim(reviewer.display_name),''),''),
+        'is_author', p.drafted_by = auth.uid(),
         'events', coalesce((
           SELECT jsonb_agg(to_jsonb(e) ORDER BY e.created_at ASC)
           FROM nomothea_portal.paralegal_work_product_events e

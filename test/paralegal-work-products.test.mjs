@@ -90,7 +90,7 @@ test("DMS and all four existing operational workspaces remain wired for paralega
     assert.match(hub, new RegExp(`tab === "${key}"`));
   }
   const module = await readFile(new URL("../preview/portal-work-products.js", import.meta.url), "utf8");
-  for (const text of ["Field Report","Agency Submission","Research Memo","Working Document Draft","Save Internal Draft","Submit for Lawyer Review","Approved Internally"]) {
+  for (const text of ["Field Report","Agency Submission","Research Memo","Working Document Draft","Save Internal Draft","Submit for Lawyer Review","Approved Internally","data-review-note"]) {
     assert.ok(module.includes(text), `Missing UI capability: ${text}`);
   }
   assert.match(module, /No assigned matters/);

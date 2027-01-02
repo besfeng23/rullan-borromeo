@@ -123,7 +123,7 @@ export function renderWorkProductsWorkspace(
   function renderList() {
     listEl.innerHTML = currentItems.length
       ? currentItems.map((item) => {
-          const canEdit = item.drafted_by === membership?.user_id &&
+          const canEdit = item.is_author === true &&
             ["draft", "revision_requested"].includes(item.status);
           const canSubmit = canEdit;
           const canReview = isLawyer && item.status === "submitted_for_review";
@@ -142,7 +142,7 @@ export function renderWorkProductsWorkspace(
               <div class="btn-row">
                 ${canEdit ? `<button type="button" class="btn secondary" data-edit-product="${esc(item.id)}">Edit Draft</button>` : ""}
                 ${canSubmit ? `<button type="button" class="btn primary" data-submit-product="${esc(item.id)}">Submit for Lawyer Review</button>` : ""}
-                ${canReview ? `<button type="button" class="btn primary" data-review-product="${esc(item.id)}" data-review-action="approve_internal">Approve Internally</button><button type="button" class="btn secondary" data-review-product="${esc(item.id)}" data-review-action="request_revision">Request Revision</button>` : ""}
+                ${canReview ? `<label>Review note <textarea data-review-note rows="2" maxlength="2000" placeholder="Required when requesting revision; optional for internal approval."></textarea></label><div class="btn-row"><button type="button" class="btn primary" data-review-product="${esc(item.id)}" data-review-action="approve_internal">Approve Internally</button><button type="button" class="btn secondary" data-review-product="${esc(item.id)}" data-review-action="request_revision">Request Revision</button></div>` : ""}
               </div>
               ${Array.isArray(item.events) && item.events.length ? `<details><summary>Work history (${item.events.length})</summary><ol>${item.events.map(e => `<li><span class="muted">${esc(e.event_type)} · ${esc(e.created_at)}</span>${e.note ? " — " + esc(e.note) : ""}</li>`).join("")}</ol></details>` : ""}
             </article>`;
@@ -246,9 +246,8 @@ export function renderWorkProductsWorkspace(
         await loadAll();
       } else if (button.dataset.reviewProduct) {
         const action = button.dataset.reviewAction;
-        const note = action === "request_revision"
-          ? window.prompt("Provide clear revision instructions for the paralegal:") || ""
-          : window.prompt("Optional internal approval note:") || "";
+        const card = button.closest("[data-work-product-id]");
+        const note = String(card?.querySelector("[data-review-note]")?.value || "").trim();
         if (action === "request_revision" && note.trim().length < 3) {
           setStatus("Revision instructions are required before returning work.", true);
           return;
