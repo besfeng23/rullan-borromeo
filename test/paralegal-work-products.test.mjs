@@ -90,6 +90,9 @@ test("DMS and all four existing operational workspaces remain wired for paralega
     assert.match(hub, new RegExp(`tab === "${key}"`));
   }
   const paralegalDesk = await readFile(new URL("../preview/portal-paralegal.js", import.meta.url), "utf8");
+  assert.match(paralegalDesk, /data-action="submit-client-draft".*disabled/);
+  assert.match(paralegalDesk, /draftSubmit\.disabled = !Array\.isArray\(liveMatters\) \|\| liveMatters\.length === 0/);
+  assert.match(paralegalDesk, /no enrolled client recipient/);
   for (const action of ["data-ack", "data-start", "data-clarify", "data-submit-review", "data-complete"]) {
     assert.ok(paralegalDesk.includes(action), `Missing daily-order execution action: ${action}`);
   }
