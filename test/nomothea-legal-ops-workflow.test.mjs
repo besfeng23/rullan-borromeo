@@ -193,6 +193,13 @@ async function createPGliteNomothea() {
   // Apply twice to prove idempotency
   await pg.exec(migration);
   await pg.exec(migration);
+  const workProductMigration = await readFile(
+    "supabase/migrations/20270102120000_nomothea_paralegal_work_products.sql",
+    "utf8"
+  );
+  // Apply twice to prove the new workflow migration is idempotent.
+  await pg.exec(workProductMigration);
+  await pg.exec(workProductMigration);
 
   await pg.query(
     `INSERT INTO nomothea_portal.memberships (scope, user_id, role, display_name, client_access, active) VALUES
@@ -548,4 +555,98 @@ test("Test K: Intake Desk UI enforces role visibility for Secretary, Supervising
     },
   });
   assert.match(lawEl.innerHTML, /data-testid="lawyer-availability-panel"/);
+});
+
+test("Test L: Paralegal internal work products support save, submit, revision and Lawyer internal approval without client enrollment", async () => {
+  const pg = await createPGliteNomothea();
+  const UNASSIGNED_ID = id(30);
+  try {
+    await pg.query(
+      "INSERT INTO nomothea_portal.memberships (scope,user_id,role,display_name,active) VALUES ('live',$1,'paralegal','Unassigned Paralegal',true)",
+      [UNASSIGNED_ID]
+    );
+    const lawyer = makePortalClient(pg, { userId: LAWYER_ID, role: "attorney", email: "vincent@rullanborromeo.ph" });
+    const paralegal = makePortalClient(pg, { userId: PARALEGAL_ID, role: "paralegal", email: "mj@rullanborromeo.ph" });
+    const unassigned = makePortalClient(pg, { userId: UNASSIGNED_ID, role: "paralegal", email: "unassigned@rnb.com" });
+    const secretary = makePortalClient(pg, { userId: SECRETARY_ID, role: "secretary", email: "intake@rullanborromeo.ph" });
+
+    const caseRow = await pg.query(
+      `INSERT INTO nomothea_portal.office_cases(scope,owner_id,recipient_id,file_ref,title,category,stage)
+       VALUES('live',$1,NULL,'RB-WP-UAT','Fictional UAT Estate','Estate','engaged') RETURNING id`,
+      [LAWYER_ID]
+    );
+    const caseId = caseRow.rows[0].id;
+    await pg.query(
+      `INSERT INTO nomothea_portal.matter_assignments(scope,owner_id,case_id,user_id,assignment_role,active)
+       VALUES('live',$1,$2,$3,'paralegal',true)`,
+      [LAWYER_ID,caseId,PARALEGAL_ID]
+    );
+
+    // Unassigned identity sees no work and cannot create a product against another person's matter.
+    const empty = await unassigned.call({op:"ops.work_product.list",scope:"live"});
+    assert.deepEqual(empty.result,[]);
+    await assert.rejects(
+      () => unassigned.call({op:"ops.work_product.save",scope:"live",caseId,productType:"field_report",title:"Blocked",body:"Should not be saved."}),
+      (e) => e.status === 403
+    );
+
+    // Assigned paralegal saves internal work even though office_cases.recipient_id is NULL.
+    const saved = await paralegal.call({
+      op:"ops.work_product.save",scope:"live",caseId,productType:"field_report",
+      title:"Registry visit report",body:"Visited the fictional Registry office. CTC request lodged; claim stub recorded."
+    });
+    const productId = saved.result.id;
+    assert.equal(saved.result.status,"draft");
+    assert.equal(saved.result.case_id,caseId);
+
+    await paralegal.call({op:"ops.work_product.submit",scope:"live",productId});
+    const submitted = await lawyer.call({op:"ops.work_product.list",scope:"live",caseId});
+    assert.equal(submitted.result[0].status,"submitted_for_review");
+    assert.equal(submitted.result[0].is_author,false);
+
+    // Secretary remains blocked from practice operations.
+    await assert.rejects(
+      () => secretary.call({op:"ops.work_product.list",scope:"live"}),
+      (e) => e.status === 403
+    );
+
+    // Lawyer requests revision; only the author can edit and resubmit.
+    await lawyer.call({
+      op:"ops.work_product.review",scope:"live",productId,action:"request_revision",
+      note:"Add the receiving clerk's name and the official claim-stub reference."
+    });
+    const revision = await paralegal.call({op:"ops.work_product.list",scope:"live",caseId});
+    assert.equal(revision.result[0].status,"revision_requested");
+    await paralegal.call({
+      op:"ops.work_product.save",scope:"live",productId,caseId,productType:"field_report",
+      title:"Registry visit report — revised",
+      body:"Visited the fictional Registry office. Receiving clerk: UAT Clerk. Claim stub: UAT-CTC-014."
+    });
+    await paralegal.call({op:"ops.work_product.submit",scope:"live",productId});
+    await lawyer.call({
+      op:"ops.work_product.review",scope:"live",productId,action:"approve_internal",
+      note:"Operational report accepted for internal matter record."
+    });
+
+    const approved = await lawyer.call({op:"ops.work_product.list",scope:"live",caseId});
+    assert.equal(approved.result[0].status,"approved_internal");
+    assert.equal(approved.result[0].review_note,"Operational report accepted for internal matter record.");
+    assert.equal(approved.result[0].events.length,6);
+    const releases = await pg.query("SELECT count(*)::int AS count FROM nomothea_portal.releases WHERE case_id=$1",[caseId]);
+    assert.equal(releases.rows[0].count,0,"Internal approval must never create a client release.");
+
+    // Direct authenticated table reads are fail-closed and audit events are immutable.
+    await pg.transaction(async (tx) => {
+      await tx.query("SELECT set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:PARALEGAL_ID,aal:"aal2"})]);
+      await tx.exec("SET LOCAL ROLE authenticated");
+      const direct = await tx.query("SELECT count(*)::int AS count FROM nomothea_portal.paralegal_work_products");
+      assert.equal(direct.rows[0].count,0);
+    });
+    await assert.rejects(
+      () => pg.query("DELETE FROM nomothea_portal.paralegal_work_product_events WHERE work_product_id=$1",[productId]),
+      (e) => e.code === "42501"
+    );
+  } finally {
+    await pg.close();
+  }
 });
