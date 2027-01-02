@@ -145,9 +145,13 @@ export function renderParalegalWorkspace(
                 <p class="muted">${esc(o.file_ref || "")}${o.case_title ? " — " + esc(o.case_title) : ""}</p>
                 <p>${esc(o.instruction_text)}</p>
               </div>
+              <label class="field-label">Progress note / evidence
+                <textarea data-order-note rows="2" maxlength="2000" placeholder="Record work completed, blockers, clarification needed or submission details…"></textarea>
+              </label>
               <div class="btn-row">
-                ${o.status === "issued" ? `<button type="button" class="btn secondary" data-ack="${esc(o.id)}">Acknowledge</button>` : ""}
-                ${["issued", "acknowledged", "in_progress"].includes(o.status) ? `<button type="button" class="btn primary" data-complete="${esc(o.id)}">Mark Completed</button>` : ""}
+                ${o.status === "issued" ? `<button type="button" class="btn secondary" data-ack="${esc(o.id)}">Acknowledge Instructions</button>` : ""}
+                ${["acknowledged", "awaiting_clarification", "returned_for_correction"].includes(o.status) ? `<button type="button" class="btn secondary" data-start="${esc(o.id)}">Start / Resume Work</button>` : ""}
+                ${["acknowledged", "in_progress"].includes(o.status) ? `<button type="button" class="btn secondary" data-clarify="${esc(o.id)}">Request Clarification</button><button type="button" class="btn primary" data-submit-review="${esc(o.id)}">Submit Work for Lawyer Review</button><button type="button" class="btn secondary" data-complete="${esc(o.id)}">Mark Completed</button>` : ""}
               </div>
             </article>`
             )
@@ -218,15 +222,29 @@ export function renderParalegalWorkspace(
         });
         setStatus("Daily order acknowledged.");
         await loadAll();
-      } else if (btn.dataset.complete) {
+      } else if (btn.dataset.start || btn.dataset.clarify || btn.dataset.submitReview || btn.dataset.complete) {
+        const card = btn.closest("[data-order-id]");
+        const note = String(card?.querySelector("[data-order-note]")?.value || "").trim();
+        const orderId = btn.dataset.start || btn.dataset.clarify || btn.dataset.submitReview || btn.dataset.complete;
+        const status = btn.dataset.start ? "in_progress"
+          : btn.dataset.clarify ? "awaiting_clarification"
+          : btn.dataset.submitReview ? "submitted_for_review"
+          : "completed";
+        if (["awaiting_clarification", "submitted_for_review"].includes(status) && note.length < 3) {
+          setStatus("Add a clear progress note before requesting clarification or submitting work for review.", true);
+          return;
+        }
         await apiCall({
           op: "ops.order.update",
           scope,
-          orderId: btn.dataset.complete,
-          status: "completed",
-          note: "Completed from Paralegal Today Desk",
+          orderId,
+          status,
+          note: note || (status === "completed" ? "Completed from Paralegal Today Desk" : "Work started from Paralegal Today Desk"),
         });
-        setStatus("Daily order marked completed.");
+        setStatus(status === "in_progress" ? "Work marked in progress."
+          : status === "awaiting_clarification" ? "Clarification requested from the supervising Lawyer."
+          : status === "submitted_for_review" ? "Work submitted for Lawyer review."
+          : "Daily order marked completed.");
         await loadAll();
       } else if (btn.dataset.approveDeadline) {
         await apiCall({
