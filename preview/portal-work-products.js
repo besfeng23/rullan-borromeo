@@ -2,6 +2,7 @@
 // This workflow is deliberately separate from client-update drafts and client releases.
 import {
   esc,
+  formatManilaDateTime,
   formatMatterOption,
   renderSearchablePicker,
   bindSearchablePickers,
@@ -24,6 +25,14 @@ const statusLabel = {
   submitted_for_review: "Awaiting Lawyer Review",
   revision_requested: "Revision Requested",
   approved_internal: "Approved Internally",
+};
+
+const eventLabel = {
+  created: "Created",
+  updated: "Updated",
+  submitted_for_review: "Submitted for review",
+  revision_requested: "Revision requested",
+  approved_internal: "Approved internally",
 };
 
 export function renderWorkProductsWorkspace(
@@ -120,6 +129,17 @@ export function renderWorkProductsWorkspace(
     formEl.querySelector('input[name="id"]').value = "";
   }
 
+  function renderReviewCallout(item) {
+    if (!item.review_note) return "";
+    if (item.status === "approved_internal") {
+      return `<div class="success-callout" role="status"><strong>Lawyer internal approval note</strong><p>${esc(item.review_note)}</p></div>`;
+    }
+    if (item.status === "revision_requested") {
+      return `<div class="warn-callout" role="status"><strong>Lawyer revision instructions</strong><p>${esc(item.review_note)}</p></div>`;
+    }
+    return `<div class="info-callout"><strong>Lawyer review note</strong><p>${esc(item.review_note)}</p></div>`;
+  }
+
   function renderList() {
     listEl.innerHTML = currentItems.length
       ? currentItems.map((item) => {
@@ -127,24 +147,28 @@ export function renderWorkProductsWorkspace(
             ["draft", "revision_requested"].includes(item.status);
           const canSubmit = canEdit;
           const canReview = isLawyer && item.status === "submitted_for_review";
+          const badgeClass =
+            item.status === "approved_internal"
+              ? "badge badge-live"
+              : item.status === "revision_requested"
+                ? "badge badge-warn"
+                : "badge";
           return `
             <article class="ops-item" data-work-product-id="${esc(item.id)}">
-              <div class="panel-head">
-                <div>
-                  <strong>${esc(item.title)}</strong>
-                  <span class="badge">${esc(statusLabel[item.status] || item.status)}</span>
-                  <p class="muted">${esc(item.file_ref || "")} · ${esc(item.case_title || "Matter")} · ${esc(item.product_type || "other")}</p>
-                  <p class="muted">Prepared by ${esc(item.drafted_by_name || "Staff")}${item.reviewed_by_name ? " · Reviewed by " + esc(item.reviewed_by_name) : ""}</p>
-                </div>
+              <div class="intake-row-top">
+                <strong>${esc(item.title)}</strong>
+                <span class="${badgeClass}">${esc(statusLabel[item.status] || item.status)}</span>
               </div>
-              <p>${esc(item.body)}</p>
-              ${item.review_note ? `<div class="error error-callout"><strong>Lawyer review note</strong><p>${esc(item.review_note)}</p></div>` : ""}
+              <p class="muted">${esc(item.file_ref || "")} · ${esc(item.case_title || "Matter")} · ${esc(item.product_type || "other")}</p>
+              <p class="muted">Prepared by ${esc(item.drafted_by_name || "Staff")}${item.reviewed_by_name ? " · Reviewed by " + esc(item.reviewed_by_name) : ""}${item.updated_at ? ` · Updated <span class="tabular">${esc(formatManilaDateTime(item.updated_at))}</span>` : ""}</p>
+              <p class="office-entry-body">${esc(item.body)}</p>
+              ${renderReviewCallout(item)}
               <div class="btn-row">
                 ${canEdit ? `<button type="button" class="btn secondary" data-edit-product="${esc(item.id)}">Edit Draft</button>` : ""}
                 ${canSubmit ? `<button type="button" class="btn primary" data-submit-product="${esc(item.id)}">Submit for Lawyer Review</button>` : ""}
                 ${canReview ? `<label>Review note <textarea data-review-note rows="2" maxlength="2000" placeholder="Required when requesting revision; optional for internal approval."></textarea></label><div class="btn-row"><button type="button" class="btn primary" data-review-product="${esc(item.id)}" data-review-action="approve_internal">Approve Internally</button><button type="button" class="btn secondary" data-review-product="${esc(item.id)}" data-review-action="request_revision">Request Revision</button></div>` : ""}
               </div>
-              ${Array.isArray(item.events) && item.events.length ? `<details><summary>Work history (${item.events.length})</summary><ol>${item.events.map(e => `<li><span class="muted">${esc(e.event_type)} · ${esc(e.created_at)}</span>${e.note ? " — " + esc(e.note) : ""}</li>`).join("")}</ol></details>` : ""}
+              ${Array.isArray(item.events) && item.events.length ? `<details class="order-history"><summary>Work history (${item.events.length})</summary><ol>${item.events.map(e => `<li><span class="muted">${esc(eventLabel[e.event_type] || e.event_type)} · <span class="tabular">${esc(formatManilaDateTime(e.created_at))}</span></span>${e.note ? " — " + esc(e.note) : ""}</li>`).join("")}</ol></details>` : ""}
             </article>`;
         }).join("")
       : `<p class="muted">No work products yet. Start with a field report, research memo, agency submission or working document.</p>`;
@@ -202,13 +226,14 @@ export function renderWorkProductsWorkspace(
       if (!id) throw new Error("The work product was not confirmed by the server.");
       if (submitAfterSave) {
         await apiCall({ op: "ops.work_product.submit", scope, productId: id });
-        setStatus("Work product submitted to the supervising Lawyer for review.");
         clearForm();
+        await loadAll();
+        setStatus("Work product submitted to the supervising Lawyer for review.");
       } else {
         formEl.querySelector('input[name="id"]').value = id;
+        await loadAll();
         setStatus("Internal work draft saved. It has not been sent to a client.");
       }
-      await loadAll();
     } catch (err) {
       setStatus(err?.message || "Could not save the internal work product.", true);
     }
@@ -242,8 +267,8 @@ export function renderWorkProductsWorkspace(
         formEl.scrollIntoView?.({ behavior: "smooth", block: "start" });
       } else if (button.dataset.submitProduct) {
         await apiCall({ op: "ops.work_product.submit", scope, productId: button.dataset.submitProduct });
-        setStatus("Work product submitted to the supervising Lawyer.");
         await loadAll();
+        setStatus("Work product submitted to the supervising Lawyer.");
       } else if (button.dataset.reviewProduct) {
         const action = button.dataset.reviewAction;
         const card = button.closest("[data-work-product-id]");
@@ -259,10 +284,10 @@ export function renderWorkProductsWorkspace(
           action,
           note,
         });
+        await loadAll();
         setStatus(action === "approve_internal"
           ? "Work product approved internally. No client release was created."
           : "Work product returned to the paralegal with revision instructions.");
-        await loadAll();
       }
     } catch (err) {
       setStatus(err?.message || "That work-product action could not be completed.", true);

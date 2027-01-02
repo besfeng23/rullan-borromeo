@@ -187,7 +187,7 @@ async function createPGliteNomothea() {
   `);
 
   const migration = await readFile(
-    "supabase/migrations/20270102000100_nomothea_legal_ops_workflow.sql",
+    "supabase/migrations/20270101235421_nomothea_legal_ops_workflow.sql",
     "utf8"
   );
   // Apply twice to prove idempotency

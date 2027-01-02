@@ -102,6 +102,7 @@ export function renderAssignmentsWorkspace(
               <li class="assignment-row" data-assignment-user="${esc(a.user_id)}">
                 <div class="assignment-person">
                   <strong>${esc(a.name)}</strong>
+                  ${a.email ? `<span class="muted">${esc(a.email)}</span>` : ""}
                   <span class="badge">${esc(roleLabel(a.assignment_role))}</span>
                   ${a.active ? '<span class="badge badge-live">Assigned</span>' : '<span class="badge badge-warn">Revoked</span>'}
                 </div>
@@ -119,7 +120,7 @@ export function renderAssignmentsWorkspace(
             candidates
               .map(
                 (p) =>
-                  `<option value="${esc(p.user_id)}">${esc(p.name)} · ${esc(roleLabel(p.role))}</option>`,
+                  `<option value="${esc(p.user_id)}">${esc(p.name)}${p.email ? ` (${esc(p.email)})` : ""} · ${esc(roleLabel(p.role))}</option>`,
               )
               .join("")
           : '<option value="">No unassigned staff available</option>';

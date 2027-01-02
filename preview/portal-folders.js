@@ -1,7 +1,8 @@
-// 9-Tab Project Folder DMS, Scan Quarantine Display, and Attorney Review & Signature Handoff
-// (Wet-Ink + SC A.M. 24-10-14-SC ENF).
+// 9-Tab Project Folder DMS, Scan Quarantine Display, Matter Upload/Download,
+// and Attorney Review & Signature Handoff (Wet-Ink + SC A.M. 24-10-14-SC ENF).
 import {
   esc,
+  formatManilaDateTime,
   resolveCapabilities,
   formatMatterOption,
   renderSearchablePicker,
@@ -9,6 +10,7 @@ import {
   updateSearchablePicker,
   renderErrorAlert,
 } from "./portal-pickers.js";
+import { uploadDocument, downloadDocument } from "./portal-transfer.js";
 
 const DEFAULT_TABS = [
   { key: "01_intake_engagement", label: "01 Intake & Engagement" },
@@ -22,6 +24,17 @@ const DEFAULT_TABS = [
   { key: "09_client_releases", label: "09 Client Releases" },
 ];
 
+function triggerDownload(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
 export function renderFoldersWorkspace(
   container,
   { scope, membership, apiCall, onNotify, matters = [], getMatters }
@@ -31,6 +44,11 @@ export function renderFoldersWorkspace(
   const canSignOrApprove = Boolean(caps.can_sign_or_approve_docs);
   let activeTab = "01_intake_engagement";
   let currentCaseId = "";
+  const uploadableTabs = canSignOrApprove
+    ? DEFAULT_TABS
+    : DEFAULT_TABS.filter((t) => t.key !== "09_client_releases");
+
+  const dmsRequest = (op, fields = {}) => apiCall({ op, ...fields });
 
   container.innerHTML = `
     <section class="panel ops-panel" data-testid="folders-workspace">
@@ -49,7 +67,9 @@ export function renderFoldersWorkspace(
           label: "Matter",
           placeholder: "Choose a matter to open 9-tab folders",
           searchPlaceholder: "Search by matter ref or client name…",
-          emptyMessage: "No matters available yet. Open a matter in Intake first.",
+          emptyMessage: canSignOrApprove
+            ? "No matters available yet. Open a matter in Intake first."
+            : "No assigned matters yet. Ask a supervising lawyer to assign you to a matter.",
           items: matters,
           formatLabel: formatMatterOption,
         })}
@@ -63,6 +83,28 @@ export function renderFoldersWorkspace(
         ).join("")}
       </div>
 
+      <div class="card">
+        <h3>Upload Document to Matter Folder</h3>
+        <form data-form="dms-upload" class="stack-form">
+          <div class="field-row">
+            <label>Destination Folder
+              <select name="folder_tab">
+                ${uploadableTabs
+                  .map((t) => `<option value="${esc(t.key)}"${t.key === "08_working_drafts" ? " selected" : ""}>${esc(t.label)}</option>`)
+                  .join("")}
+              </select>
+            </label>
+            <label>Document File (PDF, PNG, JPEG · up to 25 MiB)
+              <input type="file" name="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" required />
+            </label>
+          </div>
+          <div class="btn-row">
+            <button type="submit" class="btn primary" data-action="dms-upload-submit" ${currentCaseId ? "" : "disabled"}>Upload to Selected Matter</button>
+            <span class="muted">${canSignOrApprove ? "Uploaded originals stay private until expressly released." : "Internal folder upload only. Client release and signing remain Lawyer-only."}</span>
+          </div>
+        </form>
+      </div>
+
       <div data-role="folder-files" class="ops-section-gap"><p class="muted">Select a matter above to view its 9-tab folder documents.</p></div>
     </section>
   `;
@@ -71,6 +113,9 @@ export function renderFoldersWorkspace(
 
   const statusEl = container.querySelector('[data-role="dms-status"]');
   const filesEl = container.querySelector('[data-role="folder-files"]');
+  const uploadForm = container.querySelector('[data-form="dms-upload"]');
+  const uploadBtn = container.querySelector('[data-action="dms-upload-submit"]');
+  const folderSelect = uploadForm?.querySelector('[name="folder_tab"]');
 
   const setStatus = (msg, isErr = false) => {
     if (!msg) {
@@ -94,6 +139,13 @@ export function renderFoldersWorkspace(
     if (onNotify) onNotify(msg, isErr);
   };
 
+  function syncUploadState() {
+    if (uploadBtn) uploadBtn.disabled = !currentCaseId;
+    if (folderSelect && (canSignOrApprove || activeTab !== "09_client_releases")) {
+      folderSelect.value = activeTab;
+    }
+  }
+
   async function initMatters() {
     if (typeof getMatters !== "function") return;
     try {
@@ -101,9 +153,18 @@ export function renderFoldersWorkspace(
       if (Array.isArray(loadedMatters)) {
         updateSearchablePicker(container, "dms-matter", loadedMatters, {
           placeholder: "Choose a matter to open 9-tab folders",
-          emptyMessage: "No matters available yet. Open a matter in Intake first.",
+          emptyMessage: canSignOrApprove
+            ? "No matters available yet. Open a matter in Intake first."
+            : "No assigned matters yet. Ask a supervising lawyer to assign you to a matter.",
           formatLabel: formatMatterOption,
         });
+        if (!currentCaseId && loadedMatters.length === 1 && loadedMatters[0]?.id) {
+          currentCaseId = String(loadedMatters[0].id);
+          const sel = container.querySelector('[data-picker-select="dms-matter"]');
+          if (sel) sel.value = currentCaseId;
+          syncUploadState();
+          await loadTab();
+        }
       }
     } catch {
       // Handled gracefully when user loads folders
@@ -111,6 +172,7 @@ export function renderFoldersWorkspace(
   }
 
   async function loadTab() {
+    syncUploadState();
     if (!currentCaseId) {
       filesEl.innerHTML = `<p class="muted">Select a matter above to view its 9-tab folder documents.</p>`;
       return;
@@ -128,17 +190,30 @@ export function renderFoldersWorkspace(
       const tabLabel = DEFAULT_TABS.find((t) => t.key === activeTab)?.label || activeTab;
       filesEl.innerHTML = files.length
         ? files
-            .map(
-              (f) => `
-            <article class="ops-item">
-              <strong>${esc(f.name)} (v<span class="tabular">${esc(f.version_number || 1)}</span>)</strong>
-              <span class="badge">${esc(f.scan_status)}</span>
-              <span class="badge">${esc(f.review_status)}</span>
-              <p class="muted">SHA-256: <code class="tabular">${esc((f.content_sha256 || "").slice(0, 16))}…</code> · Bucket: ${esc(f.storage_bucket || "inline")}</p>
+            .map((f) => {
+              const isClean = f.scan_status === "clean";
+              const scanBadgeClass =
+                f.scan_status === "clean"
+                  ? "badge badge-live"
+                  : f.scan_status === "quarantined"
+                    ? "badge badge-error"
+                    : "badge badge-warn";
+              return `
+            <article class="ops-item" data-file-id="${esc(f.id)}">
+              <div class="intake-row-top">
+                <strong>${esc(f.name)} (v<span class="tabular">${esc(f.version_number || 1)}</span>)</strong>
+                <div class="btn-row">
+                  <span class="${scanBadgeClass}">${esc(f.scan_status)}</span>
+                  <span class="badge">${esc(f.review_status)}</span>
+                </div>
+              </div>
+              <p class="muted">SHA-256: <code class="tabular">${esc((f.content_sha256 || "").slice(0, 16))}…</code> · Uploaded by ${esc(f.uploaded_by_name || "Staff")}${f.created_at ? ` · <span class="tabular">${esc(formatManilaDateTime(f.created_at))}</span>` : ""}</p>
+              ${!isClean ? `<p class="warn-callout" role="status">${f.scan_status === "quarantined" ? "Quarantined file — download, signing, and client release are blocked." : "Security scan pending — file cannot be downloaded, signed, or released until verified clean."}</p>` : ""}
               <div class="btn-row">
-                ${f.review_status === "draft" ? `<button type="button" class="btn secondary" data-review-id="${esc(f.id)}" data-to="ready_for_review">Submit for Lawyer Review</button>` : ""}
+                ${isClean && f.downloadable !== false ? `<button type="button" class="btn secondary" data-dms-download="${esc(f.id)}">Download</button>` : ""}
+                ${isClean && f.review_status === "draft" ? `<button type="button" class="btn secondary" data-review-id="${esc(f.id)}" data-to="ready_for_review">Submit for Lawyer Review</button>` : ""}
                 ${
-                  canSignOrApprove && f.scan_status === "clean"
+                  canSignOrApprove && isClean
                     ? `
                       <button type="button" class="btn primary" data-review-id="${esc(f.id)}" data-to="approved_for_signing">Approve for Signing</button>
                       <button type="button" class="btn secondary" data-review-id="${esc(f.id)}" data-to="signed_wet_ink">Mark Signed (Wet-Ink)</button>
@@ -148,8 +223,8 @@ export function renderFoldersWorkspace(
                     : ""
                 }
               </div>
-            </article>`
-            )
+            </article>`;
+            })
             .join("")
         : `<p class="muted">No files in ${esc(tabLabel)} yet.</p>`;
     } catch (err) {
@@ -173,7 +248,46 @@ export function renderFoldersWorkspace(
 
   dmsForm?.querySelector('[data-picker-select="dms-matter"]')?.addEventListener("change", async (ev) => {
     currentCaseId = String(ev.target.value || "").trim();
-    if (currentCaseId) await loadTab();
+    await loadTab();
+  });
+
+  uploadForm?.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    if (!currentCaseId) {
+      setStatus("Select a matter before uploading a document.", true);
+      return;
+    }
+    const fd = new FormData(uploadForm);
+    const file = fd.get("file");
+    const targetFolder = String(fd.get("folder_tab") || activeTab || "08_working_drafts");
+    if (uploadBtn) uploadBtn.disabled = true;
+    try {
+      await uploadDocument({
+        file,
+        id: crypto.randomUUID(),
+        caseId: currentCaseId,
+        scope,
+        folderTab: targetFolder,
+        request: dmsRequest,
+        onProgress: (p) => {
+          const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
+          setStatus(`${p.phase} · ${pct}%`);
+        },
+      });
+      uploadForm.reset();
+      activeTab = targetFolder;
+      container.querySelectorAll("[data-tab]").forEach((b) => {
+        const active = b.dataset.tab === activeTab;
+        b.setAttribute("aria-selected", active ? "true" : "false");
+        b.className = active ? "btn primary" : "btn secondary";
+      });
+      await loadTab();
+      setStatus("Document uploaded and verified.");
+    } catch (err) {
+      setStatus(err?.message || "Document upload failed.", true);
+    } finally {
+      syncUploadState();
+    }
   });
 
   container.addEventListener("click", async (ev) => {
@@ -193,6 +307,32 @@ export function renderFoldersWorkspace(
       await loadTab();
       return;
     }
+    const dlBtn = ev.target.closest("[data-dms-download]");
+    if (dlBtn) {
+      const fileId = dlBtn.dataset.dmsDownload;
+      dlBtn.disabled = true;
+      try {
+        const { result } = await apiCall({ op: "office.file", scope, id: fileId });
+        const { blob, name } = await downloadDocument({
+          descriptor: result,
+          op: "office.file.part",
+          scope,
+          id: fileId,
+          request: dmsRequest,
+          onProgress: (p) => {
+            const pct = p.total ? Math.round((p.done / p.total) * 100) : 0;
+            setStatus(`${p.phase} · ${pct}%`);
+          },
+        });
+        triggerDownload(blob, name);
+        setStatus("Document downloaded.");
+      } catch (err) {
+        setStatus(err?.message || "Document download failed.", true);
+      } finally {
+        dlBtn.disabled = false;
+      }
+      return;
+    }
     const revBtn = ev.target.closest("[data-review-id]");
     if (revBtn) {
       const toStatus = revBtn.dataset.to;
@@ -209,8 +349,8 @@ export function renderFoldersWorkspace(
           payload.enfReferenceNo = enf;
         }
         await apiCall(payload);
-        setStatus(`Document moved to ${toStatus}.`);
         await loadTab();
+        setStatus(`Document moved to ${toStatus}.`);
       } catch (err) {
         setStatus(err?.message || "The document review transition was rejected.", true);
       }

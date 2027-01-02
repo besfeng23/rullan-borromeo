@@ -2,6 +2,7 @@
 import { BRAND } from "./brand.js";
 import {
   esc,
+  formatManilaDateTime,
   resolveCapabilities,
   renderErrorAlert,
   extractSpreadsheetId,
@@ -212,7 +213,7 @@ export function renderOperationsHub(container, { scope, membership, apiCall, onN
               <article class="ops-item">
                 <strong>${esc(src.sheet_name)}</strong>
                 <span class="badge badge-live">${esc(src.sync_mode)}</span>
-                <p class="muted">Spreadsheet: ${esc(src.spreadsheet_id)} · Rows: <span class="tabular">${esc(src.last_row_count)}</span> · Last synced: <span class="tabular">${esc(src.last_synced_at || "Never")}</span></p>
+                <p class="muted">Spreadsheet: ${esc(src.spreadsheet_id)} · Rows: <span class="tabular">${esc(src.last_row_count)}</span> · Last synced: <span class="tabular">${esc(src.last_synced_at ? formatManilaDateTime(src.last_synced_at) : "Never")}</span></p>
               </article>`
               )
               .join("")
@@ -312,6 +313,8 @@ export function renderOperationsHub(container, { scope, membership, apiCall, onN
   }
 
   function showTab(tab) {
+    // Clear stale portal-level toast/status messages when switching tabs.
+    if (onNotify) onNotify("", false);
     container.querySelectorAll("[data-hub-tab]").forEach((btn) => {
       const active = btn.dataset.hubTab === tab;
       btn.setAttribute("aria-selected", active ? "true" : "false");

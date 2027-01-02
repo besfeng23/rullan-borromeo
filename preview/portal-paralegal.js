@@ -3,6 +3,7 @@
 import { BRAND } from "./brand.js";
 import {
   esc,
+  formatManilaDateTime,
   resolveCapabilities,
   formatMatterOption,
   renderSearchablePicker,
@@ -10,6 +11,73 @@ import {
   updateSearchablePicker,
   renderErrorAlert,
 } from "./portal-pickers.js";
+
+const ORDER_STATUS_LABELS = {
+  draft: "Draft",
+  issued: "Issued",
+  acknowledged: "Acknowledged",
+  in_progress: "In progress",
+  awaiting_clarification: "Awaiting clarification",
+  submitted_for_review: "Submitted for Lawyer review",
+  returned_for_correction: "Revision requested",
+  revision_requested: "Revision requested",
+  resubmitted: "Resubmitted for review",
+  completed: "Completed",
+  cancelled: "Cancelled",
+};
+
+const ORDER_UPDATE_LABELS = {
+  created: "Created",
+  issued: "Issued",
+  revised: "Revised",
+  acknowledged: "Acknowledged",
+  progress: "Progress update",
+  clarification_requested: "Clarification requested",
+  clarification_answered: "Clarification answered",
+  submitted_for_review: "Submitted for review",
+  returned_for_correction: "Revision requested",
+  revision_requested: "Revision requested",
+  resubmitted: "Resubmitted",
+  completed: "Completed",
+  cancelled: "Cancelled",
+  attachment_added: "Attachment added",
+};
+
+function orderStatusLabel(status) {
+  return ORDER_STATUS_LABELS[status] || String(status || "issued").replace(/_/g, " ");
+}
+
+function orderBadgeClass(status) {
+  if (status === "completed") return "badge badge-live";
+  if (["awaiting_clarification", "returned_for_correction", "revision_requested"].includes(status)) {
+    return "badge badge-warn";
+  }
+  return "badge";
+}
+
+function renderAssignees(order) {
+  const list = Array.isArray(order?.assignees) ? order.assignees : [];
+  if (!list.length) return "Unassigned";
+  return list
+    .map((a) => {
+      const name = String(a?.display_name || "Staff").trim();
+      const email = String(a?.email || "").trim();
+      return email && email.toLowerCase() !== name.toLowerCase() ? `${name} (${email})` : name || email;
+    })
+    .join(", ");
+}
+
+function renderAckStatus(order) {
+  const list = Array.isArray(order?.assignees) ? order.assignees : [];
+  const acked = list.filter((a) => a?.acknowledged_at);
+  if (acked.length) {
+    return `Acknowledged ${formatManilaDateTime(acked[0].acknowledged_at)}`;
+  }
+  if (["acknowledged", "in_progress", "submitted_for_review", "resubmitted", "completed"].includes(order?.status)) {
+    return "Acknowledged";
+  }
+  return "Pending acknowledgment";
+}
 
 export function renderParalegalWorkspace(
   container,
@@ -115,6 +183,76 @@ export function renderParalegalWorkspace(
     if (draftSubmit) draftSubmit.disabled = !Array.isArray(liveMatters) || liveMatters.length === 0;
   }
 
+  function renderOrderCard(o) {
+    const dueLabel = o.deadline_at ? formatManilaDateTime(o.deadline_at) : "No due date set";
+    const updates = Array.isArray(o.updates) ? o.updates : [];
+    const terminal = ["completed", "cancelled"].includes(o.status);
+    const needsRevision = ["returned_for_correction", "revision_requested"].includes(o.status);
+    const awaitingReview = ["submitted_for_review", "resubmitted"].includes(o.status);
+
+    const actions = [];
+    if (o.status === "issued") {
+      actions.push(`<button type="button" class="btn primary" data-ack="${esc(o.id)}">Acknowledge Instructions</button>`);
+    }
+    if (["acknowledged", "awaiting_clarification", "returned_for_correction", "revision_requested"].includes(o.status)) {
+      actions.push(`<button type="button" class="btn secondary" data-start="${esc(o.id)}">${o.status === "awaiting_clarification" && canApprove ? "Answer &amp; Resume Work" : "Start / Resume Work"}</button>`);
+    }
+    if (["acknowledged", "in_progress"].includes(o.status) && !canApprove) {
+      actions.push(`<button type="button" class="btn secondary" data-clarify="${esc(o.id)}">Request Clarification</button>`);
+    }
+    if (o.status === "in_progress") {
+      actions.push(`<button type="button" class="btn primary" data-submit-review="${esc(o.id)}">Submit for Lawyer Review</button>`);
+    }
+    if (needsRevision) {
+      actions.push(`<button type="button" class="btn primary" data-resubmit="${esc(o.id)}">Resubmit for Lawyer Review</button>`);
+    }
+    if (canApprove && awaitingReview) {
+      actions.push(`<button type="button" class="btn secondary" data-request-revision="${esc(o.id)}">Request Revision</button>`);
+    }
+    if (canApprove && (awaitingReview || o.status === "in_progress")) {
+      actions.push(`<button type="button" class="btn primary" data-complete="${esc(o.id)}">Mark Completed</button>`);
+    }
+
+    return `
+      <article class="ops-item" data-order-id="${esc(o.id)}">
+        <div class="intake-row-top">
+          <strong>${esc(o.title)}</strong>
+          <span class="${orderBadgeClass(o.status)}">${esc(orderStatusLabel(o.status))}</span>
+        </div>
+        <dl class="order-meta-grid">
+          <div><dt>Matter</dt><dd>${esc(o.file_ref || "Matter")}${o.case_title ? " — " + esc(o.case_title) : ""}</dd></div>
+          <div><dt>Assigned to</dt><dd>${esc(renderAssignees(o))}</dd></div>
+          <div><dt>Due (Asia/Manila)</dt><dd class="tabular">${esc(dueLabel)}</dd></div>
+          <div><dt>Acknowledgment</dt><dd>${esc(renderAckStatus(o))}</dd></div>
+        </dl>
+        <p class="office-entry-body">${esc(o.instruction_text)}</p>
+        ${
+          !terminal && actions.length
+            ? `<label class="field-label">Progress note / evidence
+                <textarea data-order-note rows="2" maxlength="2000" placeholder="Record work completed, blockers, clarification needed or review instructions…"></textarea>
+              </label>
+              <div class="btn-row">${actions.join("")}</div>`
+            : ""
+        }
+        ${
+          updates.length
+            ? `<details class="order-history">
+                <summary>Order activity history (${updates.length})</summary>
+                <ol>
+                  ${updates
+                    .map(
+                      (u) =>
+                        `<li><strong>${esc(ORDER_UPDATE_LABELS[u.update_type] || u.update_type)}</strong> · <span class="muted">${esc(u.actor_name || "Staff")} · <span class="tabular">${esc(formatManilaDateTime(u.created_at))}</span></span>${u.note ? ` — ${esc(u.note)}` : ""}</li>`
+                    )
+                    .join("")}
+                </ol>
+              </details>`
+            : ""
+        }
+      </article>
+    `;
+  }
+
   async function loadAll(forceMatters = false) {
     setStatus("");
     try {
@@ -138,27 +276,7 @@ export function renderParalegalWorkspace(
       const drafts = Array.isArray(draftsRes?.result) ? draftsRes.result : [];
 
       ordersEl.innerHTML = orders.length
-        ? orders
-            .map(
-              (o) => `
-            <article class="ops-item" data-order-id="${esc(o.id)}">
-              <div>
-                <strong>${esc(o.title)}</strong>
-                <span class="badge">${esc(o.status)}</span>
-                <p class="muted">${esc(o.file_ref || "")}${o.case_title ? " — " + esc(o.case_title) : ""}</p>
-                <p>${esc(o.instruction_text)}</p>
-              </div>
-              <label class="field-label">Progress note / evidence
-                <textarea data-order-note rows="2" maxlength="2000" placeholder="Record work completed, blockers, clarification needed or submission details…"></textarea>
-              </label>
-              <div class="btn-row">
-                ${o.status === "issued" ? `<button type="button" class="btn secondary" data-ack="${esc(o.id)}">Acknowledge Instructions</button>` : ""}
-                ${["acknowledged", "awaiting_clarification", "returned_for_correction"].includes(o.status) ? `<button type="button" class="btn secondary" data-start="${esc(o.id)}">Start / Resume Work</button>` : ""}
-                ${["acknowledged", "in_progress"].includes(o.status) ? `<button type="button" class="btn secondary" data-clarify="${esc(o.id)}">Request Clarification</button><button type="button" class="btn primary" data-submit-review="${esc(o.id)}">Submit Work for Lawyer Review</button><button type="button" class="btn secondary" data-complete="${esc(o.id)}">Mark Completed</button>` : ""}
-              </div>
-            </article>`
-            )
-            .join("")
+        ? orders.map(renderOrderCard).join("")
         : `<p class="muted">No active daily orders assigned.</p>`;
 
       deadlinesEl.innerHTML = deadlines.length
@@ -166,7 +284,7 @@ export function renderParalegalWorkspace(
             .map(
               (d) => `
             <article class="ops-item">
-              <strong>${esc(d.deadline_type)} — Due <span class="tabular">${esc(d.proposed_due_date)}</span></strong>
+              <strong>${esc(d.deadline_type)} — Due <span class="tabular">${esc(formatManilaDateTime(d.proposed_due_date, { dateOnly: true }) || d.proposed_due_date)}</span></strong>
               <span class="badge">${esc(d.state)}</span>
               <p class="muted">${esc(d.governing_rule)} (${esc(d.calendar_version_code || "PH")})</p>
               ${
@@ -186,7 +304,7 @@ export function renderParalegalWorkspace(
             <article class="ops-item">
               <strong>${esc(d.title)}</strong>
               <span class="badge">${esc(d.status)}</span>
-              <p class="muted">${esc(d.file_ref || "")} · Drafted by ${esc(d.drafted_by_name || "Staff")}</p>
+              <p class="muted">${esc(d.file_ref || "")} · Drafted by ${esc(d.drafted_by_name || "Staff")}${d.created_at ? ` · <span class="tabular">${esc(formatManilaDateTime(d.created_at))}</span>` : ""}</p>
               <p>${esc(d.body)}</p>
               ${
                 canApprove && d.status === "pending_lawyer_approval"
@@ -217,24 +335,46 @@ export function renderParalegalWorkspace(
         await loadAll(true);
         if (!statusEl.querySelector(".error-callout")) setStatus("Operations queue refreshed.");
       } else if (btn.dataset.ack) {
+        const card = btn.closest("[data-order-id]");
+        const note = String(card?.querySelector("[data-order-note]")?.value || "").trim();
         await apiCall({
           op: "ops.order.acknowledge",
           scope,
           orderId: btn.dataset.ack,
-          note: "Acknowledged from Paralegal Today Desk",
+          note: note || "Acknowledged from Paralegal Today Desk",
         });
         setStatus("Daily order acknowledged.");
         await loadAll();
-      } else if (btn.dataset.start || btn.dataset.clarify || btn.dataset.submitReview || btn.dataset.complete) {
+      } else if (
+        btn.dataset.start ||
+        btn.dataset.clarify ||
+        btn.dataset.submitReview ||
+        btn.dataset.resubmit ||
+        btn.dataset.requestRevision ||
+        btn.dataset.complete
+      ) {
         const card = btn.closest("[data-order-id]");
         const note = String(card?.querySelector("[data-order-note]")?.value || "").trim();
-        const orderId = btn.dataset.start || btn.dataset.clarify || btn.dataset.submitReview || btn.dataset.complete;
-        const status = btn.dataset.start ? "in_progress"
-          : btn.dataset.clarify ? "awaiting_clarification"
-          : btn.dataset.submitReview ? "submitted_for_review"
-          : "completed";
-        if (["awaiting_clarification", "submitted_for_review", "completed"].includes(status) && note.length < 3) {
-          setStatus("Add a clear progress note or completion evidence before requesting clarification, submitting work for review, or completing the order.", true);
+        const orderId =
+          btn.dataset.start ||
+          btn.dataset.clarify ||
+          btn.dataset.submitReview ||
+          btn.dataset.resubmit ||
+          btn.dataset.requestRevision ||
+          btn.dataset.complete;
+        const status = btn.dataset.start
+          ? "in_progress"
+          : btn.dataset.clarify
+            ? "awaiting_clarification"
+            : btn.dataset.submitReview
+              ? "submitted_for_review"
+              : btn.dataset.resubmit
+                ? "resubmitted"
+                : btn.dataset.requestRevision
+                  ? "revision_requested"
+                  : "completed";
+        if (["awaiting_clarification", "resubmitted", "revision_requested", "submitted_for_review", "completed"].includes(status) && note.length < 3) {
+          setStatus("Add a clear progress note, revision instruction, or completion evidence before continuing.", true);
           return;
         }
         await apiCall({
@@ -245,10 +385,19 @@ export function renderParalegalWorkspace(
           note: note || "Work started from Paralegal Today Desk",
           completionEvidence: status === "completed" ? note.slice(0, 500) : null,
         });
-        setStatus(status === "in_progress" ? "Work marked in progress."
-          : status === "awaiting_clarification" ? "Clarification requested from the supervising Lawyer."
-          : status === "submitted_for_review" ? "Work submitted for Lawyer review."
-          : "Daily order marked completed.");
+        setStatus(
+          status === "in_progress"
+            ? "Work marked in progress."
+            : status === "awaiting_clarification"
+              ? "Clarification requested from the supervising Lawyer."
+              : status === "submitted_for_review"
+                ? "Work submitted for Lawyer review."
+                : status === "resubmitted"
+                  ? "Revised work resubmitted for Lawyer review."
+                  : status === "revision_requested"
+                    ? "Revision requested from the assigned Paralegal."
+                    : "Daily order marked completed."
+        );
         await loadAll();
       } else if (btn.dataset.approveDeadline) {
         await apiCall({

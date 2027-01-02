@@ -36,14 +36,16 @@ const fmtDateTime = (iso) => {
   if (!iso) return "";
   const d = new Date(iso);
   if (!Number.isFinite(+d)) return String(iso);
-  return new Intl.DateTimeFormat("en-PH", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: "Asia/Manila",
-  }).format(d);
+  return (
+    new Intl.DateTimeFormat("en-PH", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone: "Asia/Manila",
+    }).format(d) + " PHT"
+  );
 };
 
 const statusLabel = (st) => STATUS_LABELS[st] || String(st || "new").replace(/_/g, " ");
@@ -258,6 +260,15 @@ export function renderIntakeDesk(container, { scope, membership, apiCall, onNoti
     const dups = Array.isArray(selectedDetail.possible_duplicates) ? selectedDetail.possible_duplicates : [];
     const openSlots = availability.filter((a) => a.status === "available");
     const locked = ["matter_created", "declined"].includes(q.workflow_status);
+    const currentStatusInAdmin = ADMIN_STATUSES.includes(q.workflow_status);
+    const statusOptionsHtml =
+      (!currentStatusInAdmin
+        ? `<option value="${esc(q.workflow_status)}" selected>${esc(statusLabel(q.workflow_status))}</option>`
+        : "") +
+      ADMIN_STATUSES.map(
+        (st) =>
+          `<option value="${esc(st)}" ${q.workflow_status === st ? "selected" : ""}>${esc(statusLabel(st))}</option>`
+      ).join("");
 
     detailEl.innerHTML = `
       <div class="intake-detail-head">
@@ -280,7 +291,7 @@ export function renderIntakeDesk(container, { scope, membership, apiCall, onNoti
           <div class="field-row">
             <label>Administrative status
               <select name="workflow_status" ${locked ? "disabled" : ""}>
-                ${ADMIN_STATUSES.map((st) => `<option value="${esc(st)}" ${q.workflow_status === st ? "selected" : ""}>${esc(statusLabel(st))}</option>`).join("")}
+                ${statusOptionsHtml}
               </select>
             </label>
             <label>Urgency
@@ -316,7 +327,7 @@ export function renderIntakeDesk(container, { scope, membership, apiCall, onNoti
               </select>
             </label>
             <label>Recipient email
-              <input type="email" name="recipient_email" value="${esc(p.email || "")}" required />
+              <input type="email" name="recipient_email" value="${esc(p.email || "")}" title="${esc(p.email || "")}" required />
             </label>
           </div>
           <label>Subject
@@ -600,11 +611,12 @@ export function renderIntakeDesk(container, { scope, membership, apiCall, onNoti
     busy = true;
     try {
       if (kind === "intake-admin") {
+        const nextStatus = String(fd.get("workflow_status") || "").trim();
         await apiCall({
           op: "intake.update_admin",
           scope,
           inquiryId: selectedId,
-          workflowStatus: String(fd.get("workflow_status") || ""),
+          ...(ADMIN_STATUSES.includes(nextStatus) ? { workflowStatus: nextStatus } : {}),
           urgency: String(fd.get("urgency") || ""),
           intakeSummary: String(fd.get("intake_summary") || ""),
         });

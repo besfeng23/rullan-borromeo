@@ -25,6 +25,22 @@ const SUPERVISING_LAWYER_ROLES = new Set([
   "attorney"
 ]);
 
+const AGENCY_TYPE_ALIASES = {
+  bir: "national_agency",
+  rd: "office",
+  sec: "regulatory_body"
+};
+
+const VALID_AGENCY_TYPES = new Set([
+  "national_agency",
+  "lgu",
+  "regulatory_body",
+  "court",
+  "office",
+  "private_counterparty",
+  "other"
+]);
+
 const isoDate = (v) =>
   typeof v === "string" &&
   /^\d{4}-\d{2}-\d{2}$/.test(v) &&
@@ -262,11 +278,14 @@ export async function operationsAction(op, b, { membership, rawRpc }) {
     return rawRpc("nomothea_workstream_list", { s, filters });
   }
   if (op === "ops.workstream.create") {
+    const rawAgencyType = value(p.agencyType || p.agency_type || "other", 40).toLowerCase();
+    const normalizedAgencyType = AGENCY_TYPE_ALIASES[rawAgencyType] || rawAgencyType;
+    requireThat(VALID_AGENCY_TYPES.has(normalizedAgencyType), 400, "Select a valid agency type.");
     const payload = {
       case_id: uuid(p.caseId || p.case_id),
       title: value(p.title, 180),
       agency_name: value(p.agencyName || p.agency_name, 140),
-      agency_type: value(p.agencyType || p.agency_type || "other", 40),
+      agency_type: normalizedAgencyType,
       responsible_lawyer_id: p.responsibleLawyerId || p.responsible_lawyer_id ? uuid(p.responsibleLawyerId || p.responsible_lawyer_id) : null,
       assigned_paralegal_id: p.assignedParalegalId || p.assigned_paralegal_id ? uuid(p.assignedParalegalId || p.assigned_paralegal_id) : null,
       official_reference_no: p.officialReferenceNo || p.official_reference_no ? value(p.officialReferenceNo || p.official_reference_no, 120) : null,
@@ -295,13 +314,18 @@ export async function operationsAction(op, b, { membership, rawRpc }) {
     return rawRpc("nomothea_workstream_update", { s, b: payload });
   }
   if (op === "ops.workstream.event") {
+    const eventType = value(p.eventType || p.event_type || p.eventKind || p.event_kind || "note", 40);
     return rawRpc("nomothea_workstream_add_event", {
       s,
       b: {
         workstream_id: uuid(p.workstreamId || p.workstream_id),
-        event_kind: value(p.eventKind || p.event_kind || "note", 40),
+        event_type: eventType,
         summary: value(p.summary, 400),
-        detail: p.detail && typeof p.detail === "object" ? p.detail : {}
+        metadata: p.metadata && typeof p.metadata === "object"
+          ? p.metadata
+          : p.detail && typeof p.detail === "object"
+            ? p.detail
+            : {}
       }
     });
   }
@@ -398,8 +422,8 @@ export async function operationsAction(op, b, { membership, rawRpc }) {
   }
   if (op === "ops.order.update") {
     const status = p.status ? value(p.status, 40) : null;
-    if (status === "cancelled" || status === "returned_for_correction") {
-      requireThat(SUPERVISING_LAWYER_ROLES.has(role), 403, "Only supervising lawyers may return or cancel a daily order.");
+    if (["cancelled", "returned_for_correction", "revision_requested", "completed"].includes(status)) {
+      requireThat(SUPERVISING_LAWYER_ROLES.has(role), 403, "Only supervising lawyers may return, cancel, or complete a daily order.");
     }
     return rawRpc("nomothea_daily_order_update", {
       s,
@@ -512,7 +536,10 @@ export async function operationsAction(op, b, { membership, rawRpc }) {
 
   // --- Unified Activity & Comms Log ---
   if (op === "ops.activity.list") {
-    return rawRpc("nomothea_activity_log_list", { s, target_case: uuid(p.caseId || p.case_id) });
+    return rawRpc("nomothea_activity_log_list", {
+      s,
+      target_case: p.caseId || p.case_id ? uuid(p.caseId || p.case_id) : null
+    });
   }
   if (op === "ops.activity.add") {
     const category = value(p.entryCategory || p.entry_category || "note", 40);

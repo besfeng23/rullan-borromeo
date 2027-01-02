@@ -2,6 +2,7 @@
 // and P.D. 1529 § 117 5-Day Consulta Exception Escalation UI.
 import {
   esc,
+  formatManilaDateTime,
   formatMatterOption,
   formatWorkstreamOption,
   renderSearchablePicker,
@@ -51,17 +52,18 @@ export function renderWorkstreamsWorkspace(
               <label>Agency Name <input name="agency_name" required maxlength="140" placeholder="BIR RDO 39 Quezon City" /></label>
               <label>Agency Type
                 <select name="agency_type">
-                  <option value="bir">BIR</option>
-                  <option value="lgu">LGU</option>
-                  <option value="rd">Registry of Deeds</option>
-                  <option value="sec">SEC</option>
+                  <option value="national_agency">National Agency (BIR / LRA / PSA)</option>
+                  <option value="lgu">LGU (City / Municipal Hall)</option>
+                  <option value="office">Registry of Deeds / Local Office</option>
+                  <option value="regulatory_body">Regulatory Body (SEC / DTI)</option>
                   <option value="court">Court</option>
+                  <option value="private_counterparty">Private Counterparty / Bank</option>
                   <option value="other">Other</option>
                 </select>
               </label>
             </div>
             <label>Due Date <input type="date" name="due_date" /></label>
-            <button type="submit" class="btn primary">Create Workstream</button>
+            <button type="submit" class="btn primary" data-action="submit-workstream" ${matters.length ? "" : "disabled"}>Create Workstream</button>
           </form>
         </div>
 
@@ -97,7 +99,7 @@ export function renderWorkstreamsWorkspace(
               <label>Date Paid <input type="date" name="paid_on" required /></label>
             </div>
             <label>Agency / Bank <input name="agency_name" required maxlength="140" placeholder="Landbank / City Treasurer" /></label>
-            <button type="submit" class="btn primary">Record Official Receipt</button>
+            <button type="submit" class="btn primary" data-action="submit-payment" disabled>Record Official Receipt</button>
           </form>
         </div>
       </div>
@@ -119,6 +121,8 @@ export function renderWorkstreamsWorkspace(
   const statusEl = container.querySelector('[data-role="ws-status"]');
   const listEl = container.querySelector('[data-role="ws-list"]');
   const payEl = container.querySelector('[data-role="pay-list"]');
+  const wsSubmit = container.querySelector('[data-action="submit-workstream"]');
+  const paySubmit = container.querySelector('[data-action="submit-payment"]');
 
   const setStatus = (msg, isErr = false) => {
     if (!msg) {
@@ -163,12 +167,14 @@ export function renderWorkstreamsWorkspace(
           emptyMessage: "No matters available yet. Open a matter in Intake first.",
           formatLabel: formatMatterOption,
         });
+        if (wsSubmit) wsSubmit.disabled = loadedMatters.length === 0;
       }
       updateSearchablePicker(container, "ws-payment-workstream", items, {
         placeholder: "Choose a workstream",
         emptyMessage: "Create an agency workstream first before recording an Official Receipt.",
         formatLabel: formatWorkstreamOption,
       });
+      if (paySubmit) paySubmit.disabled = items.length === 0;
       if (typeof onWorkstreamsUpdated === "function") onWorkstreamsUpdated(items);
 
       const tplOptions = templates
@@ -183,12 +189,16 @@ export function renderWorkstreamsWorkspace(
             .map(
               (ws) => `
             <article class="ops-item">
-              <strong>${esc(ws.title)}</strong>
-              <span class="badge">${esc(ws.agency_name)}</span>
-              <span class="badge">${esc(ws.status)}</span>
-              ${ws.is_escalated ? `<span class="badge badge-warn">Escalated</span>` : ""}
-              ${ws.consulta_deadline_at ? `<div class="error error-callout" role="alert"><strong>P.D. 1529 § 117 Consulta Deadline:</strong> <span class="tabular">${esc(ws.consulta_deadline_at)}</span></div>` : ""}
-              <p class="muted">${ws.file_ref ? esc(ws.file_ref) + " · " : ""}Ref: ${esc(ws.official_reference_no || "None")} · Due: <span class="tabular">${esc(ws.due_date || "Unset")}</span></p>
+              <div class="intake-row-top">
+                <strong>${esc(ws.title)}</strong>
+                <div class="btn-row">
+                  <span class="badge">${esc(ws.agency_name)}</span>
+                  <span class="badge">${esc(ws.status)}</span>
+                  ${ws.is_escalated ? `<span class="badge badge-warn">Escalated</span>` : ""}
+                </div>
+              </div>
+              ${ws.consulta_deadline_at ? `<div class="error error-callout" role="alert"><strong>P.D. 1529 § 117 Consulta Deadline:</strong> <span class="tabular">${esc(formatManilaDateTime(ws.consulta_deadline_at))}</span></div>` : ""}
+              <p class="muted">${ws.file_ref ? esc(ws.file_ref) + " · " : ""}Ref: ${esc(ws.official_reference_no || "None")} · Due: <span class="tabular">${esc(ws.due_date ? formatManilaDateTime(ws.due_date, { dateOnly: true }) : "Unset")}</span></p>
               <div class="btn-row">
                 ${tplOptions ? `<select aria-label="Philippine agency template" data-tpl-select="${esc(ws.id)}">${tplOptions}</select><button type="button" class="btn secondary" data-apply-tpl="${esc(ws.id)}">Apply PH Template</button>` : ""}
                 <button type="button" class="btn secondary" data-log-consulta="${esc(ws.id)}">Log RD Denial (5-Day Consulta)</button>
@@ -204,7 +214,7 @@ export function renderWorkstreamsWorkspace(
               (p) => `
             <article class="ops-item">
               <strong>${esc(String(p.fee_category || "fee").toUpperCase())} — <span class="tabular">${formatPesos(p.amount_centavos)}</span></strong>
-              <p class="muted">OR #<span class="tabular">${esc(p.or_number)}</span> · ${esc(p.agency_name)} · Paid <span class="tabular">${esc(p.paid_on)}</span></p>
+              <p class="muted">OR #<span class="tabular">${esc(p.or_number)}</span> · ${esc(p.agency_name)} · Paid <span class="tabular">${esc(formatManilaDateTime(p.paid_on, { dateOnly: true }) || p.paid_on)}</span></p>
             </article>`
             )
             .join("")
@@ -213,6 +223,7 @@ export function renderWorkstreamsWorkspace(
       const msg = err?.message || "We could not load agency workstreams right now. Please try again.";
       listEl.innerHTML = renderErrorAlert(msg, { retryAction: "refresh-ws" });
       payEl.innerHTML = `<p class="muted">Recorded receipts unavailable until workstreams reconnect.</p>`;
+      if (paySubmit) paySubmit.disabled = true;
       setStatus(msg, true);
     }
   }
@@ -237,8 +248,8 @@ export function renderWorkstreamsWorkspace(
         dueDate: String(fd.get("due_date") || "").trim() || null,
       });
       form.reset();
-      setStatus("Agency workstream created.");
       await loadAll();
+      setStatus("Agency workstream created.");
     } catch (err) {
       setStatus(err?.message || "Could not create the agency workstream.", true);
     }
@@ -249,8 +260,8 @@ export function renderWorkstreamsWorkspace(
     const form = ev.currentTarget;
     const fd = new FormData(form);
     const workstreamId = String(fd.get("workstream_id") || "").trim();
-    if (!workstreamId) {
-      setStatus("Please select a workstream before recording an Official Receipt.", true);
+    if (!workstreamId || paySubmit?.disabled) {
+      setStatus("Create and select an agency workstream before recording an Official Receipt.", true);
       return;
     }
     try {
@@ -265,8 +276,8 @@ export function renderWorkstreamsWorkspace(
         agencyName: String(fd.get("agency_name") || "").trim(),
       });
       form.reset();
-      setStatus("Official Receipt recorded.");
       await loadAll();
+      setStatus("Official Receipt recorded.");
     } catch (err) {
       setStatus(err?.message || "Could not record the Official Receipt.", true);
     }
@@ -287,8 +298,8 @@ export function renderWorkstreamsWorkspace(
           workstreamId: btn.dataset.applyTpl,
           templateKey: sel?.value || "bir_ecar_transfer",
         });
-        setStatus("Philippine agency template applied and pinned.");
         await loadAll();
+        setStatus("Philippine agency template applied and pinned.");
       } else if (btn.dataset.logConsulta) {
         const res = await apiCall({
           op: "ops.workstream.exception",
@@ -298,8 +309,8 @@ export function renderWorkstreamsWorkspace(
           severity: "critical",
           summary: "Registry of Deeds denial/refusal logged for P.D. 1529 Sec. 117 5-day Consulta review.",
         });
-        setStatus(res?.result?.statutory_warning || "P.D. 1529 § 117 Consulta exception escalated.");
         await loadAll();
+        setStatus(res?.result?.statutory_warning || "P.D. 1529 § 117 Consulta exception escalated.");
       }
     } catch (err) {
       setStatus(err?.message || "Workstream action failed. Please try again.", true);

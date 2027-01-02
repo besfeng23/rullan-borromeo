@@ -53,11 +53,11 @@ export async function dmsAction(op, b, { membership, rawRpc }) {
   if (op === "ops.dms.register") {
     const bucket = value(p.storageBucket || p.storage_bucket || "matter-originals", 40);
     requireThat(["matter-originals", "client-releases"].includes(bucket), 400, "Invalid storage bucket.");
-    if (bucket === "client-releases") {
-      requireThat(SUPERVISING_LAWYER_ROLES.has(role), 403, "Only supervising lawyers may register files in client-releases.");
-    }
     const folderTab = value(p.folderTab || p.folder_tab || "08_working_drafts", 40);
     requireThat(FOLDER_TAB_SET.has(folderTab), 400, "Invalid folder tab.");
+    if (bucket === "client-releases" || folderTab === "09_client_releases") {
+      requireThat(SUPERVISING_LAWYER_ROLES.has(role), 403, "Only supervising lawyers may register files in client-releases.");
+    }
     const mime = value(p.mime, 120);
     requireThat(ALLOWED_MIME.has(mime), 400, "Unsupported document MIME type.");
     const sha = value(p.contentSha256 || p.content_sha256, 64, 64).toLowerCase();
@@ -78,7 +78,8 @@ export async function dmsAction(op, b, { membership, rawRpc }) {
         folder_tab: folderTab,
         storage_bucket: bucket,
         storage_path: storagePath,
-        scan_status: value(p.scanStatus || p.scan_status || "pending_scan", 20),
+        // Never trust caller-supplied scan_status; trusted scanning pipeline must record verdict.
+        scan_status: "pending_scan",
         version_number: Number.isSafeInteger(Number(p.versionNumber ?? p.version_number)) ? Number(p.versionNumber ?? p.version_number) : 1,
         parent_file_id: p.parentFileId || p.parent_file_id ? uuid(p.parentFileId || p.parent_file_id) : null
       }
@@ -86,14 +87,7 @@ export async function dmsAction(op, b, { membership, rawRpc }) {
   }
 
   if (op === "ops.dms.scan_verdict") {
-    const status = value(p.status, 20);
-    requireThat(["clean", "quarantined"].includes(status), 400, "Scan verdict must be clean or quarantined.");
-    return rawRpc("nomothea_file_scan_verdict", {
-      s,
-      target_file: uuid(p.fileId || p.file_id),
-      p_status: status,
-      p_note: typeof p.note === "string" ? p.note.slice(0, 500) : ""
-    });
+    throw new Problem(403, "Only the trusted document scanning service may record scan verdicts.");
   }
 
   if (op === "ops.dms.review_transition") {

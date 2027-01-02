@@ -1,12 +1,28 @@
 // Field Logs, Unified Activity & Comms Log, and Opt-In PII-Masked Source-First AI Draft UI.
 import {
   esc,
+  formatManilaDateTime,
   formatMatterOption,
   renderSearchablePicker,
   bindSearchablePickers,
   updateSearchablePicker,
   renderErrorAlert,
 } from "./portal-pickers.js";
+
+const CATEGORY_LABELS = {
+  comm_verbal: "Verbal Call / Meeting",
+  comm_email: "Email Correspondence",
+  status_summary: "Status Summary",
+  note: "Internal Note",
+  payment: "Payment",
+  exception: "Exception",
+};
+
+const VISIBILITY_LABELS = {
+  internal: "Internal Only",
+  client_candidate: "Candidate for Client Update",
+  client_released: "Client Released",
+};
 
 export function renderFieldLogsWorkspace(container, { scope, apiCall, onNotify, matters = [], getMatters }) {
   if (!container) return;
@@ -91,6 +107,11 @@ export function renderFieldLogsWorkspace(container, { scope, apiCall, onNotify, 
       </div>
 
       <div class="card ops-section-gap">
+        <h3>Unified Activity &amp; Comms Entries</h3>
+        <div data-role="act-list"><p class="muted">Loading activity entries…</p></div>
+      </div>
+
+      <div class="card ops-section-gap">
         <h3>Recent Field Logs</h3>
         <div data-role="fl-list"><p class="muted">Loading field logs…</p></div>
       </div>
@@ -110,6 +131,7 @@ export function renderFieldLogsWorkspace(container, { scope, apiCall, onNotify, 
   bindSearchablePickers(container);
 
   const statusEl = container.querySelector('[data-role="fl-status"]');
+  const actListEl = container.querySelector('[data-role="act-list"]');
   const listEl = container.querySelector('[data-role="fl-list"]');
   const maskOutEl = container.querySelector('[data-role="ai-mask-output"]');
 
@@ -138,8 +160,9 @@ export function renderFieldLogsWorkspace(container, { scope, apiCall, onNotify, 
   async function loadAll() {
     setStatus("");
     try {
-      const [res, loadedMatters] = await Promise.all([
+      const [flRes, actRes, loadedMatters] = await Promise.all([
         apiCall({ op: "ops.field_log.list", scope }),
+        apiCall({ op: "ops.activity.list", scope }),
         typeof getMatters === "function" ? getMatters() : Promise.resolve(matters),
       ]);
       if (Array.isArray(loadedMatters)) {
@@ -151,21 +174,42 @@ export function renderFieldLogsWorkspace(container, { scope, apiCall, onNotify, 
           });
         }
       }
-      const items = Array.isArray(res?.result) ? res.result : [];
+      const actItems = Array.isArray(actRes?.result) ? actRes.result : [];
+      actListEl.innerHTML = actItems.length
+        ? actItems
+            .map(
+              (a) => `
+            <article class="ops-item" data-activity-id="${esc(a.id)}">
+              <div class="intake-row-top">
+                <strong>${esc(a.title)}</strong>
+                <div class="btn-row">
+                  <span class="badge">${esc(CATEGORY_LABELS[a.entry_category] || a.entry_category || a.kind || "Note")}</span>
+                  <span class="badge ${a.visibility === "client_released" ? "badge-live" : ""}">${esc(VISIBILITY_LABELS[a.visibility] || a.visibility || "Internal Only")}</span>
+                </div>
+              </div>
+              <p class="muted">${esc(a.file_ref || "")}${a.case_title ? " — " + esc(a.case_title) : ""} · Logged by ${esc(a.author_name || "Staff")} · <span class="tabular">${esc(formatManilaDateTime(a.created_at))}</span></p>
+              <p class="office-entry-body">${esc(a.body)}</p>
+            </article>`
+            )
+            .join("")
+        : `<p class="muted">No activity entries recorded yet.</p>`;
+
+      const items = Array.isArray(flRes?.result) ? flRes.result : [];
       listEl.innerHTML = items.length
         ? items
             .map(
               (fl) => `
             <article class="ops-item">
               <strong>${esc(fl.visit_type)} — ${esc(fl.location_description)}</strong>
-              <p class="muted">${esc(fl.file_ref || "")} · Logged by ${esc(fl.submitted_by_name || "Staff")} · <span class="tabular">${esc(fl.server_confirmed_at || "")}</span></p>
+              <p class="muted">${esc(fl.file_ref || "")} · Logged by ${esc(fl.submitted_by_name || "Staff")} · <span class="tabular">${esc(formatManilaDateTime(fl.server_confirmed_at))}</span></p>
               <p>${esc(fl.purpose)}${fl.outcome ? " — " + esc(fl.outcome) : ""}</p>
             </article>`
             )
             .join("")
         : `<p class="muted">No field logs recorded yet.</p>`;
     } catch (err) {
-      const msg = err?.message || "We could not load field logs right now. Please try again.";
+      const msg = err?.message || "We could not load field and activity logs right now. Please try again.";
+      actListEl.innerHTML = renderErrorAlert(msg, { retryAction: "refresh-logs" });
       listEl.innerHTML = renderErrorAlert(msg, { retryAction: "refresh-logs" });
       setStatus(msg, true);
     }
@@ -192,8 +236,8 @@ export function renderFieldLogsWorkspace(container, { scope, apiCall, onNotify, 
         outcome: String(fd.get("outcome") || "").trim(),
       });
       form.reset();
-      setStatus("Field log recorded with server timestamp.");
       await loadAll();
+      setStatus("Field log recorded with server timestamp.");
     } catch (err) {
       setStatus(err?.message || "Could not record the field log.", true);
     }
@@ -219,6 +263,7 @@ export function renderFieldLogsWorkspace(container, { scope, apiCall, onNotify, 
         body: String(fd.get("body") || "").trim(),
       });
       form.reset();
+      await loadAll();
       setStatus("Activity log entry saved.");
     } catch (err) {
       setStatus(err?.message || "Could not save the activity entry.", true);

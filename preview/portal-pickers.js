@@ -1,5 +1,5 @@
 // Reusable accessible pickers, semantic error callouts, capability helpers,
-// and read-only CSV parsing for the Rullan-Borromeo Law Operations Hub.
+// Manila timestamp formatting, and read-only CSV parsing for the Rullan-Borromeo Law Operations Hub.
 
 export function esc(value) {
   return String(value ?? "")
@@ -8,6 +8,18 @@ export function esc(value) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+export function formatManilaDateTime(iso, { dateOnly = false } = {}) {
+  if (!iso) return "";
+  const raw = String(iso).trim();
+  const parsed = new Date(raw.length === 10 ? raw + "T12:00:00Z" : raw);
+  if (!Number.isFinite(+parsed)) return raw;
+  const opts = dateOnly
+    ? { month: "short", day: "numeric", year: "numeric", timeZone: "Asia/Manila" }
+    : { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Manila" };
+  const formatted = new Intl.DateTimeFormat("en-PH", opts).format(parsed);
+  return dateOnly ? formatted : `${formatted} PHT`;
 }
 
 const SUPERVISING_ROLES = new Set(["review_operator", "managing_partner", "admin", "attorney"]);
