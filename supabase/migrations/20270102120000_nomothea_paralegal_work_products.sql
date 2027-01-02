@@ -39,6 +39,10 @@ CREATE INDEX IF NOT EXISTS idx_para_work_product_events_product
   ON nomothea_portal.paralegal_work_product_events(work_product_id, created_at);
 ALTER TABLE nomothea_portal.paralegal_work_products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE nomothea_portal.paralegal_work_product_events ENABLE ROW LEVEL SECURITY;
+DROP TRIGGER IF EXISTS paralegal_work_product_events_immutable ON nomothea_portal.paralegal_work_product_events;
+CREATE TRIGGER paralegal_work_product_events_immutable
+  BEFORE UPDATE OR DELETE ON nomothea_portal.paralegal_work_product_events
+  FOR EACH ROW EXECUTE FUNCTION nomothea_portal.block_audit_delete();
 
 -- No direct table policies: all access is through MFA + matter-authorized SECURITY DEFINER RPCs.
 CREATE OR REPLACE FUNCTION nomothea_portal.paralegal_work_product_list(s text, target_case uuid DEFAULT NULL)
