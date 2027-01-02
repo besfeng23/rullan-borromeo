@@ -43,6 +43,20 @@ const ORDER_UPDATE_LABELS = {
   attachment_added: "Attachment added",
 };
 
+const DOCKET_KIND_LABELS = {
+  task: "Task",
+  deadline: "Deadline",
+  hearing: "Hearing",
+};
+
+const DOCKET_STATE_LABELS = {
+  proposed: "Proposed",
+  confirmed: "Confirmed",
+  done: "Completed",
+  completed: "Completed",
+  open: "Open",
+};
+
 function orderStatusLabel(status) {
   return ORDER_STATUS_LABELS[status] || String(status || "issued").replace(/_/g, " ");
 }
@@ -52,6 +66,12 @@ function orderBadgeClass(status) {
   if (["awaiting_clarification", "returned_for_correction", "revision_requested"].includes(status)) {
     return "badge badge-warn";
   }
+  return "badge";
+}
+
+function docketBadgeClass(state) {
+  if (state === "confirmed" || state === "done" || state === "completed") return "badge badge-live";
+  if (state === "proposed") return "badge badge-warn";
   return "badge";
 }
 
@@ -106,9 +126,13 @@ export function renderParalegalWorkspace(
           <div data-role="orders-list"><p class="muted">Loading daily orders…</p></div>
         </div>
         <div class="card">
-          <h3>Active Deadlines (Lawyer Approval Gate)</h3>
-          <div data-role="deadlines-list"><p class="muted">Loading deadlines…</p></div>
+          <h3>Assigned Docket &amp; Tasks</h3>
+          <div data-role="docket-tasks-list"><p class="muted">Loading docket tasks…</p></div>
         </div>
+      </div>
+      <div class="card ops-section-gap">
+        <h3>Active Deadlines (Lawyer Approval Gate)</h3>
+        <div data-role="deadlines-list"><p class="muted">Loading deadlines…</p></div>
       </div>
       <div class="card ops-section-gap">
         <h3>Client Update Drafts (“Capture Once, Promote Upward”)</h3>
@@ -137,7 +161,7 @@ export function renderParalegalWorkspace(
           <label>Client-Safe Summary <textarea name="body" required rows="3" maxlength="10000" placeholder="Factual update for supervising lawyer review before client release…"></textarea></label>
           <label class="checkbox-row"><input type="checkbox" name="client_action_required" /><span>Requires client action / document submission</span></label>
           <button type="submit" class="btn primary" data-action="submit-client-draft" ${matters.length ? "" : "disabled"}>Submit Client Update Draft</button>
-          <p class="muted">Client-facing draft only; requires an enrolled client recipient. Use Work Products &amp; Review for internal reports, research, agency submissions and working documents.</p>
+          <p class="muted">Drafts go to the supervising lawyer first. Matters without an enrolled client account stay as internal pre-portal drafts until a client is enrolled and a lawyer publishes. Use Work Products &amp; Review for internal reports, research, agency submissions and working documents.</p>
         </form>
         <div data-role="drafts-list" class="ops-section-gap"><p class="muted">Loading pending client drafts…</p></div>
       </div>
@@ -148,6 +172,7 @@ export function renderParalegalWorkspace(
 
   const statusEl = container.querySelector('[data-role="status"]');
   const ordersEl = container.querySelector('[data-role="orders-list"]');
+  const docketTasksEl = container.querySelector('[data-role="docket-tasks-list"]');
   const deadlinesEl = container.querySelector('[data-role="deadlines-list"]');
   const draftsEl = container.querySelector('[data-role="drafts-list"]');
   const draftSubmit = container.querySelector('[data-action="submit-client-draft"]');
@@ -181,6 +206,35 @@ export function renderParalegalWorkspace(
       formatLabel: formatMatterOption,
     });
     if (draftSubmit) draftSubmit.disabled = !Array.isArray(liveMatters) || liveMatters.length === 0;
+  }
+
+  function renderMatterAction(caseId) {
+    if (!caseId) return "";
+    if (canApprove) {
+      return `<a class="office-link" href="#matter/${esc(caseId)}">Open matter <span aria-hidden="true">→</span></a>`;
+    }
+    return `<button type="button" class="btn secondary" data-select-draft-matter="${esc(caseId)}">Draft update for matter</button>`;
+  }
+
+  function renderDocketTaskCard(t) {
+    const dueLabel = t.due ? formatManilaDateTime(t.due, { dateOnly: true }) || t.due : "No due date set";
+    const kindLabel = DOCKET_KIND_LABELS[t.kind] || String(t.kind || "Task");
+    const stateLabel = DOCKET_STATE_LABELS[t.state] || String(t.state || "Open").replace(/_/g, " ");
+    return `
+      <article class="ops-item" data-docket-task-id="${esc(t.id)}">
+        <div class="intake-row-top">
+          <strong>${esc(t.label)}</strong>
+          <span class="${docketBadgeClass(t.state)}">${esc(stateLabel)}</span>
+        </div>
+        <dl class="order-meta-grid">
+          <div><dt>Matter</dt><dd>${esc(t.file_ref || "Matter")}${t.case_title ? " — " + esc(t.case_title) : ""}</dd></div>
+          <div><dt>Type</dt><dd>${esc(kindLabel)}</dd></div>
+          <div><dt>Due</dt><dd class="tabular">${esc(dueLabel)}</dd></div>
+          ${t.source ? `<div><dt>Source</dt><dd>${esc(t.source)}</dd></div>` : ""}
+        </dl>
+        <div class="btn-row">${renderMatterAction(t.case_id)}</div>
+      </article>
+    `;
   }
 
   function renderOrderCard(o) {
@@ -231,8 +285,8 @@ export function renderParalegalWorkspace(
             ? `<label class="field-label">Progress note / evidence
                 <textarea data-order-note rows="2" maxlength="2000" placeholder="Record work completed, blockers, clarification needed or review instructions…"></textarea>
               </label>
-              <div class="btn-row">${actions.join("")}</div>`
-            : ""
+              <div class="btn-row">${actions.join("")}${renderMatterAction(o.case_id)}</div>`
+            : `<div class="btn-row">${renderMatterAction(o.case_id)}</div>`
         }
         ${
           updates.length
@@ -276,11 +330,16 @@ export function renderParalegalWorkspace(
           Array.isArray(today.my_orders) && today.my_orders.length
             ? today.my_orders
             : today.all_assigned_orders || [];
+        const docketTasks = Array.isArray(today.docket_tasks) ? today.docket_tasks : [];
         const deadlines = Array.isArray(today.deadlines) ? today.deadlines : [];
 
         ordersEl.innerHTML = orders.length
           ? orders.map(renderOrderCard).join("")
           : `<p class="muted">No active daily orders assigned.</p>`;
+
+        docketTasksEl.innerHTML = docketTasks.length
+          ? docketTasks.map(renderDocketTaskCard).join("")
+          : `<p class="muted">No docket tasks assigned on your matters yet.</p>`;
 
         deadlinesEl.innerHTML = deadlines.length
           ? deadlines
@@ -303,6 +362,7 @@ export function renderParalegalWorkspace(
         const todayMsg = todaySettled.reason?.message || "We could not load today’s operations queue. Please try again.";
         errors.push(todayMsg);
         ordersEl.innerHTML = renderErrorAlert(todayMsg, { retryAction: "refresh-today" });
+        docketTasksEl.innerHTML = `<p class="muted">Docket tasks unavailable until the queue reconnects.</p>`;
         deadlinesEl.innerHTML = `<p class="muted">Deadlines unavailable until the queue reconnects.</p>`;
       }
 
@@ -310,23 +370,34 @@ export function renderParalegalWorkspace(
         const drafts = Array.isArray(draftsSettled.value?.result) ? draftsSettled.value.result : [];
         draftsEl.innerHTML = drafts.length
           ? drafts
-              .map(
-                (d) => `
+              .map((d) => {
+                const prePortal = d.has_client_recipient === false;
+                return `
             <article class="ops-item">
-              <strong>${esc(d.title)}</strong>
-              <span class="badge">${esc(d.status)}</span>
+              <div class="intake-row-top">
+                <strong>${esc(d.title)}</strong>
+                <div class="badge-group">
+                  <span class="badge">${esc(d.status)}</span>
+                  ${prePortal ? `<span class="badge badge-warn">Pre-portal draft</span>` : ""}
+                </div>
+              </div>
               <p class="muted">${esc(d.file_ref || "")} · Drafted by ${esc(d.drafted_by_name || "Staff")}${d.created_at ? ` · <span class="tabular">${esc(formatManilaDateTime(d.created_at))}</span>` : ""}</p>
               <p>${esc(d.body)}</p>
               ${
+                prePortal && d.status === "pending_lawyer_approval"
+                  ? `<p class="muted">No client portal account linked yet. Saved for lawyer review; enroll a client recipient on this matter before publishing.</p>`
+                  : ""
+              }
+              ${
                 canApprove && d.status === "pending_lawyer_approval"
                   ? `<div class="btn-row">
-                      <button type="button" class="btn primary" data-approve-draft="${esc(d.id)}">Approve &amp; Publish to Client</button>
+                      <button type="button" class="btn primary" data-approve-draft="${esc(d.id)}" ${prePortal ? "disabled" : ""}>Approve &amp; Publish to Client</button>
                       <button type="button" class="btn secondary" data-reject-draft="${esc(d.id)}">Reject Draft</button>
                     </div>`
                   : ""
               }
-            </article>`
-              )
+            </article>`;
+              })
               .join("")
           : `<p class="muted">No client update drafts yet.</p>`;
       } else {
@@ -343,6 +414,7 @@ export function renderParalegalWorkspace(
     } catch (err) {
       const msg = err?.message || "We could not load today’s operations queue. Please try again.";
       ordersEl.innerHTML = renderErrorAlert(msg, { retryAction: "refresh-today" });
+      docketTasksEl.innerHTML = `<p class="muted">Docket tasks unavailable until the queue reconnects.</p>`;
       deadlinesEl.innerHTML = `<p class="muted">Deadlines unavailable until the queue reconnects.</p>`;
       draftsEl.innerHTML = `<p class="muted">Client update drafts unavailable until the queue reconnects.</p>`;
       setStatus(msg, true);
@@ -353,6 +425,16 @@ export function renderParalegalWorkspace(
     const btn = ev.target.closest("button");
     if (!btn) return;
     try {
+      if (btn.dataset.selectDraftMatter) {
+        const select = container.querySelector('[data-picker-select="paralegal-draft-matter"]');
+        const form = container.querySelector('[data-form="client-draft"]');
+        if (select) {
+          select.value = btn.dataset.selectDraftMatter;
+        }
+        form?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+        form?.querySelector('input[name="title"]')?.focus?.();
+        return;
+      }
       if (btn.dataset.action === "refresh-today" || btn.dataset.retryAction === "refresh-today") {
         await loadAll(true);
         if (!statusEl.querySelector(".error-callout")) setStatus("Operations queue refreshed.");
@@ -466,7 +548,7 @@ export function renderParalegalWorkspace(
       return;
     }
     try {
-      await apiCall({
+      const res = await apiCall({
         op: "ops.client_draft.create",
         scope,
         caseId,
@@ -476,13 +558,21 @@ export function renderParalegalWorkspace(
         clientActionRequired: fd.get("client_action_required") === "on",
       });
       draftForm.reset();
-      setStatus("Client update draft submitted for supervising lawyer approval.");
+      const prePortal = res?.result?.has_client_recipient === false;
+      setStatus(
+        prePortal
+          ? "Pre-portal client update draft saved for supervising lawyer review. It cannot be published until a client account is enrolled."
+          : "Client update draft submitted for supervising lawyer approval."
+      );
       await loadAll();
     } catch (err) {
       const message = String(err?.message || "Could not submit the client update draft.");
-      setStatus(message.includes("no linked client recipient")
-        ? "This matter has no enrolled client recipient. Save the work as an internal item in Work Products & Review; do not create a client account just to bypass this gate."
-        : message, true);
+      setStatus(
+        message.includes("no linked client recipient")
+          ? "This matter has no enrolled client recipient. Save the work as an internal item in Work Products & Review; do not create a client account just to bypass this gate."
+          : message,
+        true
+      );
     }
   });
 

@@ -603,3 +603,34 @@ html[data-portal-view=client] #portal-main{max-width:920px}
  .intake-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
  .intake-filters,.intake-layout{grid-template-columns:minmax(0,1fr)}
 }
+
+/* Mobile UI/UX Polish & Operations Hub Refinement (UAT3) */
+.badge-group{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px}
+button.primary:active:not(:disabled),button.secondary:active:not(:disabled),.btn.primary:active:not(:disabled),.btn.secondary:active:not(:disabled){transform:scale(.985)}
+@media(max-width:999px){
+ #practice-nav::before{content:"";display:block;width:38px;height:4px;border-radius:var(--radius-pill);background:var(--border-control);margin:10px auto 2px}
+ .practice-nav-head{padding:10px 20px 12px}
+ .practice-navigation a,.practice-navigation button{min-height:48px;font-size:15px}
+ .practice-nav-bottom{margin-top:10px;padding-top:10px}
+ html[data-portal-access=private] #portal-main{padding-bottom:max(108px,calc(84px + env(safe-area-inset-bottom)))}
+}
+@media(max-width:700px){
+ input:not([type=checkbox]),textarea,select{font-size:16px;min-height:46px}
+ .tab-bar{display:flex;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;scroll-snap-type:x proximity;gap:8px;padding:2px 0 8px;margin-bottom:0;max-width:100%}
+ .tab-bar::-webkit-scrollbar{display:none}
+ .tab-bar [role=tab]{flex:0 0 auto;white-space:nowrap;scroll-snap-align:start;min-height:44px;padding:9px 14px;border-radius:var(--radius-pill);font-size:13px}
+ .panel-head{align-items:center;gap:10px;padding-bottom:12px}
+ .panel-head>div{flex:1 1 200px;min-width:0}
+ .panel-head h2{font-size:23px;line-height:1.18}
+ .card{padding:18px 16px;gap:12px}
+ .card h3{font-size:19px}
+ .ops-item{padding:14px 0;gap:10px}
+ .order-meta-grid{padding:10px 12px;gap:8px}
+ .btn-row{gap:8px}
+ .btn-row .btn,.btn-row button.primary,.btn-row button.secondary{min-height:46px;flex:1 1 auto}
+ .stack-form{gap:16px}
+}
+@media(max-width:480px){
+ .btn-row .btn,.btn-row button.primary,.btn-row button.secondary{width:100%;flex:1 1 100%}
+ .tab-bar [role=tab]{white-space:nowrap;text-align:center}
+}
