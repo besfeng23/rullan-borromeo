@@ -68,7 +68,8 @@ export function renderParalegalWorkspace(
           <label>Client-Safe Heading <input name="title" required maxlength="160" placeholder="e.g. BIR ONETT Computation Filed" /></label>
           <label>Client-Safe Summary <textarea name="body" required rows="3" maxlength="10000" placeholder="Factual update for supervising lawyer review before client release…"></textarea></label>
           <label class="checkbox-row"><input type="checkbox" name="client_action_required" /><span>Requires client action / document submission</span></label>
-          <button type="submit" class="btn primary">Submit Draft for Lawyer Approval</button>
+          <button type="submit" class="btn primary" data-action="submit-client-draft" ${matters.length ? "" : "disabled"}>Submit Client Update Draft</button>
+          <p class="muted">Client-facing draft only; requires an enrolled client recipient. Use Work Products &amp; Review for internal reports, research, agency submissions and working documents.</p>
         </form>
         <div data-role="drafts-list" class="ops-section-gap"><p class="muted">Loading pending client drafts…</p></div>
       </div>
@@ -81,6 +82,7 @@ export function renderParalegalWorkspace(
   const ordersEl = container.querySelector('[data-role="orders-list"]');
   const deadlinesEl = container.querySelector('[data-role="deadlines-list"]');
   const draftsEl = container.querySelector('[data-role="drafts-list"]');
+  const draftSubmit = container.querySelector('[data-action="submit-client-draft"]');
 
   const setStatus = (msg, isErr = false) => {
     if (!msg) {
@@ -110,6 +112,7 @@ export function renderParalegalWorkspace(
       emptyMessage: matterEmptyMessage,
       formatLabel: formatMatterOption,
     });
+    if (draftSubmit) draftSubmit.disabled = !Array.isArray(liveMatters) || liveMatters.length === 0;
   }
 
   async function loadAll(forceMatters = false) {
@@ -286,8 +289,8 @@ export function renderParalegalWorkspace(
     ev.preventDefault();
     const fd = new FormData(draftForm);
     const caseId = String(fd.get("case_id") || "").trim();
-    if (!caseId) {
-      setStatus("Please choose a matter before submitting a client update draft.", true);
+    if (!caseId || draftSubmit?.disabled) {
+      setStatus("No assigned matter is available. Ask a supervising Lawyer to assign one before submitting a client update draft.", true);
       return;
     }
     try {
@@ -304,7 +307,10 @@ export function renderParalegalWorkspace(
       setStatus("Client update draft submitted for supervising lawyer approval.");
       await loadAll();
     } catch (err) {
-      setStatus(err?.message || "Could not submit the client update draft.", true);
+      const message = String(err?.message || "Could not submit the client update draft.");
+      setStatus(message.includes("no linked client recipient")
+        ? "This matter has no enrolled client recipient. Save the work as an internal item in Work Products & Review; do not create a client account just to bypass this gate."
+        : message, true);
     }
   });
 
