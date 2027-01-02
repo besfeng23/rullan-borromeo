@@ -52,11 +52,12 @@ export function renderWorkstreamsWorkspace(
               <label>Agency Name <input name="agency_name" required maxlength="140" placeholder="BIR RDO 39 Quezon City" /></label>
               <label>Agency Type
                 <select name="agency_type">
-                  <option value="bir">BIR</option>
-                  <option value="lgu">LGU</option>
-                  <option value="rd">Registry of Deeds</option>
-                  <option value="sec">SEC</option>
+                  <option value="national_agency">National Agency (BIR / LRA / PSA)</option>
+                  <option value="lgu">LGU (City / Municipal Hall)</option>
+                  <option value="office">Registry of Deeds / Local Office</option>
+                  <option value="regulatory_body">Regulatory Body (SEC / DTI)</option>
                   <option value="court">Court</option>
+                  <option value="private_counterparty">Private Counterparty / Bank</option>
                   <option value="other">Other</option>
                 </select>
               </label>

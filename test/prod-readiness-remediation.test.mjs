@@ -140,7 +140,7 @@ test("Security: ops.dms.scan_verdict is hard-blocked for all interactive roles a
   );
 });
 
-test("Defect B & C & D & E backend: Paralegal DMS access, order completion guard, nullable activity list, P0002 -> 404", async () => {
+test("Defect B & C & D & E backend: Paralegal DMS access, order completion guard, nullable activity list, workstream agency_type & P0002 -> 404", async () => {
   // Paralegal can begin chunked upload to working drafts but NOT 09_client_releases
   const upCalls = [];
   await documentAction("office.upload.begin", {
@@ -178,6 +178,31 @@ test("Defect B & C & D & E backend: Paralegal DMS access, order completion guard
   });
   const fileRes = await para.svc.api(para.req, { op: "office.file", scope: "live", id: FILE_ID });
   assert.equal(fileRes.result.name, "checklist.pdf");
+
+  // Workstream creation normalizes shorthand aliases to DB CHECK constraint values & rejects invalid types
+  await para.svc.api(para.req, {
+    op: "ops.workstream.create", scope: "live", caseId: CASE_ID,
+    title: "BIR eCAR", agencyName: "BIR RDO 39", agencyType: "bir",
+  });
+  const wsCreateCall = para.calls.find((c) => c.fn === "nomothea_workstream_create");
+  assert.equal(wsCreateCall.body.b.agency_type, "national_agency");
+
+  await assert.rejects(
+    () => para.svc.api(para.req, {
+      op: "ops.workstream.create", scope: "live", caseId: CASE_ID,
+      title: "Bad", agencyName: "Bad", agencyType: "invalid_type",
+    }),
+    (err) => err.status === 400
+  );
+
+  // Workstream event maps to event_type + metadata matching DB schema
+  await para.svc.api(para.req, {
+    op: "ops.workstream.event", scope: "live", workstreamId: FILE_ID,
+    eventKind: "follow_up", summary: "Checked status", detail: { window: 3 },
+  });
+  const wsEventCall = para.calls.find((c) => c.fn === "nomothea_workstream_add_event");
+  assert.equal(wsEventCall.body.b.event_type, "follow_up");
+  assert.deepEqual(wsEventCall.body.b.metadata, { window: 3 });
 
   // Paralegal blocked from completing or requesting revision on daily order
   await assert.rejects(
@@ -274,7 +299,7 @@ test("Defect C, D, E, F, G, H UI rendering checks", async () => {
     assert.match(actHtml, /RB-UAT2-6A53F13A/);
     assert.match(actHtml, /PHT/);
 
-    // Defect E: Record Official Receipt disabled when no workstream exists
+    // Defect E: Record Official Receipt disabled when no workstream exists & agency_type options match DB CHECK
     const wsEl = new FakeEl();
     renderWorkstreamsWorkspace(wsEl, {
       scope: "live",
@@ -284,6 +309,8 @@ test("Defect C, D, E, F, G, H UI rendering checks", async () => {
     await settle();
     assert.match(wsEl.innerHTML, /data-action="submit-payment" disabled/);
     assert.equal(wsEl.querySelector('[data-action="submit-payment"]').disabled, true);
+    assert.match(wsEl.innerHTML, /value="national_agency"/);
+    assert.doesNotMatch(wsEl.innerHTML, /value="bir"/);
 
     // Defect F: Approved work product uses neutral/success callout (NOT error-callout) and Manila timestamps
     const wpEl = new FakeEl();
@@ -372,6 +399,7 @@ test("Migration reconciliation: repository migrations match production versions 
   assert.ok(files.includes("20270102054006_restrict_file_scan_verdict_to_service_role.sql"));
   assert.ok(files.includes("20270102054013_harden_file_scan_verdict_authorization.sql"));
   assert.ok(files.includes("20270102055149_nomothea_prod_readiness_remediation.sql"));
+  assert.ok(files.includes("20270102062258_nomothea_fix_workstream_events_and_types.sql"));
   const remediationSql = await readFile("supabase/migrations/20270102055149_nomothea_prod_readiness_remediation.sql", "utf8");
   assert.match(remediationSql, /REVOKE ALL ON FUNCTION nomothea_portal\.file_scan_verdict/);
   assert.match(remediationSql, /REVOKE ALL ON FUNCTION public\.nomothea_file_scan_verdict/);
