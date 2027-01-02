@@ -398,8 +398,8 @@ export async function operationsAction(op, b, { membership, rawRpc }) {
   }
   if (op === "ops.order.update") {
     const status = p.status ? value(p.status, 40) : null;
-    if (status === "cancelled" || status === "returned_for_correction") {
-      requireThat(SUPERVISING_LAWYER_ROLES.has(role), 403, "Only supervising lawyers may return or cancel a daily order.");
+    if (["cancelled", "returned_for_correction", "revision_requested", "completed"].includes(status)) {
+      requireThat(SUPERVISING_LAWYER_ROLES.has(role), 403, "Only supervising lawyers may return, cancel, or complete a daily order.");
     }
     return rawRpc("nomothea_daily_order_update", {
       s,
@@ -512,7 +512,10 @@ export async function operationsAction(op, b, { membership, rawRpc }) {
 
   // --- Unified Activity & Comms Log ---
   if (op === "ops.activity.list") {
-    return rawRpc("nomothea_activity_log_list", { s, target_case: uuid(p.caseId || p.case_id) });
+    return rawRpc("nomothea_activity_log_list", {
+      s,
+      target_case: p.caseId || p.case_id ? uuid(p.caseId || p.case_id) : null
+    });
   }
   if (op === "ops.activity.add") {
     const category = value(p.entryCategory || p.entry_category || "note", 40);

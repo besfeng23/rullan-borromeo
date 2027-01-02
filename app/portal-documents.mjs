@@ -11,6 +11,13 @@ export const DOCUMENT_OPERATIONS = new Set([
   "office.upload.begin", "office.upload.part", "office.upload.complete", "office.upload.cancel",
   "office.file.part", "document.part",
 ]);
+const FOLDER_TABS = new Set([
+  "01_intake_engagement", "02_pleadings_filings", "03_agency_submissions",
+  "04_official_receipts", "05_titles_certificates", "06_correspondence",
+  "07_field_evidence", "08_working_drafts", "09_client_releases",
+]);
+const LIVE_STAFF_ROLES = new Set(["managing_partner", "admin", "attorney", "associate", "paralegal", "coordinator"]);
+const SUPERVISING_ROLES = new Set(["managing_partner", "admin", "attorney"]);
 const types = new Set(["application/pdf", "image/png", "image/jpeg"]);
 const hashPattern = /^[a-f0-9]{64}$/;
 const filename = (name, mime) => typeof name === "string" && name.length >= 1 && name.length <= 160 &&
@@ -54,11 +61,13 @@ export async function documentAction(op, body, { membership, rpc }) {
   requireThat(DOCUMENT_OPERATIONS.has(op), 404, "Unknown document action.");
   requireThat(["review", "live"].includes(body.scope) && membership?.scope === body.scope,
     403, "This account has no access to this practice.");
-  const author = (membership.scope === "review" && membership.role === "review_operator") ||
-    (membership.scope === "live" && membership.role === "attorney");
+  const staff = (membership.scope === "review" && membership.role === "review_operator") ||
+    (membership.scope === "live" && LIVE_STAFF_ROLES.has(membership.role));
+  const supervising = (membership.scope === "review" && membership.role === "review_operator") ||
+    (membership.scope === "live" && SUPERVISING_ROLES.has(membership.role));
   const recipient = membership.role === "client" || (membership.scope === "review" && membership.role === "review_operator") ||
-    (membership.scope === "live" && membership.role === "attorney" && membership.client_access === true);
-  requireThat(op === "document.part" ? recipient : author, 403, "This account is not permitted to access those records.");
+    (membership.scope === "live" && SUPERVISING_ROLES.has(membership.role) && membership.client_access === true);
+  requireThat(op === "document.part" ? recipient : staff, 403, "This account is not permitted to access those records.");
   const s = body.scope, id = uuid(body.id);
   if (op === "office.upload.begin") {
     const name = value(body.name, 160), mime = body.mime;
@@ -66,7 +75,18 @@ export async function documentAction(op, body, { membership, rpc }) {
     requireThat(Number.isInteger(body.size) && body.size > 0 && body.size <= DOCUMENT_LIMITS.fileBytes,
       400, "Choose a file up to 25 MiB.");
     requireThat(typeof body.sha256 === "string" && hashPattern.test(body.sha256), 400, "The document checksum is invalid.");
-    return rpc("upload_begin", { s, p: { id, caseId: uuid(body.caseId), name, mime, size: body.size, sha256: body.sha256 } });
+    const rawFolder = body.folderTab || body.folder_tab;
+    let folderTab;
+    if (rawFolder !== undefined && rawFolder !== null && String(rawFolder).trim() !== "") {
+      folderTab = value(rawFolder, 40);
+      requireThat(FOLDER_TABS.has(folderTab), 400, "Select a valid matter folder tab.");
+      if (folderTab === "09_client_releases") {
+        requireThat(supervising, 403, "Only supervising lawyers may upload directly to Client Releases.");
+      }
+    }
+    const payload = { id, caseId: uuid(body.caseId), name, mime, size: body.size, sha256: body.sha256 };
+    if (folderTab) payload.folderTab = folderTab;
+    return rpc("upload_begin", { s, p: payload });
   }
   if (op === "office.upload.part") {
     bytes(body.base64);

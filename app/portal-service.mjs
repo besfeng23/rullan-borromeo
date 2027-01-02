@@ -11,6 +11,7 @@ import { googleReference } from "../preview/ui/google-links.js";
 import { Problem, requireThat, providerJson, value, uuid } from "./common.mjs";
 
 const authorRoles = new Set(["review_operator", "managing_partner", "admin", "attorney"]);
+const staffRoles = new Set(["review_operator", "managing_partner", "admin", "attorney", "associate", "paralegal", "coordinator"]);
 const allowedKinds = ["update","milestone","fee","document"];
 const empty = () => ({ state:"signed_out" });
 const maxFileBytes=2097152;
@@ -45,10 +46,11 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
     });
     if(!result.ok){const issue=documentError(result.data?.code)||recoveryError(result.data?.code);if(issue)throw issue;}
     const conflict=["23505","40001"].includes(result.data?.code);
+    const notFound=result.status===404||result.data?.code==="P0002";
     const forbidden=[401,403].includes(result.status)||result.data?.code==="42501";
     const badReq=result.status===400||result.data?.code==="22023";
-    requireThat(result.ok,conflict?409:forbidden?403:badReq?400:503,
-      conflict?"The record changed or already exists. Refresh before continuing.":forbidden?(result.data?.message||"This account is not permitted to access those records."):badReq?(result.data?.message||"The record did not pass validation."):"The records service is unavailable.");
+    requireThat(result.ok,conflict?409:forbidden?403:notFound?404:badReq?400:503,
+      conflict?"The record changed or already exists. Refresh before continuing.":forbidden?(result.data?.message||"This account is not permitted to access those records."):notFound?(result.data?.message||"The requested record was not found."):badReq?(result.data?.message||"The record did not pass validation."):"The records service is unavailable.");
     return result.data;
   }
   async function rpc(user, name, args = {}) {
@@ -120,6 +122,12 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
     if(AI_OPERATIONS.has(op))return {result:await aiAssistAction(op,b,{membership,rawRpc})};
     if(DOCUMENT_OPERATIONS.has(op))return {result:await documentAction(op,b,{membership,rpc:(name,args)=>rpc(user,name,args)})};
     if(op==="office.export")return {result:await recoveryExport(b,{membership,rpc:(name,args)=>rpc(user,name,args)})};
+    if(op==="office.file"){
+      requireThat(staffRoles.has(membership.role),403,"This account is not permitted to access those records.");
+      const result=await rpc(user,"file",{s:b.scope,target:uuid(b.id)});
+      requireThat(validDocument(result),404,"The private file is unavailable.");
+      return {result};
+    }
     if(op==="client"||op==="document"){
       const ownClientAccess=["client","review_operator"].includes(membership.role)||
         (membership.scope==="live"&&authorRoles.has(membership.role)&&membership.client_access===true);
@@ -136,11 +144,6 @@ export function createPortalService(cfg, { auth = authService(cfg), provider = p
     }
     if(op==="office.detail")return {result:await rpc(user,"case_detail",{s:b.scope,target:uuid(b.id)})};
     if(op==="office.search")return {result:await rpc(user,"search",{s:b.scope,term:value(b.term,120,2),exclude:b.exclude?uuid(b.exclude):null})};
-    if(op==="office.file"){
-      const result=await rpc(user,"file",{s:b.scope,target:uuid(b.id)});
-      requireThat(validDocument(result),404,"The private file is unavailable.");
-      return {result};
-    }
     if(op==="office.resource"){
       const p=b.payload,a=b.action;
       requireThat(p&&typeof p==="object"&&!Array.isArray(p),400,"Invalid resource.");
